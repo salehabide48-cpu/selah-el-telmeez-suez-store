@@ -5,7 +5,13 @@ const state = {
   coupons: [],
   target: 0,
   sales: [],
-  bannerImage: ""
+  bannerImage: "",
+  storefrontLayout: {
+    couponPlacement: "after-hero",
+    teacherPlacement: "before-catalog",
+    giftPlacement: "after-catalog",
+    giftProductIds: []
+  }
 };
 
 const $ = selector => document.querySelector(selector);
@@ -31,7 +37,8 @@ function saveState() {
       coupons: state.coupons,
       target: state.target,
       sales: state.sales,
-      bannerImage: state.bannerImage
+      bannerImage: state.bannerImage,
+      storefrontLayout: state.storefrontLayout
     }));
     return true;
   } catch (error) {
@@ -99,12 +106,18 @@ function fillForm(product) {
 
 function renderProducts() {
   const select = $("#bookSelect");
+  const giftSelect = $("#giftProducts");
   const currentId = select.value;
   select.replaceChildren(new Option("اختر كتابًا للتعديل", ""));
+  giftSelect.replaceChildren();
 
   state.products.forEach(product => {
     const option = new Option(product.name, product.id);
     select.append(option);
+
+    const giftOption = new Option(product.name, product.id);
+    giftOption.selected = state.storefrontLayout.giftProductIds.some(id => String(id) === String(product.id));
+    giftSelect.append(giftOption);
   });
   if (state.products.some(product => String(product.id) === currentId)) {
     select.value = currentId;
@@ -191,6 +204,36 @@ $("#saveTarget").addEventListener("click", () => {
   }
   state.target = value;
   if (saveState()) renderStats();
+});
+
+const placementOptions = ["after-hero", "before-catalog", "after-catalog"];
+const savedLayout = readSavedState()?.storefrontLayout;
+if (savedLayout && typeof savedLayout === "object") {
+  state.storefrontLayout = {
+    couponPlacement: placementOptions.includes(savedLayout.couponPlacement) ? savedLayout.couponPlacement : "after-hero",
+    teacherPlacement: placementOptions.includes(savedLayout.teacherPlacement) ? savedLayout.teacherPlacement : "before-catalog",
+    giftPlacement: placementOptions.includes(savedLayout.giftPlacement) ? savedLayout.giftPlacement : "after-catalog",
+    giftProductIds: Array.isArray(savedLayout.giftProductIds) ? savedLayout.giftProductIds : []
+  };
+}
+$("#couponPlacement").value = state.storefrontLayout.couponPlacement;
+$("#teacherPlacement").value = state.storefrontLayout.teacherPlacement;
+$("#giftPlacement").value = state.storefrontLayout.giftPlacement;
+$("#saveStorefrontLayout").addEventListener("click", () => {
+  const couponPlacement = $("#couponPlacement").value;
+  const teacherPlacement = $("#teacherPlacement").value;
+  const giftPlacement = $("#giftPlacement").value;
+  if (![couponPlacement, teacherPlacement, giftPlacement].every(value => placementOptions.includes(value))) {
+    alert("اختر موضعًا صحيحًا لكل قسم.");
+    return;
+  }
+  state.storefrontLayout = {
+    couponPlacement,
+    teacherPlacement,
+    giftPlacement,
+    giftProductIds: [...$("#giftProducts").selectedOptions].map(option => option.value)
+  };
+  if (saveState()) alert("تم حفظ مواضع البانرات وقسم الهدايا لهذا المتصفح.");
 });
 
 const bannerPreview = $("#bannerPreview");
@@ -360,6 +403,18 @@ async function init() {
   state.target = Number(saved?.target) || 0;
   state.sales = Array.isArray(saved?.sales) ? saved.sales : [];
   state.bannerImage = typeof saved?.bannerImage === "string" ? saved.bannerImage : "";
+  const savedLayout = saved?.storefrontLayout;
+  if (savedLayout && typeof savedLayout === "object") {
+    state.storefrontLayout = {
+      couponPlacement: placementOptions.includes(savedLayout.couponPlacement) ? savedLayout.couponPlacement : "after-hero",
+      teacherPlacement: placementOptions.includes(savedLayout.teacherPlacement) ? savedLayout.teacherPlacement : "before-catalog",
+      giftPlacement: placementOptions.includes(savedLayout.giftPlacement) ? savedLayout.giftPlacement : "after-catalog",
+      giftProductIds: Array.isArray(savedLayout.giftProductIds) ? savedLayout.giftProductIds : []
+    };
+  }
+  $("#couponPlacement").value = state.storefrontLayout.couponPlacement;
+  $("#teacherPlacement").value = state.storefrontLayout.teacherPlacement;
+  $("#giftPlacement").value = state.storefrontLayout.giftPlacement;
   bannerPreview.src = state.bannerImage || defaultBannerImage;
   renderProducts();
 }

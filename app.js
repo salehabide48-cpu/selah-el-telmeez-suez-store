@@ -5,7 +5,13 @@ const state = {
   products: [],
   coupons: [],
   cart: [],
-  bannerImage: ""
+  bannerImage: "",
+  storefrontLayout: {
+    couponPlacement: "after-hero",
+    teacherPlacement: "before-catalog",
+    giftPlacement: "after-catalog",
+    giftProductIds: []
+  }
 };
 let storeReady = false;
 
@@ -50,7 +56,8 @@ function saveState() {
       products: state.products,
       coupons: state.coupons,
       cart: state.cart,
-      bannerImage: state.bannerImage
+      bannerImage: state.bannerImage,
+      storefrontLayout: state.storefrontLayout
     }));
     return true;
   } catch (error) {
@@ -72,6 +79,79 @@ function getAvailableProducts() {
   return state.products.filter(product =>
     Number(product.stock) > 0 && getItemPrice(product) > 0
   );
+}
+
+function createProductCard(product) {
+  const card = document.createElement("article");
+  card.className = "product-card";
+
+  if (product.image) {
+    const image = document.createElement("img");
+    image.src = product.image;
+    image.alt = `غلاف ${product.name}`;
+    card.append(image);
+  } else {
+    const cover = document.createElement("div");
+    cover.className = "product-cover";
+    cover.textContent = product.name;
+    card.append(cover);
+  }
+
+  const body = document.createElement("div");
+  body.className = "product-body";
+  const tags = document.createElement("small");
+  tags.className = "muted";
+  tags.textContent = [product.stage, product.grade && `الصف ${product.grade}`, product.subject]
+    .filter(Boolean).join(" · ");
+
+  const title = document.createElement("h3");
+  title.className = "product-title";
+  title.textContent = product.name || "كتاب";
+
+  const price = document.createElement("div");
+  price.className = "price";
+  price.textContent = formatPrice(getItemPrice(product));
+  if (Number(product.originalPrice) > getItemPrice(product)) {
+    const oldPrice = document.createElement("del");
+    oldPrice.className = "old-price";
+    oldPrice.textContent = formatPrice(product.originalPrice);
+    price.append(" ", oldPrice);
+  }
+
+  const stock = document.createElement("small");
+  stock.className = "muted";
+  stock.textContent = `المتاح: ${Number(product.stock)} نسخة`;
+
+  const addButton = document.createElement("button");
+  addButton.type = "button";
+  addButton.className = "btn primary";
+  addButton.textContent = "أضف للسلة";
+  addButton.dataset.add = String(product.id);
+
+  body.append(tags, title, price, stock, addButton);
+  card.append(body);
+  return card;
+}
+
+function renderStorefrontSections() {
+  const slots = {
+    "after-hero": document.querySelector("#slot-after-hero"),
+    "before-catalog": document.querySelector("#slot-before-catalog"),
+    "after-catalog": document.querySelector("#slot-after-catalog")
+  };
+  const layout = state.storefrontLayout;
+  const placements = [
+    ["couponBanner", layout.couponPlacement],
+    ["teacherTitle", layout.teacherPlacement],
+    ["giftSection", layout.giftPlacement]
+  ];
+
+  placements.forEach(([elementId, placement]) => {
+    const element = document.getElementById(elementId);
+    const section = elementId === "teacherTitle" ? element?.closest(".teacher-banner") : element;
+    const target = slots[placement] || slots["after-hero"];
+    if (section && target) target.append(section);
+  });
 }
 
 function fillFilter(select, values) {
@@ -116,57 +196,19 @@ function renderProducts() {
     return;
   }
 
-  filtered.forEach(product => {
-    const card = document.createElement("article");
-    card.className = "product-card";
+  filtered.forEach(product => productGrid.append(createProductCard(product)));
+}
 
-    if (product.image) {
-      const image = document.createElement("img");
-      image.src = product.image;
-      image.alt = `غلاف ${product.name}`;
-      card.append(image);
-    } else {
-      const cover = document.createElement("div");
-      cover.className = "product-cover";
-      cover.textContent = product.name;
-      card.append(cover);
-    }
+function renderGiftProducts() {
+  const section = document.querySelector("#giftSection");
+  const grid = document.querySelector("#giftProductsGrid");
+  if (!section || !grid) return;
 
-    const body = document.createElement("div");
-    body.className = "product-body";
-    const tags = document.createElement("small");
-    tags.className = "muted";
-    tags.textContent = [product.stage, product.grade && `الصف ${product.grade}`, product.subject]
-      .filter(Boolean).join(" · ");
-
-    const title = document.createElement("h3");
-    title.className = "product-title";
-    title.textContent = product.name || "كتاب";
-
-    const price = document.createElement("div");
-    price.className = "price";
-    price.textContent = formatPrice(getItemPrice(product));
-    if (Number(product.originalPrice) > getItemPrice(product)) {
-      const oldPrice = document.createElement("del");
-      oldPrice.className = "old-price";
-      oldPrice.textContent = formatPrice(product.originalPrice);
-      price.append(" ", oldPrice);
-    }
-
-    const stock = document.createElement("small");
-    stock.className = "muted";
-    stock.textContent = `المتاح: ${Number(product.stock)} نسخة`;
-
-    const addButton = document.createElement("button");
-    addButton.type = "button";
-    addButton.className = "btn primary";
-    addButton.textContent = "أضف للسلة";
-    addButton.dataset.add = String(product.id);
-
-    body.append(tags, title, price, stock, addButton);
-    card.append(body);
-    productGrid.append(card);
-  });
+  const giftIds = new Set(state.storefrontLayout.giftProductIds.map(String));
+  const gifts = getAvailableProducts().filter(product => giftIds.has(String(product.id)));
+  section.hidden = gifts.length === 0;
+  grid.replaceChildren();
+  gifts.forEach(product => grid.append(createProductCard(product)));
 }
 
 function getCartLines() {
@@ -301,6 +343,14 @@ async function init() {
     ? saved.cart.filter(item => item && item.id != null && Number(item.quantity) > 0)
     : [];
   state.bannerImage = typeof saved?.bannerImage === "string" ? saved.bannerImage : "";
+  const savedLayout = saved?.storefrontLayout;
+  const placements = ["after-hero", "before-catalog", "after-catalog"];
+  state.storefrontLayout = {
+    couponPlacement: placements.includes(savedLayout?.couponPlacement) ? savedLayout.couponPlacement : "after-hero",
+    teacherPlacement: placements.includes(savedLayout?.teacherPlacement) ? savedLayout.teacherPlacement : "before-catalog",
+    giftPlacement: placements.includes(savedLayout?.giftPlacement) ? savedLayout.giftPlacement : "after-catalog",
+    giftProductIds: Array.isArray(savedLayout?.giftProductIds) ? savedLayout.giftProductIds : []
+  };
   const heroImage = document.querySelector("#heroBannerImage");
   if (heroImage && state.bannerImage) heroImage.src = state.bannerImage;
 
@@ -310,8 +360,10 @@ async function init() {
 
   fillFilter(stageFilter, state.products.map(product => product.stage));
   fillFilter(subjectFilter, state.products.map(product => product.subject));
+  renderStorefrontSections();
   renderCouponBanner();
   renderProducts();
+  renderGiftProducts();
   renderCart();
   storeReady = true;
 }
@@ -320,6 +372,10 @@ searchInput?.addEventListener("input", renderProducts);
 stageFilter?.addEventListener("change", renderProducts);
 subjectFilter?.addEventListener("change", renderProducts);
 productGrid?.addEventListener("click", event => {
+  const button = event.target.closest("[data-add]");
+  if (button) addToCart(button.dataset.add);
+});
+document.querySelector("#giftProductsGrid")?.addEventListener("click", event => {
   const button = event.target.closest("[data-add]");
   if (button) addToCart(button.dataset.add);
 });
