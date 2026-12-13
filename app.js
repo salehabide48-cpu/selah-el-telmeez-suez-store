@@ -795,6 +795,13 @@ updatePaymentDetails();
   });
   document.querySelector("#passkeyRegister")?.addEventListener("click", registerPasskey);
   document.querySelector("#passkeyLogin")?.addEventListener("click", loginWithPasskey);
+  document.querySelector("#adminPinRecovery")?.addEventListener("click", () => {
+    const message = [
+      "مرحبًا، أطلب إعادة إرسال/استعادة كود الوصول إلى لوحة إدارة متجر سلاح التلميذ.",
+      "يرجى تأكيد الهوية وإرسال تعليمات الاستعادة."
+    ].join("\n");
+    window.open(`https://wa.me/201070290269?text=${encodeURIComponent(message)}`, "_blank", "noopener");
+  });
   document.addEventListener("keydown", event => {
     if (event.key === "Escape") closeAdminAuth();
   });
