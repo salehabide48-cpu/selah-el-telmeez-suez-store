@@ -1,22 +1,20 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-type JsonRecord = Record<string, unknown>;
-
-function asRecord(value: unknown): JsonRecord | null {
+function asRecord(value) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  return value as JsonRecord;
+  return value;
 }
 
-function records(value: unknown): JsonRecord[] {
+function records(value) {
   if (!Array.isArray(value)) return [];
-  return value.map(asRecord).filter((item): item is JsonRecord => item !== null);
+  return value.map(asRecord).filter(item => item !== null);
 }
 
-function stringValue(value: unknown): string | null {
+function stringValue(value) {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
-function secureEquals(left: string, right: string): boolean {
+function secureEquals(left, right) {
   if (left.length !== right.length) return false;
   let difference = 0;
   for (let index = 0; index < left.length; index += 1) {
@@ -25,7 +23,7 @@ function secureEquals(left: string, right: string): boolean {
   return difference === 0;
 }
 
-async function validSignature(body: Uint8Array, header: string | null, appSecret: string): Promise<boolean> {
+async function validSignature(body, header, appSecret) {
   const match = header?.match(/^sha256=([a-f0-9]{64})$/i);
   if (!match) return false;
 
@@ -41,8 +39,8 @@ async function validSignature(body: Uint8Array, header: string | null, appSecret
   return secureEquals(expected, match[1].toLowerCase());
 }
 
-function messagesFromWebhook(payload: JsonRecord): JsonRecord[] {
-  const messages: JsonRecord[] = [];
+function messagesFromWebhook(payload) {
+  const messages = [];
 
   for (const entry of records(payload.entry)) {
     for (const change of records(entry.changes)) {
@@ -51,7 +49,7 @@ function messagesFromWebhook(payload: JsonRecord): JsonRecord[] {
 
       const metadata = asRecord(value.metadata);
       const phoneNumberId = stringValue(metadata?.phone_number_id);
-      const contactsByWaId = new Map<string, string>();
+      const contactsByWaId = new Map();
       for (const contact of records(value.contacts)) {
         const waId = stringValue(contact.wa_id);
         const profile = asRecord(contact.profile);
@@ -120,9 +118,9 @@ Deno.serve(async request => {
     return new Response("Unable to validate webhook signature.", { status: 500 });
   }
 
-  let payload: JsonRecord;
+  let payload;
   try {
-    const parsed: unknown = JSON.parse(new TextDecoder().decode(body));
+    const parsed = JSON.parse(new TextDecoder().decode(body));
     const record = asRecord(parsed);
     if (!record) throw new Error("Webhook payload must be a JSON object.");
     payload = record;

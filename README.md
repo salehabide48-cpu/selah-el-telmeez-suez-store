@@ -6,6 +6,7 @@
 - `app.js`, `admin.js`, `styles.css`: وظائف وتنسيق الواجهتين.
 - `data/products.json`: بيانات البداية للكتب الـ33.
 - `data/coupons.json`: بيانات الكوبونات.
+- `supabase/`: مخطط قاعدة البيانات ووظيفة استقبال رسائل WhatsApp؛ خطوات الإعداد في `supabase/README.md`.
 
 ## التشغيل
 انشر محتويات المستودع على GitHub Pages أو Netlify، أو شغّل خادم ملفات محليًا من مجلد المشروع. افتح `index.html` للعملاء و`admin.html` للإدارة. فتح ملفات HTML مباشرة (`file://`) قد يمنع تحميل ملفات JSON.
