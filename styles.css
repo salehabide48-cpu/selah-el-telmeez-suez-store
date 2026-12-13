@@ -5,3 +5,13 @@
 .cart-line>div:last-child{display:flex;align-items:center;gap:5px;white-space:nowrap}
 .cart-line button{padding:6px;cursor:pointer}
 @media(max-width:650px){.product-cover{height:145px}}
+.brand-button{border:0;background:none;padding:0;font:inherit;text-align:right;cursor:pointer}
+.admin-auth-backdrop{position:fixed;inset:0;background:#071728cc;z-index:40;display:none;align-items:center;justify-content:center;padding:18px}
+.admin-auth-backdrop.show{display:flex}
+.admin-auth-modal{position:relative;width:min(420px,100%);background:white;border-radius:16px;padding:22px;box-shadow:0 18px 60px #0004}
+.admin-auth-modal h2{margin:0 30px 4px 0;color:var(--navy)}
+.admin-auth-modal label{display:block;margin-top:12px;font-size:13px;font-weight:800}
+.admin-auth-modal input{margin-top:6px}
+.auth-close{position:absolute;top:8px;left:10px}
+.auth-error{min-height:25px;margin:8px 0;color:#b91c1c;font-weight:700}
+.auth-actions{display:flex;gap:8px;flex-wrap:wrap}

@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="topbar"><a class="brand" href="#"><span class="brand-mark">س</span><span><b>سلاح التلميذ</b><small>سوبر ستور – السويس</small></span></a><button class="btn gold" id="cartOpen" type="button" aria-controls="cartDrawer">السلة <span id="cartCount">0</span></button></header>
+<header class="topbar"><button class="brand brand-button" id="adminBrand" type="button" aria-label="فتح لوحة الإدارة"><span class="brand-mark">س</span><span><b>سلاح التلميذ</b><small>سوبر ستور – السويس</small></span></button><button class="btn gold" id="cartOpen" type="button" aria-controls="cartDrawer">السلة <span id="cartCount">0</span></button></header>
 <section class="hero"><span class="eyebrow">كل كتبك المدرسية في مكان واحد</span><h1>تعليم أقوى لكل مرحلة</h1><p>اطلب كتبك بسهولة، وسنتواصل معك لتأكيد الطلب والتوصيل داخل محافظة السويس.</p><a class="btn gold" href="#catalog">تصفح الكتب</a></section>
 <main class="wrap">
 <section class="feature-row"><article><b>توصيل داخل السويس</b><small>تأكيد الطلب عبر واتساب</small></article><article><b>أسعار واضحة</b><small>السعر والخصم يظهران بعد اعتمادهما</small></article><article><b>تحديث مستمر</b><small>المتاح فقط يظهر للشراء</small></article></section>
@@ -16,5 +16,24 @@
 </main>
 <footer><b>سلاح التلميذ – سوبر ستور السويس</b><p>يتم تأكيد الطلب والسعر والتوصيل معك عبر واتساب.</p></footer>
 <div id="backdrop" class="backdrop"></div><aside id="cartDrawer" class="drawer" aria-hidden="true"><div class="drawer-head"><h3>سلة المشتريات</h3><button class="icon-btn" id="cartClose" type="button" aria-label="إغلاق السلة">×</button></div><div id="cartItems" class="cart-items"></div><div class="cart-foot"><b>الإجمالي: <span id="cartTotal">0 ج.م</span></b><label>الاسم<input id="buyerName" autocomplete="name" placeholder="اسم العميل"></label><label>رقم الهاتف<input id="buyerPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx"></label><label>العنوان<input id="buyerAddress" autocomplete="street-address" placeholder="المنطقة والعنوان"></label><button id="checkout" class="btn primary full" type="button">إرسال الطلب عبر واتساب</button><small class="muted">إرسال الطلب لا يعني تأكيد البيع؛ سيتم التواصل معك للتأكيد.</small></div></aside>
+<div id="adminAuthBackdrop" class="admin-auth-backdrop" aria-hidden="true">
+  <section class="admin-auth-modal" role="dialog" aria-modal="true" aria-labelledby="adminAuthTitle">
+    <button id="adminAuthClose" class="icon-btn auth-close" type="button" aria-label="إغلاق">×</button>
+    <h2 id="adminAuthTitle">دخول لوحة الإدارة</h2>
+    <p id="adminAuthHint" class="muted">تحقق من هويتك للمتابعة.</p>
+    <button id="passkeyLogin" class="btn primary full" type="button" hidden>تسجيل الدخول بالبصمة</button>
+    <label id="pinLabel" for="adminPin">رمز PIN
+      <input id="adminPin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12" placeholder="أدخل رمز PIN">
+    </label>
+    <label id="pinConfirmLabel" for="adminPinConfirm" hidden>تأكيد رمز PIN
+      <input id="adminPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12" placeholder="أعد إدخال رمز PIN">
+    </label>
+    <p id="adminAuthError" class="auth-error" role="alert"></p>
+    <div class="auth-actions">
+      <button id="adminPinSubmit" class="btn primary" type="button">دخول برمز PIN</button>
+      <button id="passkeyRegister" class="btn secondary" type="button" hidden>ربط بصمة جديدة</button>
+    </div>
+  </section>
+</div>
 <script src="app.js"></script>
 </body></html>

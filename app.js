@@ -340,4 +340,217 @@ document.querySelector("#checkout")?.addEventListener("click", () => {
   window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener");
 });
 
+  const ADMIN_PIN_KEY = "selah_admin_pin_v1";
+  const ADMIN_PASSKEY_KEY = "selah_admin_passkey_v1";
+  const ADMIN_SESSION_KEY = "selah_admin_unlocked_until";
+  const ADMIN_SESSION_MS = 30 * 60 * 1000;
+
+  function toBase64Url(bytes) {
+    let binary = "";
+    bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function fromBase64Url(value) {
+    const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+    const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="));
+    return Uint8Array.from(binary, character => character.charCodeAt(0));
+  }
+
+  async function hashPin(pin, salt) {
+    if (!window.crypto?.subtle) throw new Error("تشفير الرمز غير متاح في هذا المتصفح.");
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(pin),
+      "PBKDF2",
+      false,
+      ["deriveBits"]
+    );
+    const bits = await crypto.subtle.deriveBits({
+      name: "PBKDF2",
+      salt,
+      iterations: 100000,
+      hash: "SHA-256"
+    }, key, 256);
+    return new Uint8Array(bits);
+  }
+
+  async function verifyPin(pin) {
+    const record = JSON.parse(localStorage.getItem(ADMIN_PIN_KEY) || "null");
+    if (!record?.salt || !record?.hash) return false;
+    const actual = await hashPin(pin, fromBase64Url(record.salt));
+    const expected = fromBase64Url(record.hash);
+    if (actual.length !== expected.length) return false;
+    let difference = 0;
+    actual.forEach((byte, index) => { difference |= byte ^ expected[index]; });
+    return difference === 0;
+  }
+
+  function unlockAdmin() {
+    sessionStorage.setItem(ADMIN_SESSION_KEY, String(Date.now() + ADMIN_SESSION_MS));
+    window.location.href = "admin.html";
+  }
+
+  function openAdminAuth() {
+    const backdrop = document.querySelector("#adminAuthBackdrop");
+    const pinInput = document.querySelector("#adminPin");
+    const confirmLabel = document.querySelector("#pinConfirmLabel");
+    const pinSubmit = document.querySelector("#adminPinSubmit");
+    const hint = document.querySelector("#adminAuthHint");
+    const error = document.querySelector("#adminAuthError");
+    const passkeyLogin = document.querySelector("#passkeyLogin");
+    const passkeyRegister = document.querySelector("#passkeyRegister");
+    const hasPin = Boolean(JSON.parse(localStorage.getItem(ADMIN_PIN_KEY) || "null"));
+    const passkey = JSON.parse(localStorage.getItem(ADMIN_PASSKEY_KEY) || "null");
+    const passkeyAvailable = Boolean(window.isSecureContext && window.PublicKeyCredential &&
+      navigator.credentials && window.crypto?.subtle);
+
+    error.textContent = "";
+    pinInput.value = "";
+    document.querySelector("#adminPinConfirm").value = "";
+    confirmLabel.hidden = hasPin;
+    passkeyLogin.hidden = !(passkeyAvailable && passkey?.id);
+    passkeyRegister.hidden = !(passkeyAvailable && hasPin);
+
+    if (!hasPin) {
+      hint.textContent = "هذا الإعداد الأول: أنشئ رمز PIN احتياطيًا.";
+      pinSubmit.textContent = "إنشاء رمز PIN والدخول";
+    } else {
+      hint.textContent = passkey?.id
+        ? "استخدم البصمة أو أدخل رمز PIN الاحتياطي."
+        : "أدخل رمز PIN أو اربط بصمة جديدة إن كان المتصفح يدعمها.";
+      pinSubmit.textContent = "دخول برمز PIN";
+    }
+    backdrop.classList.add("show");
+    backdrop.setAttribute("aria-hidden", "false");
+    pinInput.focus();
+  }
+
+  function closeAdminAuth() {
+    const backdrop = document.querySelector("#adminAuthBackdrop");
+    backdrop.classList.remove("show");
+    backdrop.setAttribute("aria-hidden", "true");
+    document.querySelector("#adminAuthError").textContent = "";
+  }
+
+  async function submitPin() {
+    const pinInput = document.querySelector("#adminPin");
+    const confirmInput = document.querySelector("#adminPinConfirm");
+    const error = document.querySelector("#adminAuthError");
+    const pin = pinInput.value.trim();
+    error.textContent = "";
+
+    if (!/^\d{4,12}$/.test(pin)) {
+      error.textContent = "استخدم رمز PIN رقميًا من 4 إلى 12 خانة.";
+      return;
+    }
+
+    const record = JSON.parse(localStorage.getItem(ADMIN_PIN_KEY) || "null");
+    try {
+      if (!record) {
+        if (pin !== confirmInput.value.trim()) {
+          error.textContent = "رمزا PIN غير متطابقين.";
+          return;
+        }
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const hash = await hashPin(pin, salt);
+        localStorage.setItem(ADMIN_PIN_KEY, JSON.stringify({
+          salt: toBase64Url(salt),
+          hash: toBase64Url(hash)
+        }));
+        unlockAdmin();
+        return;
+      }
+      if (await verifyPin(pin)) unlockAdmin();
+      else error.textContent = "رمز PIN غير صحيح.";
+    } catch (authError) {
+      error.textContent = authError.message || "تعذر التحقق من رمز PIN.";
+    }
+  }
+
+  async function registerPasskey() {
+    const pinInput = document.querySelector("#adminPin");
+    const error = document.querySelector("#adminAuthError");
+    try {
+      if (!await verifyPin(pinInput.value.trim())) {
+        error.textContent = "أدخل رمز PIN الصحيح قبل ربط البصمة.";
+        return;
+      }
+
+      const userId = crypto.getRandomValues(new Uint8Array(16));
+      const credential = await navigator.credentials.create({
+        publicKey: {
+          challenge: crypto.getRandomValues(new Uint8Array(32)),
+          rp: { name: "سلاح التلميذ – السويس", id: window.location.hostname },
+          user: {
+            id: userId,
+            name: "store-admin",
+            displayName: "مدير المتجر"
+          },
+          pubKeyCredParams: [
+            { type: "public-key", alg: -7 },
+            { type: "public-key", alg: -257 }
+          ],
+          authenticatorSelection: {
+            authenticatorAttachment: "platform",
+            residentKey: "preferred",
+            userVerification: "required"
+          },
+          timeout: 60000,
+          attestation: "none"
+        }
+      });
+      if (!credential) throw new Error("تم إلغاء ربط البصمة.");
+      localStorage.setItem(ADMIN_PASSKEY_KEY, JSON.stringify({
+        id: toBase64Url(new Uint8Array(credential.rawId))
+      }));
+      error.textContent = "";
+      unlockAdmin();
+    } catch (passkeyError) {
+      error.textContent = passkeyError?.message || "تعذر ربط البصمة بهذا الجهاز.";
+    }
+  }
+
+  async function loginWithPasskey() {
+    const error = document.querySelector("#adminAuthError");
+    const passkey = JSON.parse(localStorage.getItem(ADMIN_PASSKEY_KEY) || "null");
+    if (!passkey?.id) return;
+    try {
+      const credential = await navigator.credentials.get({
+        publicKey: {
+          challenge: crypto.getRandomValues(new Uint8Array(32)),
+          allowCredentials: [{
+            type: "public-key",
+            id: fromBase64Url(passkey.id),
+            transports: ["internal"]
+          }],
+          userVerification: "required",
+          timeout: 60000
+        }
+      });
+      if (!credential) throw new Error("تم إلغاء التحقق بالبصمة.");
+      unlockAdmin();
+    } catch (passkeyError) {
+      error.textContent = "البصمة غير متاحة أو فشل التحقق؛ استخدم رمز PIN.";
+    }
+  }
+
+  document.querySelector("#adminBrand")?.addEventListener("click", openAdminAuth);
+  document.querySelector("#adminAuthClose")?.addEventListener("click", closeAdminAuth);
+  document.querySelector("#adminAuthBackdrop")?.addEventListener("click", event => {
+    if (event.target.id === "adminAuthBackdrop") closeAdminAuth();
+  });
+  document.querySelector("#adminPinSubmit")?.addEventListener("click", submitPin);
+  document.querySelector("#adminPin")?.addEventListener("keydown", event => {
+    if (event.key === "Enter") submitPin();
+  });
+  document.querySelector("#adminPinConfirm")?.addEventListener("keydown", event => {
+    if (event.key === "Enter") submitPin();
+  });
+  document.querySelector("#passkeyRegister")?.addEventListener("click", registerPasskey);
+  document.querySelector("#passkeyLogin")?.addEventListener("click", loginWithPasskey);
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") closeAdminAuth();
+  });
+
 init();
