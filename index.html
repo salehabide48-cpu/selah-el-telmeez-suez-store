@@ -46,13 +46,16 @@
 </div>
 <button id="aiAssistantToggle" class="ai-assistant-toggle" type="button" aria-controls="aiAssistant" aria-expanded="false" aria-label="فتح المساعد الذكي">المساعد الذكي</button>
 <aside id="aiAssistant" class="ai-assistant" aria-hidden="true">
-  <div class="ai-assistant-head"><div><strong>المساعد الذكي</strong><small>أسئلة – اقتراحات – فواتير</small></div><button id="aiAssistantClose" class="icon-btn" type="button" aria-label="إغلاق المساعد">×</button></div>
+  <div class="ai-assistant-head"><div><strong>المساعد الذكي</strong><small>أوامر محلية – تقارير – صور</small></div><button id="aiAssistantClose" class="icon-btn" type="button" aria-label="إغلاق المساعد">×</button></div>
   <div id="aiAssistantMessages" class="ai-assistant-messages" aria-live="polite"></div>
   <div class="ai-assistant-actions">
     <button type="button" data-ai-action="coupons">الكوبونات</button>
     <button type="button" data-ai-action="invoice">فاتورة السلة</button>
+    <button type="button" data-ai-action="sales">التارجت والمبيعات</button>
+    <button type="button" data-ai-action="banner">تغيير صورة البانر</button>
     <button type="button" data-ai-action="suggestion">اقتراح جديد</button>
   </div>
+  <input id="aiAssistantImage" type="file" accept="image/*" hidden>
   <form id="aiAssistantForm" class="ai-assistant-form">
     <input id="aiAssistantInput" type="text" autocomplete="off" placeholder="اكتب سؤالك أو اقتراحك…">
     <button class="btn primary" type="submit">إرسال</button>

@@ -1,4 +1,5 @@
 const STORAGE_KEY = "selah_store_state_v1";
+const ADMIN_SESSION_KEY = "selah_admin_unlocked_until";
 
 const state = {
   products: [],
@@ -6,6 +7,7 @@ const state = {
   cart: [],
   bannerImage: ""
 };
+let storeReady = false;
 
 const productGrid = document.querySelector("#productsGrid");
 const searchInput = document.querySelector("#searchInput");
@@ -50,9 +52,11 @@ function saveState() {
       cart: state.cart,
       bannerImage: state.bannerImage
     }));
+    return true;
   } catch (error) {
     console.error("تعذر حفظ بيانات المتجر:", error);
     alert("تعذر حفظ التغييرات في هذا المتصفح. قد تكون مساحة التخزين ممتلئة.");
+    return false;
   }
 }
 
@@ -309,6 +313,7 @@ async function init() {
   renderCouponBanner();
   renderProducts();
   renderCart();
+  storeReady = true;
 }
 
 searchInput?.addEventListener("input", renderProducts);
@@ -394,6 +399,16 @@ updatePaymentDetails();
     window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener");
   }
 
+  function isAdminSessionActive() {
+    return Number(sessionStorage.getItem(ADMIN_SESSION_KEY) || 0) > Date.now();
+  }
+
+  function requireAssistantAdmin() {
+    if (isAdminSessionActive()) return true;
+    addAssistantMessage("هذه مهمة إدارية. افتح لوحة الإدارة من شعار المتجر، ثم ارجع للمساعد ونفّذ الطلب.");
+    return false;
+  }
+
   function addAssistantMessage(text, user = false) {
     const messages = document.querySelector("#aiAssistantMessages");
     if (!messages) return;
@@ -403,6 +418,88 @@ updatePaymentDetails();
     messages.append(message);
     messages.scrollTop = messages.scrollHeight;
   }
+
+  async function imageAsDataUrl(file) {
+    if (!file) return "";
+    if (!file.type.startsWith("image/")) throw new Error("يرجى اختيار ملف صورة صالح.");
+    if (file.size > 5 * 1024 * 1024) throw new Error("حجم الصورة أكبر من 5 ميجابايت.");
+
+    const source = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("تعذرت قراءة الصورة."));
+      reader.readAsDataURL(file);
+    });
+    const image = await new Promise((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = () => reject(new Error("ملف الصورة غير صالح."));
+      element.src = source;
+    });
+    const scale = Math.min(1, 700 / Math.max(image.width, image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("تعذر تجهيز الصورة في هذا المتصفح.");
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.82);
+  }
+
+  function buildSalesReport() {
+    if (!requireAssistantAdmin()) return;
+    const saved = readSavedState() || {};
+    const target = Math.max(0, Number(saved.target) || 0);
+    const sales = Array.isArray(saved.sales) ? saved.sales : [];
+    const sold = sales.reduce((sum, sale) => {
+      const quantity = Number(sale?.quantity);
+      return sum + (Number.isFinite(quantity) && quantity > 0 ? quantity : 0);
+    }, 0);
+    const remaining = Math.max(0, target - sold);
+    const progress = target > 0 ? `${((sold / target) * 100).toFixed(1).replace(/\.0$/, "")}%` : "غير محدد";
+    addAssistantMessage([
+      `المحقق والمسجل: ${sold.toLocaleString("ar-EG")} نسخة`,
+      `التارجت: ${target.toLocaleString("ar-EG")} نسخة`,
+      `المتبقي لتحقيق التارجت: ${remaining.toLocaleString("ar-EG")} نسخة`,
+      `نسبة الإنجاز: ${progress}`,
+      "تنبيه: الطلبات المرسلة عبر واتساب لا تُسجل تلقائيًا كمبيعات؛ الأرقام هنا للمبيعات المسجلة محليًا فقط."
+    ].join("\n"));
+  }
+
+  async function chooseAssistantBannerImage() {
+    if (!requireAssistantAdmin()) return;
+    if (!storeReady) {
+      addAssistantMessage("جارٍ تحميل بيانات المتجر. انتظر قليلًا ثم أعد المحاولة.");
+      return;
+    }
+    addAssistantMessage("اختر صورة البانر من جهازك. ستُحفظ في هذا المتصفح وتظهر على واجهة المتجر.");
+    document.querySelector("#aiAssistantImage")?.click();
+  }
+
+  document.querySelector("#aiAssistantImage")?.addEventListener("change", async event => {
+    const input = event.currentTarget;
+    const file = input.files[0];
+    if (!file) return;
+    input.value = "";
+    if (!requireAssistantAdmin()) return;
+
+    try {
+      const image = await imageAsDataUrl(file);
+      const previousImage = state.bannerImage;
+      state.bannerImage = image;
+      if (!saveState()) {
+        state.bannerImage = previousImage;
+        addAssistantMessage("تعذر حفظ صورة البانر؛ قد تكون مساحة التخزين في المتصفح ممتلئة.");
+        return;
+      }
+      const heroImage = document.querySelector("#heroBannerImage");
+      if (heroImage) heroImage.src = image;
+      addAssistantMessage("تم تغيير صورة البانر وحفظها في هذا المتصفح.");
+    } catch (error) {
+      console.error("تعذر تغيير صورة البانر من المساعد:", error);
+      addAssistantMessage(error.message || "تعذر تغيير صورة البانر.");
+    }
+  });
 
   function buildInvoiceMessage() {
     const lines = getCartLines();
@@ -434,13 +531,22 @@ updatePaymentDetails();
     } else if (action === "suggestion") {
       document.querySelector("#aiAssistantInput")?.focus();
       addAssistantMessage("اكتب اقتراحك وسنُحفظ مع طلبات ومتطلبات المتجر.");
+    } else if (action === "sales") {
+      buildSalesReport();
+    } else if (action === "banner") {
+      chooseAssistantBannerImage();
     }
   }
 
   function handleAssistantText(text) {
     addAssistantMessage(text, true);
     const normalized = text.toLocaleLowerCase("ar");
-    if (normalized.includes("كوبون") || normalized.includes("خصم")) {
+    if ((normalized.includes("بانر") || normalized.includes("صورة")) &&
+        /(غير|غيّر|تغيير|ارفع|رفع|استبدل|بدل)/.test(normalized)) {
+      chooseAssistantBannerImage();
+    } else if (/(مباع|مبيعات|التارجت|التارغت|محقق|متبقي)/.test(normalized)) {
+      buildSalesReport();
+    } else if (normalized.includes("كوبون") || normalized.includes("خصم")) {
       handleAssistantAction("coupons");
     } else if (normalized.includes("فاتورة") || normalized.includes("سلة")) {
       handleAssistantAction("invoice");
@@ -450,7 +556,7 @@ updatePaymentDetails();
       localStorage.setItem("selah_ai_suggestions", JSON.stringify(suggestions.slice(-100)));
       addAssistantMessage("تم حفظ اقتراحك لدى الإدارة.");
     } else {
-      addAssistantMessage("المساعد يعمل تجريبيًا دون اتصال بخدمة ذكاء اصطناعي. يمكنني مساعدتك في الكوبونات، مسودة فاتورة السلة، أو حفظ اقتراح للإدارة.");
+      addAssistantMessage("المساعد يعمل محليًا دون اتصال بخدمة ذكاء اصطناعي. يمكنه عرض الكوبونات ومسودة الفاتورة، وللمهام الإدارية: اسأل عن التارجت والمبيعات أو اطلب تغيير صورة البانر بعد دخول الإدارة.");
     }
   }
 
@@ -461,7 +567,7 @@ updatePaymentDetails();
     aiAssistantToggle.setAttribute("aria-expanded", open ? "true" : "false");
     aiAssistant?.setAttribute("aria-hidden", open ? "false" : "true");
     if (open && !document.querySelector("#aiAssistantMessages")?.children.length) {
-      addAssistantMessage("أهلًا بك. اسأل عن الكوبونات، الفاتورة، أو اكتب اقتراحًا للمساعدة.");
+      addAssistantMessage("أهلًا بك. يمكنني عرض الكوبونات والفاتورة. مهام التارجت وتغيير البانر متاحة بعد دخول الإدارة.");
     }
   });
   document.querySelector("#aiAssistantClose")?.addEventListener("click", () => {
@@ -483,7 +589,6 @@ updatePaymentDetails();
 
   const ADMIN_PIN_KEY = "selah_admin_pin_v1";
   const ADMIN_PASSKEY_KEY = "selah_admin_passkey_v1";
-  const ADMIN_SESSION_KEY = "selah_admin_unlocked_until";
   const ADMIN_SESSION_MS = 30 * 60 * 1000;
 
   function toBase64Url(bytes) {
