@@ -62,6 +62,21 @@
     <button class="btn primary" type="submit">إرسال</button>
   </form>
 </aside>
-  <script src="supabase-client.js"></script>
+  <script src="supabase-client.js"></script>د
+  (() => {
+  const SUPABASE_URL = "https://YOUR_PROJECT_REF.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY = "YOUR_PUBLISHABLE_OR_ANON_KEY";
+
+  if (!window.supabase?.createClient) {
+    throw new Error(
+      "مكتبة Supabase غير محمّلة. أضف سكربت supabase-js قبل supabase-client.js."
+    );
+  }
+
+  window.supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY
+  );
+})();
 <script src="app.js"></script>
 </body></html>
