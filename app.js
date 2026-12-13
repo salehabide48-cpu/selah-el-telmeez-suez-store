@@ -285,6 +285,7 @@ async function init() {
 
   fillFilter(stageFilter, state.products.map(product => product.stage));
   fillFilter(subjectFilter, state.products.map(product => product.subject));
+  renderCouponBanner();
   renderProducts();
   renderCart();
 }
@@ -339,6 +340,139 @@ document.querySelector("#checkout")?.addEventListener("click", () => {
   ].join("\n");
   window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener");
 });
+
+  function renderCouponBanner() {
+    const text = document.querySelector("#couponBannerText");
+    if (!text) return;
+    const available = state.coupons.filter(coupon => (Number(coupon.quantity) || 0) > 0);
+    if (!available.length) {
+      text.textContent = "استفسر عن العروض والكوبونات المتاحة حاليًا.";
+      return;
+    }
+    text.textContent = available.map(coupon =>
+      `${coupon.name}: خصم ${formatPrice(coupon.value)}`
+    ).join(" · ");
+  }
+
+  function openWhatsapp(message) {
+    window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener");
+  }
+
+  function addAssistantMessage(text, user = false) {
+    const messages = document.querySelector("#aiAssistantMessages");
+    if (!messages) return;
+    const message = document.createElement("div");
+    message.className = `ai-message${user ? " user" : ""}`;
+    message.textContent = text;
+    messages.append(message);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  function buildInvoiceMessage() {
+    const lines = getCartLines();
+    if (!lines.length) return "";
+    const total = lines.reduce((sum, line) =>
+      sum + getItemPrice(line.product) * line.quantity, 0);
+    return [
+      "مسودة فاتورة – متجر سلاح التلميذ",
+      ...lines.map(({ product, quantity }) =>
+        `- ${product.name} × ${quantity} — ${formatPrice(getItemPrice(product) * quantity)}`),
+      `الإجمالي: ${formatPrice(total)}`
+    ].join("\n");
+  }
+
+  function handleAssistantAction(action) {
+    if (action === "coupons") {
+      const coupons = state.coupons.filter(coupon => (Number(coupon.quantity) || 0) > 0);
+      addAssistantMessage(coupons.length
+        ? coupons.map(coupon => `${coupon.name}: خصم ${formatPrice(coupon.value)} — ${coupon.eligible || ""}`).join("\n")
+        : "لا توجد كوبونات متاحة حاليًا.");
+    } else if (action === "invoice") {
+      const invoice = buildInvoiceMessage();
+      if (!invoice) {
+        addAssistantMessage("السلة فارغة حاليًا. أضف كتابًا ثم اطلب مسودة الفاتورة.");
+        return;
+      }
+      addAssistantMessage(invoice);
+      openWhatsapp(invoice);
+    } else if (action === "suggestion") {
+      document.querySelector("#aiAssistantInput")?.focus();
+      addAssistantMessage("اكتب اقتراحك وسنُحفظ مع طلبات ومتطلبات المتجر.");
+    }
+  }
+
+  async function askConnectedAssistant(text) {
+    const endpoint = sessionStorage.getItem("selah_ai_endpoint");
+    const apiKey = sessionStorage.getItem("selah_ai_key");
+    if (!endpoint || !apiKey) return null;
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey}`
+        },
+        body: JSON.stringify({
+          model: "gpt-4o-mini",
+          messages: [
+            { role: "system", content: "أنت مساعد متجر كتب مدرسية عربية. قدم إجابات مختصرة ومفيدة، ولا تنشئ فواتير أو خصومات غير موجودة في البيانات." },
+            { role: "user", content: text }
+          ]
+        })
+      });
+      if (!response.ok) throw new Error(`AI request failed: ${response.status}`);
+      const data = await response.json();
+      return data?.choices?.[0]?.message?.content || null;
+    } catch (error) {
+      console.error("تعذر الاتصال بالمساعد الذكي:", error);
+      return null;
+    }
+  }
+
+  async function handleAssistantText(text) {
+    addAssistantMessage(text, true);
+    const normalized = text.toLocaleLowerCase("ar");
+    if (normalized.includes("كوبون") || normalized.includes("خصم")) {
+      handleAssistantAction("coupons");
+    } else if (normalized.includes("فاتورة") || normalized.includes("سلة")) {
+      handleAssistantAction("invoice");
+    } else if (normalized.includes("اقتراح")) {
+      const suggestions = JSON.parse(localStorage.getItem("selah_ai_suggestions") || "[]");
+      suggestions.push({ text, createdAt: new Date().toISOString() });
+      localStorage.setItem("selah_ai_suggestions", JSON.stringify(suggestions.slice(-100)));
+      addAssistantMessage("تم حفظ اقتراحك لدى الإدارة.");
+    } else {
+      const connectedReply = await askConnectedAssistant(text);
+      addAssistantMessage(connectedReply || "يمكنني حاليًا مساعدتك في الكوبونات، مسودة فاتورة السلة، وإرسال الاقتراحات للإدارة.");
+    }
+  }
+
+  const aiAssistantToggle = document.querySelector("#aiAssistantToggle");
+  const aiAssistant = document.querySelector("#aiAssistant");
+  aiAssistantToggle?.addEventListener("click", () => {
+    const open = aiAssistant?.classList.toggle("open");
+    aiAssistantToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    aiAssistant?.setAttribute("aria-hidden", open ? "false" : "true");
+    if (open && !document.querySelector("#aiAssistantMessages")?.children.length) {
+      addAssistantMessage("أهلًا بك. اسأل عن الكوبونات، الفاتورة، أو اكتب اقتراحًا للمساعدة.");
+    }
+  });
+  document.querySelector("#aiAssistantClose")?.addEventListener("click", () => {
+    aiAssistant?.classList.remove("open");
+    aiAssistantToggle?.setAttribute("aria-expanded", "false");
+    aiAssistant?.setAttribute("aria-hidden", "true");
+  });
+  document.querySelectorAll("[data-ai-action]").forEach(button => {
+    button.addEventListener("click", () => handleAssistantAction(button.dataset.aiAction));
+  });
+  document.querySelector("#aiAssistantForm")?.addEventListener("submit", event => {
+    event.preventDefault();
+    const input = document.querySelector("#aiAssistantInput");
+    const text = input?.value.trim();
+    if (!text) return;
+    input.value = "";
+    handleAssistantText(text);
+  });
 
   const ADMIN_PIN_KEY = "selah_admin_pin_v1";
   const ADMIN_PASSKEY_KEY = "selah_admin_passkey_v1";

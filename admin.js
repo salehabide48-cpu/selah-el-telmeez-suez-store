@@ -320,3 +320,69 @@ async function init() {
 }
 
 init();
+
+function renderSuggestions() {
+  const table = $("#suggestionsTable");
+  if (!table) return;
+  let suggestions = [];
+  try {
+    suggestions = JSON.parse(localStorage.getItem("selah_ai_suggestions") || "[]");
+  } catch (error) {
+    suggestions = [];
+  }
+  table.replaceChildren();
+  suggestions.slice().reverse().forEach(item => {
+    const row = document.createElement("tr");
+    [item.text, item.createdAt ? new Date(item.createdAt).toLocaleString("ar-EG") : ""]
+      .forEach(value => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.append(cell);
+      });
+    table.append(row);
+  });
+}
+
+$("#aiApiEndpoint")?.setAttribute("value", sessionStorage.getItem("selah_ai_endpoint") || "");
+$("#aiApiKey")?.setAttribute("value", sessionStorage.getItem("selah_ai_key") || "");
+
+$("#saveAiConfig")?.addEventListener("click", () => {
+  const endpoint = $("#aiApiEndpoint").value.trim();
+  const key = $("#aiApiKey").value.trim();
+  if (endpoint) sessionStorage.setItem("selah_ai_endpoint", endpoint);
+  else sessionStorage.removeItem("selah_ai_endpoint");
+  if (key) sessionStorage.setItem("selah_ai_key", key);
+  else sessionStorage.removeItem("selah_ai_key");
+  alert("تم حفظ إعداد المساعد لهذه الجلسة في المتصفح.");
+});
+
+$("#createInvoiceDraft")?.addEventListener("click", () => {
+  const saved = readSavedState() || {};
+  const cart = Array.isArray(saved.cart) ? saved.cart : [];
+  const lines = cart.map(item => {
+    const product = state.products.find(candidate => String(candidate.id) === String(item.id));
+    return product ? { product, quantity: Number(item.quantity) || 0 } : null;
+  }).filter(Boolean).filter(line => line.quantity > 0);
+  const output = $("#aiAdminOutput");
+  if (!lines.length) {
+    output.value = "لا توجد عناصر في سلة الزائر حاليًا.";
+    return;
+  }
+  let total = 0;
+  const invoice = ["مسودة فاتورة – سلاح التلميذ"];
+  lines.forEach(({ product, quantity }) => {
+    const price = salePrice(product);
+    total += price * quantity;
+    invoice.push(`- ${product.name} × ${quantity} — ${formatPrice(price * quantity)}`);
+  });
+  invoice.push(`الإجمالي: ${formatPrice(total)}`);
+  output.value = invoice.join("\n");
+});
+
+$("#createOverdueReminder")?.addEventListener("click", () => {
+  $("#aiAdminOutput").value =
+    "تنبيه استحقاق:\nمرحبًا، نود تذكيركم بأن دفعة فاتورة سلاح التلميذ وصلت إلى تاريخ الاستحقاق. " +
+    "يرجى التواصل لتأكيد المبلغ وتاريخ السداد.";
+});
+
+renderSuggestions();
