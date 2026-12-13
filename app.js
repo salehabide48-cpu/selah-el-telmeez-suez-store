@@ -401,35 +401,7 @@ document.querySelector("#checkout")?.addEventListener("click", () => {
     }
   }
 
-  async function askConnectedAssistant(text) {
-    const endpoint = sessionStorage.getItem("selah_ai_endpoint");
-    const apiKey = sessionStorage.getItem("selah_ai_key");
-    if (!endpoint || !apiKey) return null;
-    try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${apiKey}`
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          messages: [
-            { role: "system", content: "أنت مساعد متجر كتب مدرسية عربية. قدم إجابات مختصرة ومفيدة، ولا تنشئ فواتير أو خصومات غير موجودة في البيانات." },
-            { role: "user", content: text }
-          ]
-        })
-      });
-      if (!response.ok) throw new Error(`AI request failed: ${response.status}`);
-      const data = await response.json();
-      return data?.choices?.[0]?.message?.content || null;
-    } catch (error) {
-      console.error("تعذر الاتصال بالمساعد الذكي:", error);
-      return null;
-    }
-  }
-
-  async function handleAssistantText(text) {
+  function handleAssistantText(text) {
     addAssistantMessage(text, true);
     const normalized = text.toLocaleLowerCase("ar");
     if (normalized.includes("كوبون") || normalized.includes("خصم")) {
@@ -442,8 +414,7 @@ document.querySelector("#checkout")?.addEventListener("click", () => {
       localStorage.setItem("selah_ai_suggestions", JSON.stringify(suggestions.slice(-100)));
       addAssistantMessage("تم حفظ اقتراحك لدى الإدارة.");
     } else {
-      const connectedReply = await askConnectedAssistant(text);
-      addAssistantMessage(connectedReply || "يمكنني حاليًا مساعدتك في الكوبونات، مسودة فاتورة السلة، وإرسال الاقتراحات للإدارة.");
+      addAssistantMessage("المساعد يعمل تجريبيًا دون اتصال بخدمة ذكاء اصطناعي. يمكنني مساعدتك في الكوبونات، مسودة فاتورة السلة، أو حفظ اقتراح للإدارة.");
     }
   }
 

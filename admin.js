@@ -343,18 +343,25 @@ function renderSuggestions() {
   });
 }
 
-$("#aiApiEndpoint")?.setAttribute("value", sessionStorage.getItem("selah_ai_endpoint") || "");
-$("#aiApiKey")?.setAttribute("value", sessionStorage.getItem("selah_ai_key") || "");
-
-$("#saveAiConfig")?.addEventListener("click", () => {
-  const endpoint = $("#aiApiEndpoint").value.trim();
-  const key = $("#aiApiKey").value.trim();
-  if (endpoint) sessionStorage.setItem("selah_ai_endpoint", endpoint);
-  else sessionStorage.removeItem("selah_ai_endpoint");
-  if (key) sessionStorage.setItem("selah_ai_key", key);
-  else sessionStorage.removeItem("selah_ai_key");
-  alert("تم حفظ إعداد المساعد لهذه الجلسة في المتصفح.");
+["#aiApiEndpoint", "#aiApiKey"].forEach(selector => {
+  const input = $(selector);
+  if (!input) return;
+  input.disabled = true;
+  input.value = "";
+  input.placeholder = selector === "#aiApiKey"
+    ? "لا تدخل مفتاحًا سريًا في نسخة المتصفح"
+    : "غير متصل — يتطلب خادمًا آمنًا";
+  input.previousElementSibling.textContent = selector === "#aiApiKey"
+    ? "مفتاح API (يتطلب خادمًا آمنًا)"
+    : "عنوان API (يتطلب خادمًا آمنًا)";
 });
+const saveAiConfig = $("#saveAiConfig");
+if (saveAiConfig) {
+  saveAiConfig.disabled = true;
+  saveAiConfig.textContent = "الربط يتطلب خادمًا آمنًا";
+}
+sessionStorage.removeItem("selah_ai_endpoint");
+sessionStorage.removeItem("selah_ai_key");
 
 $("#createInvoiceDraft")?.addEventListener("click", () => {
   const saved = readSavedState() || {};
