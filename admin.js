@@ -4,7 +4,8 @@ const state = {
   products: [],
   coupons: [],
   target: 0,
-  sales: []
+  sales: [],
+  bannerImage: ""
 };
 
 const $ = selector => document.querySelector(selector);
@@ -29,7 +30,8 @@ function saveState() {
       products: state.products,
       coupons: state.coupons,
       target: state.target,
-      sales: state.sales
+      sales: state.sales,
+      bannerImage: state.bannerImage
     }));
     return true;
   } catch (error) {
@@ -191,6 +193,47 @@ $("#saveTarget").addEventListener("click", () => {
   if (saveState()) renderStats();
 });
 
+const bannerPreview = $("#bannerPreview");
+const defaultBannerImage = "arabic---prim-1.png";
+bannerPreview.src = state.bannerImage || defaultBannerImage;
+$("#bannerImage").addEventListener("change", async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    bannerPreview.src = await imageAsDataUrl(file);
+  } catch (error) {
+    console.error("تعذر معاينة صورة البانر:", error);
+    alert(error.message || "تعذرت معاينة الصورة.");
+    event.target.value = "";
+  }
+});
+$("#saveBannerImage").addEventListener("click", async () => {
+  const file = $("#bannerImage").files[0];
+  if (!file) {
+    alert("اختر صورة للبانر أولًا.");
+    return;
+  }
+  try {
+    state.bannerImage = await imageAsDataUrl(file);
+    if (saveState()) {
+      bannerPreview.src = state.bannerImage;
+      $("#bannerImage").value = "";
+      alert("تم حفظ صورة البانر في هذا المتصفح.");
+    }
+  } catch (error) {
+    console.error("تعذر حفظ صورة البانر:", error);
+    alert(error.message || "تعذر حفظ الصورة.");
+  }
+});
+$("#resetBannerImage").addEventListener("click", () => {
+  state.bannerImage = "";
+  if (saveState()) {
+    bannerPreview.src = defaultBannerImage;
+    $("#bannerImage").value = "";
+    alert("تمت استعادة صورة البانر الأصلية.");
+  }
+});
+
 form.addEventListener("submit", async event => {
   event.preventDefault();
   const id = $("#pid").value;
@@ -316,6 +359,8 @@ async function init() {
   state.coupons = Array.isArray(saved?.coupons) ? saved.coupons : baseCoupons;
   state.target = Number(saved?.target) || 0;
   state.sales = Array.isArray(saved?.sales) ? saved.sales : [];
+  state.bannerImage = typeof saved?.bannerImage === "string" ? saved.bannerImage : "";
+  bannerPreview.src = state.bannerImage || defaultBannerImage;
   renderProducts();
 }
 

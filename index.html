@@ -7,7 +7,7 @@
 </head>
 <body>
 <header class="topbar"><button class="brand brand-button" id="adminBrand" type="button" aria-label="فتح لوحة الإدارة"><span class="brand-mark">س</span><span><b>سلاح التلميذ</b><small>سوبر ستور – السويس</small></span></button><button class="btn gold" id="cartOpen" type="button" aria-controls="cartDrawer">السلة <span id="cartCount">0</span></button></header>
-<section class="hero" aria-labelledby="homeHeroTitle"><div class="hero-inner"><div class="hero-copy"><span class="eyebrow">كل كتبك المدرسية في مكان واحد</span><h1 id="homeHeroTitle">كتب سلاح التلميذ لكل مرحلة</h1><p>اختَر كتبك بسهولة، واستفد من الكوبونات المتاحة، وسنتواصل معك لتأكيد الطلب والتوصيل داخل محافظة السويس.</p><div class="hero-actions"><a class="btn gold" href="#catalog">تصفح الكتب</a><a class="btn hero-secondary" href="#couponBanner">اكتشف العروض</a></div></div><img class="hero-image" src="arabic---prim-1.png" alt="كتاب سلاح التلميذ للغة العربية للصف الأول الابتدائي" width="990" height="990" fetchpriority="high"></div></section>
+<section class="hero" aria-labelledby="homeHeroTitle"><div class="hero-inner"><div class="hero-copy"><span class="eyebrow">كل كتبك المدرسية في مكان واحد</span><h1 id="homeHeroTitle">كتب سلاح التلميذ لكل مرحلة</h1><p>اختَر كتبك بسهولة، واستفد من الكوبونات المتاحة، وسنتواصل معك لتأكيد الطلب والتوصيل داخل محافظة السويس.</p><div class="hero-actions"><a class="btn gold" href="#catalog">تصفح الكتب</a><a class="btn hero-secondary" href="#couponBanner">اكتشف العروض</a></div></div><img id="heroBannerImage" class="hero-image" src="arabic---prim-1.png" alt="كتاب سلاح التلميذ للغة العربية للصف الأول الابتدائي" width="990" height="990" fetchpriority="high"></div></section>
 <main class="wrap">
 <section id="couponBanner" class="coupon-banner" aria-label="عروض وكوبونات سلاح التلميذ">
   <div><span class="eyebrow dark">عرض خاص</span><h2>وفّر مع كتب سلاح التلميذ</h2><p id="couponBannerText">استفسر عن الكوبونات المتاحة واختر العرض المناسب لك.</p></div>
@@ -24,7 +24,7 @@
 <div id="productsGrid" class="products-grid"><p class="muted">جارٍ تحميل الكتب…</p></div></section>
 </main>
 <footer><b>سلاح التلميذ – سوبر ستور السويس</b><p>يتم تأكيد الطلب والسعر والتوصيل معك عبر واتساب.</p></footer>
-<div id="backdrop" class="backdrop"></div><aside id="cartDrawer" class="drawer" aria-hidden="true"><div class="drawer-head"><h3>سلة المشتريات</h3><button class="icon-btn" id="cartClose" type="button" aria-label="إغلاق السلة">×</button></div><div id="cartItems" class="cart-items"></div><div class="cart-foot"><b>الإجمالي: <span id="cartTotal">0 ج.م</span></b><label>الاسم<input id="buyerName" autocomplete="name" placeholder="اسم العميل"></label><label>رقم الهاتف<input id="buyerPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx"></label><label>العنوان<input id="buyerAddress" autocomplete="street-address" placeholder="المنطقة والعنوان"></label><button id="checkout" class="btn primary full" type="button">إرسال الطلب عبر واتساب</button><small class="muted">إرسال الطلب لا يعني تأكيد البيع؛ سيتم التواصل معك للتأكيد.</small></div></aside>
+<div id="backdrop" class="backdrop"></div><aside id="cartDrawer" class="drawer" aria-hidden="true"><div class="drawer-head"><h3>سلة المشتريات</h3><button class="icon-btn" id="cartClose" type="button" aria-label="إغلاق السلة">×</button></div><div id="cartItems" class="cart-items"></div><div class="cart-foot"><b>الإجمالي: <span id="cartTotal">0 ج.م</span></b><label>الاسم<input id="buyerName" autocomplete="name" placeholder="اسم العميل"></label><label>رقم الهاتف<input id="buyerPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx"></label><label>العنوان<input id="buyerAddress" autocomplete="street-address" placeholder="المنطقة والعنوان"></label><label for="paymentMethod">طريقة الدفع<select id="paymentMethod"><option value="cod">الدفع عند الاستلام</option><option value="instapay">إنستاباي</option><option value="vodafone">فودافون كاش</option></select></label><p id="paymentDetails" class="payment-details" aria-live="polite"></p><button id="checkout" class="btn primary full" type="button">إرسال الطلب عبر واتساب</button><small class="muted">إرسال الطلب لا يعني تأكيد البيع أو الدفع؛ لا تحوّل قبل تأكيد الطلب.</small></div></aside>
 <div id="adminAuthBackdrop" class="admin-auth-backdrop" aria-hidden="true">
   <section class="admin-auth-modal" role="dialog" aria-modal="true" aria-labelledby="adminAuthTitle">
     <button id="adminAuthClose" class="icon-btn auth-close" type="button" aria-label="إغلاق">×</button>
@@ -46,13 +46,16 @@
 </div>
 <button id="aiAssistantToggle" class="ai-assistant-toggle" type="button" aria-controls="aiAssistant" aria-expanded="false" aria-label="فتح المساعد الذكي">المساعد الذكي</button>
 <aside id="aiAssistant" class="ai-assistant" aria-hidden="true">
-  <div class="ai-assistant-head"><div><strong>المساعد الذكي</strong><small>أسئلة – اقتراحات – فواتير</small></div><button id="aiAssistantClose" class="icon-btn" type="button" aria-label="إغلاق المساعد">×</button></div>
+  <div class="ai-assistant-head"><div><strong>المساعد الذكي</strong><small>أوامر محلية – تقارير – صور</small></div><button id="aiAssistantClose" class="icon-btn" type="button" aria-label="إغلاق المساعد">×</button></div>
   <div id="aiAssistantMessages" class="ai-assistant-messages" aria-live="polite"></div>
   <div class="ai-assistant-actions">
     <button type="button" data-ai-action="coupons">الكوبونات</button>
     <button type="button" data-ai-action="invoice">فاتورة السلة</button>
+    <button type="button" data-ai-action="sales">التارجت والمبيعات</button>
+    <button type="button" data-ai-action="banner">تغيير صورة البانر</button>
     <button type="button" data-ai-action="suggestion">اقتراح جديد</button>
   </div>
+  <input id="aiAssistantImage" type="file" accept="image/*" hidden>
   <form id="aiAssistantForm" class="ai-assistant-form">
     <input id="aiAssistantInput" type="text" autocomplete="off" placeholder="اكتب سؤالك أو اقتراحك…">
     <button class="btn primary" type="submit">إرسال</button>
