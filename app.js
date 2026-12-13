@@ -3,7 +3,8 @@ const STORAGE_KEY = "selah_store_state_v1";
 const state = {
   products: [],
   coupons: [],
-  cart: []
+  cart: [],
+  bannerImage: ""
 };
 
 const productGrid = document.querySelector("#productsGrid");
@@ -12,6 +13,22 @@ const stageFilter = document.querySelector("#stageFilter");
 const subjectFilter = document.querySelector("#subjectFilter");
 const cartDrawer = document.querySelector("#cartDrawer");
 const backdrop = document.querySelector("#backdrop");
+const paymentMethod = document.querySelector("#paymentMethod");
+const paymentDetails = document.querySelector("#paymentDetails");
+const paymentOptions = {
+  cod: {
+    label: "الدفع عند الاستلام",
+    details: "تدفع عند استلام الطلب."
+  },
+  instapay: {
+    label: "إنستاباي",
+    details: "التحويل إلى 01070290269 باسم SALEH ABID عبر إنستاباي."
+  },
+  vodafone: {
+    label: "فودافون كاش",
+    details: "التحويل إلى 01070290269 باسم SALEH ABID."
+  }
+};
 
 function readSavedState() {
   try {
@@ -30,7 +47,8 @@ function saveState() {
       ...saved,
       products: state.products,
       coupons: state.coupons,
-      cart: state.cart
+      cart: state.cart,
+      bannerImage: state.bannerImage
     }));
   } catch (error) {
     console.error("تعذر حفظ بيانات المتجر:", error);
@@ -278,6 +296,9 @@ async function init() {
   state.cart = Array.isArray(saved?.cart)
     ? saved.cart.filter(item => item && item.id != null && Number(item.quantity) > 0)
     : [];
+  state.bannerImage = typeof saved?.bannerImage === "string" ? saved.bannerImage : "";
+  const heroImage = document.querySelector("#heroBannerImage");
+  if (heroImage && state.bannerImage) heroImage.src = state.bannerImage;
 
   if (!state.products.length && loadError && productGrid) {
     productGrid.textContent = "تعذر تحميل الكتب. افتح الموقع عبر الاستضافة أو خادم محلي بدل فتح الملف مباشرة.";
@@ -327,12 +348,19 @@ document.querySelector("#checkout")?.addEventListener("click", () => {
     alert("يرجى إدخال الاسم ورقم الهاتف والعنوان.");
     return;
   }
+  const payment = paymentOptions[paymentMethod?.value];
+  if (!payment) {
+    alert("يرجى اختيار طريقة دفع صحيحة.");
+    return;
+  }
   const total = lines.reduce((sum, line) => sum + getItemPrice(line.product) * line.quantity, 0);
   const message = [
     "طلب جديد من متجر سلاح التلميذ – السويس",
     `الاسم: ${name}`,
     `الهاتف: ${phone}`,
     `العنوان: ${address}`,
+    `طريقة الدفع المفضلة: ${payment.label}`,
+    ...(paymentMethod.value === "cod" ? [] : [`بيانات التحويل: ${payment.details}`, "يرجى عدم التحويل قبل تأكيد الطلب."]),
     "",
     ...lines.map(({ product, quantity }) => `- ${product.name} × ${quantity} — ${formatPrice(getItemPrice(product) * quantity)}`),
     `الإجمالي التقريبي: ${formatPrice(total)}`,
@@ -340,6 +368,14 @@ document.querySelector("#checkout")?.addEventListener("click", () => {
   ].join("\n");
   window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener");
 });
+
+function updatePaymentDetails() {
+  const payment = paymentOptions[paymentMethod?.value];
+  if (paymentDetails) paymentDetails.textContent = payment?.details || "";
+}
+
+paymentMethod?.addEventListener("change", updatePaymentDetails);
+updatePaymentDetails();
 
   function renderCouponBanner() {
     const text = document.querySelector("#couponBannerText");
