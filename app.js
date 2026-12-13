@@ -6,6 +6,14 @@ const state = {
   coupons: [],
   cart: [],
   bannerImage: "",
+  giftCampaign: {
+    enabled: true,
+    silverTeacherThreshold: 10,
+    goldTeacherThreshold: 30,
+    voucher500Threshold: 10,
+    voucher700Threshold: 20,
+    voucher1000Threshold: 30
+  },
   storefrontLayout: {
     couponPlacement: "after-hero",
     teacherPlacement: "before-catalog",
@@ -57,6 +65,7 @@ function saveState() {
       coupons: state.coupons,
       cart: state.cart,
       bannerImage: state.bannerImage,
+      giftCampaign: state.giftCampaign,
       storefrontLayout: state.storefrontLayout
     }));
     return true;
@@ -218,6 +227,63 @@ function getCartLines() {
   }).filter(line => line && line.quantity > 0);
 }
 
+function normalizeGiftCampaign(saved) {
+  const campaign = saved && typeof saved === "object" ? saved : {};
+  const positiveInteger = (value, fallback) => {
+    const number = Number(value);
+    return Number.isInteger(number) && number >= 0 ? number : fallback;
+  };
+  return {
+    enabled: campaign.enabled !== false,
+    silverTeacherThreshold: positiveInteger(campaign.silverTeacherThreshold, 10),
+    goldTeacherThreshold: positiveInteger(campaign.goldTeacherThreshold, 30),
+    voucher500Threshold: positiveInteger(campaign.voucher500Threshold, 10),
+    voucher700Threshold: positiveInteger(campaign.voucher700Threshold, 20),
+    voucher1000Threshold: positiveInteger(campaign.voucher1000Threshold, 30)
+  };
+}
+
+function calculateGiftRewards(bookCount) {
+  const campaign = state.giftCampaign;
+  if (!campaign.enabled || bookCount <= 0) {
+    return { teacher: "لا يوجد", student: "لا يوجد", studentGiftCount: 0 };
+  }
+
+  let teacher = "لا يوجد";
+  if (bookCount >= campaign.goldTeacherThreshold) teacher = "سبائك ذهب للمدرس";
+  else if (bookCount >= campaign.silverTeacherThreshold) teacher = "سبائك فضة للمدرس";
+
+  let student = "لا يوجد";
+  if (bookCount >= campaign.voucher1000Threshold) student = "فوشر أوكازيون مدفوع الأجر بقيمة 1000 ج.م";
+  else if (bookCount >= campaign.voucher700Threshold) student = "فوشر أوكازيون مدفوع الأجر بقيمة 700 ج.م";
+  else if (bookCount >= campaign.voucher500Threshold) student = "فوشر أوكازيون مدفوع الأجر بقيمة 500 ج.م";
+
+  return {
+    teacher,
+    student,
+    studentGiftCount: student === "لا يوجد" ? 0 : bookCount
+  };
+}
+
+function renderGiftRewards() {
+  const summary = document.querySelector("#giftRewardsSummary");
+  if (!summary) return;
+  const bookCount = getCartLines().reduce((sum, line) => sum + line.quantity, 0);
+  const rewards = calculateGiftRewards(bookCount);
+  if (!state.giftCampaign.enabled) {
+    summary.hidden = true;
+    return;
+  }
+  summary.hidden = false;
+  summary.innerHTML = `
+    <b>برنامج هدايا شركة سلاح التلميذ</b>
+    <div>عدد الكتب المحدد: <strong>${bookCount}</strong></div>
+    <div>هدية المدرس: <strong>${rewards.teacher}</strong></div>
+    <div>هدية كل طالب: <strong>${rewards.student}</strong></div>
+    ${rewards.studentGiftCount ? `<small>عدد هدايا الطلاب: ${rewards.studentGiftCount} هدية، تسلم مع الطلبية إلى مدرس الدرس في السنتر.</small>` : "<small>أضف الكمية المطلوبة للوصول إلى أول فئة هدايا.</small>"}
+  `;
+}
+
 function renderCart() {
   const lines = getCartLines();
   state.cart = lines.map(({ product, quantity }) => ({ id: product.id, quantity }));
@@ -269,6 +335,7 @@ function renderCart() {
     row.append(details, controls);
     cartItems.append(row);
   });
+  renderGiftRewards();
 }
 
 function addToCart(id) {
@@ -343,6 +410,7 @@ async function init() {
     ? saved.cart.filter(item => item && item.id != null && Number(item.quantity) > 0)
     : [];
   state.bannerImage = typeof saved?.bannerImage === "string" ? saved.bannerImage : "";
+  state.giftCampaign = normalizeGiftCampaign(saved?.giftCampaign);
   const savedLayout = saved?.storefrontLayout;
   const placements = ["after-hero", "before-catalog", "after-catalog"];
   state.storefrontLayout = {
@@ -415,6 +483,8 @@ document.querySelector("#checkout")?.addEventListener("click", () => {
     return;
   }
   const total = lines.reduce((sum, line) => sum + getItemPrice(line.product) * line.quantity, 0);
+  const bookCount = lines.reduce((sum, line) => sum + line.quantity, 0);
+  const rewards = calculateGiftRewards(bookCount);
   const message = [
     "طلب جديد من متجر سلاح التلميذ – السويس",
     `الاسم: ${name}`,
@@ -425,6 +495,16 @@ document.querySelector("#checkout")?.addEventListener("click", () => {
     "",
     ...lines.map(({ product, quantity }) => `- ${product.name} × ${quantity} — ${formatPrice(getItemPrice(product) * quantity)}`),
     `الإجمالي التقريبي: ${formatPrice(total)}`,
+    "",
+    "تفاصيل هدايا شركة سلاح التلميذ:",
+    `عدد الكتب: ${bookCount}`,
+    `هدية المدرس: ${rewards.teacher}`,
+    `هدية كل طالب: ${rewards.student}`,
+    rewards.studentGiftCount
+      ? `عدد هدايا الطلاب: ${rewards.studentGiftCount} هدية`
+      : "لا توجد هدية طلاب بالفئة الحالية.",
+    "مكان تسليم الهدايا: مع الطلبية إلى مدرس الدرس في السنتر.",
+    "الاستحقاق نهائي بعد تأكيد الطلب والسداد حسب سياسة الشركة.",
     "يرجى تأكيد التوفر والسعر والتوصيل."
   ].join("\n");
   window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener");

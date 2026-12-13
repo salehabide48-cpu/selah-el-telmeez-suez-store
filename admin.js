@@ -6,6 +6,14 @@ const state = {
   target: 0,
   sales: [],
   bannerImage: "",
+  giftCampaign: {
+    enabled: true,
+    silverTeacherThreshold: 10,
+    goldTeacherThreshold: 30,
+    voucher500Threshold: 10,
+    voucher700Threshold: 20,
+    voucher1000Threshold: 30
+  },
   storefrontLayout: {
     couponPlacement: "after-hero",
     teacherPlacement: "before-catalog",
@@ -38,6 +46,7 @@ function saveState() {
       target: state.target,
       sales: state.sales,
       bannerImage: state.bannerImage,
+      giftCampaign: state.giftCampaign,
       storefrontLayout: state.storefrontLayout
     }));
     return true;
@@ -204,6 +213,56 @@ $("#saveTarget").addEventListener("click", () => {
   }
   state.target = value;
   if (saveState()) renderStats();
+});
+
+function normalizeGiftCampaign(saved) {
+  const campaign = saved && typeof saved === "object" ? saved : {};
+  const positiveInteger = (value, fallback) => {
+    const number = Number(value);
+    return Number.isInteger(number) && number >= 0 ? number : fallback;
+  };
+  return {
+    enabled: campaign.enabled !== false,
+    silverTeacherThreshold: positiveInteger(campaign.silverTeacherThreshold, 10),
+    goldTeacherThreshold: positiveInteger(campaign.goldTeacherThreshold, 30),
+    voucher500Threshold: positiveInteger(campaign.voucher500Threshold, 10),
+    voucher700Threshold: positiveInteger(campaign.voucher700Threshold, 20),
+    voucher1000Threshold: positiveInteger(campaign.voucher1000Threshold, 30)
+  };
+}
+
+function fillGiftCampaignForm() {
+  $("#giftCampaignEnabled").checked = state.giftCampaign.enabled;
+  $("#silverTeacherThreshold").value = state.giftCampaign.silverTeacherThreshold;
+  $("#goldTeacherThreshold").value = state.giftCampaign.goldTeacherThreshold;
+  $("#voucher500Threshold").value = state.giftCampaign.voucher500Threshold;
+  $("#voucher700Threshold").value = state.giftCampaign.voucher700Threshold;
+  $("#voucher1000Threshold").value = state.giftCampaign.voucher1000Threshold;
+}
+
+$("#saveGiftCampaign").addEventListener("click", () => {
+  const thresholds = {
+    enabled: $("#giftCampaignEnabled").checked,
+    silverTeacherThreshold: Number($("#silverTeacherThreshold").value),
+    goldTeacherThreshold: Number($("#goldTeacherThreshold").value),
+    voucher500Threshold: Number($("#voucher500Threshold").value),
+    voucher700Threshold: Number($("#voucher700Threshold").value),
+    voucher1000Threshold: Number($("#voucher1000Threshold").value)
+  };
+  const allValid = Object.entries(thresholds).every(([key, value]) =>
+    key === "enabled" || (Number.isInteger(value) && value >= 0));
+  if (!allValid) {
+    alert("أدخل عددًا صحيحًا يساوي صفرًا أو أكثر لجميع حدود الهدايا.");
+    return;
+  }
+  if (thresholds.silverTeacherThreshold > thresholds.goldTeacherThreshold ||
+      thresholds.voucher500Threshold > thresholds.voucher700Threshold ||
+      thresholds.voucher700Threshold > thresholds.voucher1000Threshold) {
+    alert("يجب أن تكون حدود الفئات مرتبة تصاعديًا.");
+    return;
+  }
+  state.giftCampaign = thresholds;
+  if (saveState()) alert("تم حفظ إعدادات هدايا المدرسين والطلاب لهذا المتصفح.");
 });
 
 const placementOptions = ["after-hero", "before-catalog", "after-catalog"];
@@ -403,6 +462,8 @@ async function init() {
   state.target = Number(saved?.target) || 0;
   state.sales = Array.isArray(saved?.sales) ? saved.sales : [];
   state.bannerImage = typeof saved?.bannerImage === "string" ? saved.bannerImage : "";
+  state.giftCampaign = normalizeGiftCampaign(saved?.giftCampaign);
+  fillGiftCampaignForm();
   const savedLayout = saved?.storefrontLayout;
   if (savedLayout && typeof savedLayout === "object") {
     state.storefrontLayout = {
