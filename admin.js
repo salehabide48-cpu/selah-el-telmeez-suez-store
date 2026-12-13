@@ -1,0 +1,314 @@
+const STORAGE_KEY = "selah_store_state_v1";
+
+const state = {
+  products: [],
+  coupons: [],
+  target: 0,
+  sales: []
+};
+
+const $ = selector => document.querySelector(selector);
+const form = $("#productForm");
+
+function readSavedState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    return saved && typeof saved === "object" ? saved : null;
+  } catch (error) {
+    console.error("تعذر قراءة بيانات المتجر المحفوظة:", error);
+    alert("تعذر قراءة البيانات المحلية. افحص بيانات المتصفح قبل إجراء تغييرات.");
+    return null;
+  }
+}
+
+function saveState() {
+  try {
+    const saved = readSavedState() || {};
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      ...saved,
+      products: state.products,
+      coupons: state.coupons,
+      target: state.target,
+      sales: state.sales
+    }));
+    return true;
+  } catch (error) {
+    console.error("تعذر حفظ بيانات المتجر:", error);
+    alert("تعذر حفظ التغييرات. قد تكون مساحة التخزين في المتصفح ممتلئة.");
+    return false;
+  }
+}
+
+function formatPrice(value) {
+  return `${(Number(value) || 0).toFixed(2).replace(/\.00$/, "")} ج.م`;
+}
+
+function salePrice(product) {
+  return Number(product.price ?? product.customerPrice) || 0;
+}
+
+function renderStats() {
+  const sold = state.sales.reduce((sum, sale) => sum + (Number(sale.quantity) || 0), 0);
+  const stockValue = state.products.reduce((sum, product) =>
+    sum + (Number(product.costPrice ?? product.cost) || 0) * (Number(product.stock) || 0), 0);
+  const salesValue = state.products.reduce((sum, product) =>
+    sum + salePrice(product) * (Number(product.stock) || 0), 0);
+  const profitValue = state.products.reduce((sum, product) =>
+    sum + (salePrice(product) - (Number(product.costPrice ?? product.cost) || 0)) * (Number(product.stock) || 0), 0);
+
+  $("#targetStat").textContent = state.target;
+  $("#soldStat").textContent = sold;
+  $("#remainingStat").textContent = Math.max(0, state.target - sold);
+  $("#stockValue").textContent = formatPrice(stockValue);
+  $("#salesValue").textContent = formatPrice(salesValue);
+  $("#profitValue").textContent = formatPrice(profitValue);
+  $("#target").value = state.target;
+}
+
+function resetForm() {
+  form.reset();
+  $("#pid").value = "";
+  $("#salePrice").value = "";
+  $("#image").value = "";
+}
+
+function fillForm(product) {
+  $("#pid").value = product.id;
+  $("#bookSelect").value = String(product.id);
+  $("#stage").value = product.stage || "";
+  $("#subject").value = product.subject || "";
+  $("#grade").value = product.grade || "";
+  $("#basePrice").value = product.originalPrice ?? "";
+  $("#discount").value = Number(product.discountRate || 0) * 100;
+  $("#salePrice").value = salePrice(product).toFixed(2);
+  $("#costPrice").value = product.costPrice ?? product.cost ?? "";
+  $("#stock").value = Number(product.stock) || 0;
+  $("#image").value = "";
+  form.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderProducts() {
+  const select = $("#bookSelect");
+  const currentId = select.value;
+  select.replaceChildren(new Option("اختر كتابًا للتعديل", ""));
+
+  state.products.forEach(product => {
+    const option = new Option(product.name, product.id);
+    select.append(option);
+  });
+  if (state.products.some(product => String(product.id) === currentId)) {
+    select.value = currentId;
+  }
+
+  const table = $("#productsTable");
+  table.replaceChildren();
+  state.products.forEach(product => {
+    const row = document.createElement("tr");
+    [
+      product.name,
+      formatPrice(product.originalPrice ?? salePrice(product)),
+      `${((Number(product.discountRate) || 0) * 100).toFixed(2).replace(/\.00$/, "")}%`,
+      formatPrice(salePrice(product)),
+      formatPrice(product.costPrice ?? product.cost),
+      Number(product.stock) || 0
+    ].forEach(value => {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.append(cell);
+    });
+
+    const actionCell = document.createElement("td");
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "btn secondary";
+    edit.textContent = "تعديل";
+    edit.dataset.edit = String(product.id);
+    actionCell.append(edit);
+    row.append(actionCell);
+    table.append(row);
+  });
+  renderStats();
+}
+
+function calculateSalePrice() {
+  const original = Number($("#basePrice").value);
+  const discount = Number($("#discount").value);
+  if (Number.isFinite(original) && Number.isFinite(discount) && original >= 0 && discount >= 0 && discount <= 100) {
+    $("#salePrice").value = (original * (1 - discount / 100)).toFixed(2);
+  } else {
+    $("#salePrice").value = "";
+  }
+}
+
+async function imageAsDataUrl(file) {
+  if (!file) return "";
+  if (!file.type.startsWith("image/")) throw new Error("يرجى اختيار ملف صورة صالح.");
+  if (file.size > 5 * 1024 * 1024) throw new Error("حجم الصورة أكبر من 5 ميجابايت.");
+
+  const source = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("تعذرت قراءة الصورة."));
+    reader.readAsDataURL(file);
+  });
+  const image = await new Promise((resolve, reject) => {
+    const element = new Image();
+    element.onload = () => resolve(element);
+    element.onerror = () => reject(new Error("ملف الصورة غير صالح."));
+    element.src = source;
+  });
+  const scale = Math.min(1, 700 / Math.max(image.width, image.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.82);
+}
+
+$("#bookSelect").addEventListener("change", () => {
+  const product = state.products.find(item => String(item.id) === $("#bookSelect").value);
+  if (product) fillForm(product);
+});
+
+$("#basePrice").addEventListener("input", calculateSalePrice);
+$("#discount").addEventListener("input", calculateSalePrice);
+$("#clearForm").addEventListener("click", resetForm);
+$("#saveTarget").addEventListener("click", () => {
+  const value = Number($("#target").value);
+  if (!Number.isInteger(value) || value < 0) {
+    alert("أدخل تارجت صحيحًا يساوي صفرًا أو أكثر.");
+    return;
+  }
+  state.target = value;
+  if (saveState()) renderStats();
+});
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  const id = $("#pid").value;
+  const product = state.products.find(item => String(item.id) === id);
+  if (!product) {
+    alert("اختر كتابًا من القائمة أولًا.");
+    return;
+  }
+
+  const originalPrice = Number($("#basePrice").value);
+  const discount = Number($("#discount").value);
+  const costPrice = Number($("#costPrice").value);
+  const stock = Number($("#stock").value);
+  if (!$("#stage").value || !$("#subject").value.trim() || !$("#grade").value.trim() ||
+      !Number.isFinite(originalPrice) || originalPrice <= 0 ||
+      !Number.isFinite(discount) || discount < 0 || discount > 100 ||
+      !Number.isFinite(costPrice) || costPrice < 0 ||
+      !Number.isInteger(stock) || stock < 0) {
+    alert("أكمل بيانات الكتاب بقيم صحيحة قبل الحفظ.");
+    return;
+  }
+
+  try {
+    const imageFile = $("#image").files[0];
+    const image = imageFile ? await imageAsDataUrl(imageFile) : product.image;
+    const discountedPrice = Number((originalPrice * (1 - discount / 100)).toFixed(2));
+    Object.assign(product, {
+      stage: $("#stage").value,
+      subject: $("#subject").value.trim(),
+      grade: $("#grade").value.trim(),
+      originalPrice,
+      discountRate: discount / 100,
+      price: discountedPrice,
+      customerPrice: discountedPrice,
+      costPrice,
+      stock,
+      ...(image ? { image } : {})
+    });
+    if (saveState()) {
+      renderProducts();
+      resetForm();
+      alert("تم حفظ بيانات الكتاب في هذا المتصفح.");
+    }
+  } catch (error) {
+    console.error("تعذر حفظ صورة الكتاب:", error);
+    alert(error.message || "تعذر حفظ الصورة.");
+  }
+});
+
+$("#productsTable").addEventListener("click", event => {
+  const button = event.target.closest("[data-edit]");
+  const product = state.products.find(item => String(item.id) === button?.dataset.edit);
+  if (product) fillForm(product);
+});
+
+$("#exportData").addEventListener("click", () => {
+  const saved = readSavedState() || {};
+  const data = {
+    ...saved,
+    products: state.products,
+    coupons: state.coupons,
+    target: state.target,
+    sales: state.sales
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "selah-store-data.json";
+  link.click();
+  URL.revokeObjectURL(url);
+});
+
+$("#resetData").addEventListener("click", async () => {
+  if (!confirm("سيتم استبدال تعديلات المنتجات ببيانات البداية على هذا المتصفح. هل تريد المتابعة؟")) return;
+  try {
+    const [products, coupons] = await Promise.all([
+      fetch("data/products.json").then(response => {
+        if (!response.ok) throw new Error("تعذر تحميل بيانات الكتب الأصلية.");
+        return response.json();
+      }),
+      fetch("data/coupons.json").then(response => {
+        if (!response.ok) throw new Error("تعذر تحميل بيانات الكوبونات الأصلية.");
+        return response.json();
+      })
+    ]);
+    state.products = products;
+    state.coupons = coupons;
+    if (saveState()) {
+      resetForm();
+      renderProducts();
+      alert("تمت استعادة بيانات البداية.");
+    }
+  } catch (error) {
+    console.error("تعذر استعادة بيانات البداية:", error);
+    alert(error.message || "تعذرت استعادة بيانات البداية.");
+  }
+});
+
+async function init() {
+  const saved = readSavedState();
+  let baseProducts = [];
+  let baseCoupons = [];
+  try {
+    [baseProducts, baseCoupons] = await Promise.all([
+      fetch("data/products.json").then(response => {
+        if (!response.ok) throw new Error("تعذر تحميل قائمة الكتب.");
+        return response.json();
+      }),
+      fetch("data/coupons.json").then(response => {
+        if (!response.ok) throw new Error("تعذر تحميل قائمة الكوبونات.");
+        return response.json();
+      })
+    ]);
+  } catch (error) {
+    console.error("تعذر تحميل بيانات البداية:", error);
+    if (!Array.isArray(saved?.products)) {
+      alert("تعذر تحميل البيانات. افتح الصفحة عبر الاستضافة أو خادم محلي بدل فتح الملف مباشرة.");
+      return;
+    }
+  }
+
+  state.products = Array.isArray(saved?.products) ? saved.products : baseProducts;
+  state.coupons = Array.isArray(saved?.coupons) ? saved.coupons : baseCoupons;
+  state.target = Number(saved?.target) || 0;
+  state.sales = Array.isArray(saved?.sales) ? saved.sales : [];
+  renderProducts();
+}
+
+init();
