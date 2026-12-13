@@ -47,21 +47,29 @@ function salePrice(product) {
   return Number(product.price ?? product.customerPrice) || 0;
 }
 
+function costPrice(product) {
+  const value = product.costPrice ?? product.cost;
+  if (value === undefined || value === null || value === "") return null;
+  const cost = Number(value);
+  return Number.isFinite(cost) && cost >= 0 ? cost : null;
+}
+
 function renderStats() {
   const sold = state.sales.reduce((sum, sale) => sum + (Number(sale.quantity) || 0), 0);
+  const hasMissingCosts = state.products.some(product =>
+    (Number(product.stock) || 0) > 0 && costPrice(product) === null);
   const stockValue = state.products.reduce((sum, product) =>
-    sum + (Number(product.costPrice ?? product.cost) || 0) * (Number(product.stock) || 0), 0);
+    sum + (costPrice(product) || 0) * (Number(product.stock) || 0), 0);
   const salesValue = state.products.reduce((sum, product) =>
     sum + salePrice(product) * (Number(product.stock) || 0), 0);
-  const profitValue = state.products.reduce((sum, product) =>
-    sum + (salePrice(product) - (Number(product.costPrice ?? product.cost) || 0)) * (Number(product.stock) || 0), 0);
+  const profitValue = salesValue - stockValue;
 
   $("#targetStat").textContent = state.target;
   $("#soldStat").textContent = sold;
   $("#remainingStat").textContent = Math.max(0, state.target - sold);
-  $("#stockValue").textContent = formatPrice(stockValue);
+  $("#stockValue").textContent = hasMissingCosts ? "أدخل التكلفة" : formatPrice(stockValue);
   $("#salesValue").textContent = formatPrice(salesValue);
-  $("#profitValue").textContent = formatPrice(profitValue);
+  $("#profitValue").textContent = hasMissingCosts ? "أدخل التكلفة" : formatPrice(profitValue);
   $("#target").value = state.target;
 }
 
