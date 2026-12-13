@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="topbar"><a class="brand" href="#"><span class="brand-mark">س</span><span><b>سلاح التلميذ</b><small>سوبر ستور – السويس</small></span></a><button class="btn gold" id="cartOpen">السلة <span id="cartCount">0</span></button></header>
+<header class="topbar"><a class="brand" href="#"><span class="brand-mark">س</span><span><b>سلاح التلميذ</b><small>سوبر ستور – السويس</small></span></a><button class="btn gold" id="cartOpen" type="button" aria-controls="cartDrawer">السلة <span id="cartCount">0</span></button></header>
 <section class="hero"><span class="eyebrow">كل كتبك المدرسية في مكان واحد</span><h1>تعليم أقوى لكل مرحلة</h1><p>اطلب كتبك بسهولة، وسنتواصل معك لتأكيد الطلب والتوصيل داخل محافظة السويس.</p><a class="btn gold" href="#catalog">تصفح الكتب</a></section>
 <main class="wrap">
 <section class="feature-row"><article><b>توصيل داخل السويس</b><small>تأكيد الطلب عبر واتساب</small></article><article><b>أسعار واضحة</b><small>السعر والخصم يظهران بعد اعتمادهما</small></article><article><b>تحديث مستمر</b><small>المتاح فقط يظهر للشراء</small></article></section>
@@ -15,6 +15,6 @@
 <div id="productsGrid" class="products-grid"><p class="muted">جارٍ تحميل الكتب…</p></div></section>
 </main>
 <footer><b>سلاح التلميذ – سوبر ستور السويس</b><p>يتم تأكيد الطلب والسعر والتوصيل معك عبر واتساب.</p></footer>
-<div id="backdrop" class="backdrop"></div><aside id="cartDrawer" class="drawer"><div class="drawer-head"><h3>سلة المشتريات</h3><button class="icon-btn" id="cartClose">×</button></div><div id="cartItems" class="cart-items"></div><div class="cart-foot"><b>الإجمالي: <span id="cartTotal">0 ج.م</span></b><label>الاسم<input id="buyerName" placeholder="اسم العميل"></label><label>رقم الهاتف<input id="buyerPhone" inputmode="tel" placeholder="01xxxxxxxxx"></label><label>العنوان<input id="buyerAddress" placeholder="المنطقة والعنوان"></label><button id="checkout" class="btn primary full">إرسال الطلب عبر واتساب</button><small class="muted">إرسال الطلب لا يعني تأكيد البيع؛ سيتم التواصل معك للتأكيد.</small></div></aside>
+<div id="backdrop" class="backdrop"></div><aside id="cartDrawer" class="drawer" aria-hidden="true"><div class="drawer-head"><h3>سلة المشتريات</h3><button class="icon-btn" id="cartClose" type="button" aria-label="إغلاق السلة">×</button></div><div id="cartItems" class="cart-items"></div><div class="cart-foot"><b>الإجمالي: <span id="cartTotal">0 ج.م</span></b><label>الاسم<input id="buyerName" autocomplete="name" placeholder="اسم العميل"></label><label>رقم الهاتف<input id="buyerPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx"></label><label>العنوان<input id="buyerAddress" autocomplete="street-address" placeholder="المنطقة والعنوان"></label><button id="checkout" class="btn primary full" type="button">إرسال الطلب عبر واتساب</button><small class="muted">إرسال الطلب لا يعني تأكيد البيع؛ سيتم التواصل معك للتأكيد.</small></div></aside>
 <script src="app.js"></script>
 </body></html>
