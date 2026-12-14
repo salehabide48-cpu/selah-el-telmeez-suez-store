@@ -19,11 +19,14 @@ const state = {
     teacherPlacement: "before-catalog",
     giftPlacement: "after-catalog",
     giftProductIds: []
-  }
+  },
+  ordersEnabled: true
 };
 
 const $ = selector => document.querySelector(selector);
 const form = $("#productForm");
+let storeSupabase = null;
+let remoteAdminReady = false;
 
 function readSavedState() {
   try {
@@ -89,6 +92,245 @@ function renderStats() {
   $("#salesValue").textContent = formatPrice(salesValue);
   $("#profitValue").textContent = hasMissingCosts ? "أدخل التكلفة" : formatPrice(profitValue);
   $("#target").value = state.target;
+}
+
+function addRemoteManagementPanel() {
+  const panel = document.createElement("section");
+  panel.className = "panel";
+  panel.id = "remoteManagement";
+  panel.innerHTML = `
+    <h2>الطلبات والمبيعات المشتركة</h2>
+    <p class="muted">الطلبات التي يرسلها العملاء تُسجّل تلقائيًا ضمن المبيعات والتارجت. يلزم تسجيل دخول مدير Supabase.</p>
+    <form id="storeAdminLogin" class="grid">
+      <div class="field"><label for="storeAdminEmail">بريد المدير</label><input id="storeAdminEmail" type="email" autocomplete="username" required></div>
+      <div class="field"><label for="storeAdminPassword">كلمة المرور</label><input id="storeAdminPassword" type="password" autocomplete="current-password" required></div>
+      <div class="field" style="align-self:end"><button class="btn primary" type="submit">دخول الإدارة المشتركة</button></div>
+      <div class="field" style="align-self:end"><button class="btn secondary" id="storeAdminLogout" type="button" hidden>تسجيل الخروج</button></div>
+    </form>
+    <p id="remoteAdminStatus" class="muted" role="status">جارٍ الاتصال بنظام الطلبات…</p>
+    <div class="admin-actions">
+      <button class="btn secondary" id="toggleOrders" type="button" disabled>تفعيل/إيقاف الطلبات</button>
+      <button class="btn secondary" id="refreshOrders" type="button" disabled>تحديث الطلبات والمبيعات</button>
+    </div>
+    <h3 id="ordersHeading">الطلبات المسجلة (${state.ordersEnabled ? "الاستقبال مفعّل" : "الاستقبال متوقف"})</h3>
+    <div class="scroll"><table><thead><tr><th>التاريخ</th><th>العميل</th><th>الهاتف</th><th>الكتب والكميات</th><th>الإجمالي</th></tr></thead><tbody id="remoteOrdersTable"></tbody></table></div>
+    <h3>أدوات النصوص الترويجية</h3>
+    <p class="muted">أنشئ نصًا جاهزًا للنشر عن الطلبات أو الهدايا أو الكوبونات. راجعي التفاصيل قبل النشر.</p>
+    <div class="admin-actions">
+      <button class="btn secondary" data-promo="closing" type="button">نص لإتمام البيع</button>
+      <button class="btn secondary" data-promo="gifts" type="button">منشور الهدايا</button>
+      <button class="btn secondary" data-promo="coupons" type="button">منشور الكوبونات</button>
+      <button class="btn secondary" data-promo="ideas" type="button">اقتراحات ترويجية</button>
+    </div>
+    <textarea id="promoText" rows="8" style="width:100%;margin-top:12px" readonly placeholder="سيظهر النص هنا."></textarea>
+    <button class="btn primary" id="copyPromoText" type="button">نسخ النص</button>`;
+  const main = document.querySelector(".admin-wrap");
+  main?.insertBefore(panel, main.children[1] || null);
+
+  $("#storeAdminLogin").addEventListener("submit", async event => {
+    event.preventDefault();
+    const status = $("#remoteAdminStatus");
+    status.textContent = "جارٍ تسجيل الدخول…";
+    try {
+      const { error } = await storeSupabase.auth.signInWithPassword({
+        email: $("#storeAdminEmail").value.trim(),
+        password: $("#storeAdminPassword").value
+      });
+      if (error) throw error;
+      $("#storeAdminPassword").value = "";
+      await loadRemoteStoreData();
+    } catch (error) {
+      console.error("تعذر تسجيل دخول مدير المتجر:", error);
+      status.textContent = "تعذر تسجيل الدخول. تحقق من بيانات المدير ومن إعداد قاعدة البيانات.";
+    }
+  });
+
+  $("#refreshOrders").addEventListener("click", async () => {
+    try {
+      await loadRemoteStoreData();
+    } catch (error) {
+      console.error("تعذر تحديث الطلبات والمبيعات:", error);
+      $("#remoteAdminStatus").textContent = "تعذر تحديث البيانات المشتركة.";
+    }
+  });
+
+  $("#storeAdminLogout").addEventListener("click", async () => {
+    const { error } = await storeSupabase.auth.signOut();
+    if (error) {
+      console.error("تعذر تسجيل الخروج من إدارة المتجر:", error);
+      $("#remoteAdminStatus").textContent = "تعذر تسجيل الخروج.";
+      return;
+    }
+    remoteAdminReady = false;
+    $("#storeAdminLogin").hidden = false;
+    $("#storeAdminLogout").hidden = true;
+    $("#toggleOrders").disabled = true;
+    $("#refreshOrders").disabled = true;
+    $("#remoteOrdersTable").replaceChildren();
+    $("#remoteAdminStatus").textContent = "تم تسجيل الخروج.";
+  });
+
+  $("#toggleOrders").addEventListener("click", async () => {
+    const nextEnabled = !state.ordersEnabled;
+    const { error } = await storeSupabase
+      .from("store_settings")
+      .update({ orders_enabled: nextEnabled, updated_at: new Date().toISOString() })
+      .eq("id", true);
+    if (error) {
+      console.error("تعذر تحديث حالة استقبال الطلبات:", error);
+      $("#remoteAdminStatus").textContent = "تعذر تحديث حالة الطلبات. لم يتم تغييرها.";
+      return;
+    }
+    state.ordersEnabled = nextEnabled;
+    $("#toggleOrders").textContent = nextEnabled ? "إيقاف استقبال الطلبات" : "تفعيل استقبال الطلبات";
+    $("#ordersHeading").textContent = `الطلبات المسجلة (${nextEnabled ? "الاستقبال مفعّل" : "الاستقبال متوقف"})`;
+    $("#remoteAdminStatus").textContent = nextEnabled
+      ? "استقبال الطلبات مفعّل."
+      : "استقبال الطلبات متوقف.";
+  });
+
+  panel.querySelectorAll("[data-promo]").forEach(button => {
+    button.addEventListener("click", () => {
+      $("#promoText").value = buildPromotionalText(button.dataset.promo);
+    });
+  });
+  $("#copyPromoText").addEventListener("click", async () => {
+    const text = $("#promoText").value;
+    if (!text) {
+      alert("أنشئ نصًا ترويجيًا أولًا.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      alert("تم نسخ النص الترويجي.");
+    } catch (error) {
+      console.error("تعذر نسخ النص الترويجي:", error);
+      $("#promoText").focus();
+      $("#promoText").select();
+      alert("تعذر النسخ تلقائيًا. تم تحديد النص؛ انسخيه يدويًا.");
+    }
+  });
+}
+
+function buildPromotionalText(type) {
+  const storeUrl = "https://salehabide48-cpu.github.io/selah-el-telmeez-suez-store/";
+  const availableCoupons = state.coupons.filter(coupon => Number(coupon.quantity) > 0);
+  if (type === "gifts") {
+    if (!state.giftCampaign.enabled) return "برنامج الهدايا غير مفعّل حاليًا.";
+    return [
+      "🎁 عروض سلاح التلميذ للمدرسين والطلاب",
+      `عند شراء ${state.giftCampaign.silverTeacherThreshold} نسخة: هدية المدرس فضة.`,
+      `عند شراء ${state.giftCampaign.goldTeacherThreshold} نسخة: هدية المدرس ذهب.`,
+      `عند شراء ${state.giftCampaign.voucher500Threshold} نسخة: فوشر للطلاب بقيمة 500 ج.م.`,
+      `عند شراء ${state.giftCampaign.voucher700Threshold} نسخة: فوشر للطلاب بقيمة 700 ج.م.`,
+      `عند شراء ${state.giftCampaign.voucher1000Threshold} نسخة: فوشر للطلاب بقيمة 1000 ج.م.`,
+      "تُسلّم الهدايا مع الطلبية إلى مدرس الدرس في السنتر، ويُؤكَّد الاستحقاق حسب شروط الشركة.",
+      `اطلبوا الآن من المتجر: ${storeUrl}`
+    ].join("\n");
+  }
+  if (type === "coupons") {
+    return availableCoupons.length
+      ? [
+          "🎟️ كوبونات سلاح التلميذ المتاحة",
+          ...availableCoupons.map(coupon =>
+            `• ${coupon.name}: خصم ${formatPrice(coupon.value)} — ${coupon.eligible || "تُطبّق الشروط عند الطلب"}`),
+          `تصفّحوا الكتب وأرسلوا طلبكم: ${storeUrl}`
+        ].join("\n")
+      : "لا توجد كوبونات متاحة حاليًا. حدّثي الكوبونات في لوحة الإدارة ثم أنشئي المنشور.";
+  }
+  if (type === "ideas") {
+    return [
+      "اقتراحات ترويجية:",
+      "• منشور يوضح الكتب المتاحة لكل مرحلة مع رابط الطلب.",
+      "• منشور يشرح شروط هدايا المدرسين والطلاب بوضوح.",
+      "• منشور مستقل لكل كوبون يذكر قيمة الخصم والمواد والصفوف المؤهلة.",
+      "• تذكير بأن السعر والتوفر والتوصيل تؤكَّد عند التواصل."
+    ].join("\n");
+  }
+  return [
+    "📚 كتب سلاح التلميذ متاحة الآن للطلب داخل السويس.",
+    "اختَر الكتب والمرحلة من المتجر، أضفها إلى السلة، وأرسل بياناتك لإتمام الطلب.",
+    "سيُسجّل الطلب في المبيعات والتارجت عند إرساله، ثم تُستكمل تفاصيل التأكيد والتوصيل عبر واتساب.",
+    `ابدأ طلبك من هنا: ${storeUrl}`
+  ].join("\n");
+}
+
+function renderRemoteOrders(orders) {
+  const table = $("#remoteOrdersTable");
+  if (!table) return;
+  table.replaceChildren();
+  orders.forEach(order => {
+    const row = document.createElement("tr");
+    const productSummary = (Array.isArray(order.items) ? order.items : [])
+      .map(item => `${item.product_name} × ${item.quantity}`)
+      .join("، ");
+    [
+      new Date(order.created_at).toLocaleString("ar-EG"),
+      order.customer_name,
+      order.customer_phone,
+      productSummary,
+      formatPrice(order.total)
+    ].forEach(value => {
+      const cell = document.createElement("td");
+      cell.textContent = String(value ?? "");
+      row.append(cell);
+    });
+    table.append(row);
+  });
+  if (!orders.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 5;
+    cell.textContent = "لا توجد طلبات مسجلة بعد.";
+    row.append(cell);
+    table.append(row);
+  }
+}
+
+async function loadRemoteStoreData() {
+  const status = $("#remoteAdminStatus");
+  const [settingsResult, ordersResult, salesResult] = await Promise.all([
+    storeSupabase.from("store_settings").select("target, orders_enabled").eq("id", true).single(),
+    storeSupabase.from("store_orders")
+      .select("id, created_at, customer_name, customer_phone, items, total_quantity, total")
+      .order("created_at", { ascending: false })
+      .limit(100),
+    storeSupabase.rpc("store_sales_summary")
+  ]);
+  if (settingsResult.error) throw settingsResult.error;
+  if (ordersResult.error) throw ordersResult.error;
+  if (salesResult.error) throw salesResult.error;
+
+  state.target = Number(settingsResult.data.target) || 0;
+  state.ordersEnabled = settingsResult.data.orders_enabled === true;
+  state.sales = [{ quantity: Number(salesResult.data) || 0 }];
+  remoteAdminReady = true;
+  $("#storeAdminLogin").hidden = true;
+  $("#storeAdminLogout").hidden = false;
+  $("#toggleOrders").disabled = false;
+  $("#refreshOrders").disabled = false;
+  $("#toggleOrders").textContent = state.ordersEnabled ? "إيقاف استقبال الطلبات" : "تفعيل استقبال الطلبات";
+  $("#ordersHeading").textContent = `الطلبات المسجلة (${state.ordersEnabled ? "الاستقبال مفعّل" : "الاستقبال متوقف"})`;
+  status.textContent = `تم تحميل أحدث ${ordersResult.data.length} طلبًا. إجمالي النسخ المباعة في التارجت: ${Number(salesResult.data) || 0}.`;
+  renderRemoteOrders(ordersResult.data);
+  renderStats();
+}
+
+async function initializeRemoteManagement() {
+  addRemoteManagementPanel();
+  try {
+    const { storeSupabase: client } = await import("./store-api.js");
+    storeSupabase = client;
+    const { data: { session }, error } = await storeSupabase.auth.getSession();
+    if (error) throw error;
+    if (session) await loadRemoteStoreData();
+    else $("#remoteAdminStatus").textContent =
+      "سجّلي الدخول بحساب مدير Supabase لرؤية الطلبات المشتركة وتعديل التارجت.";
+  } catch (error) {
+    console.error("تعذر تهيئة إدارة الطلبات المشتركة:", error);
+    $("#remoteAdminStatus").textContent =
+      "تعذر الاتصال بقاعدة الطلبات. تأكدي من إعداد مشروع Supabase وتشغيل الترحيل.";
+  }
 }
 
 function resetForm() {
@@ -205,14 +447,28 @@ $("#bookSelect").addEventListener("change", () => {
 $("#basePrice").addEventListener("input", calculateSalePrice);
 $("#discount").addEventListener("input", calculateSalePrice);
 $("#clearForm").addEventListener("click", resetForm);
-$("#saveTarget").addEventListener("click", () => {
+$("#saveTarget").addEventListener("click", async () => {
   const value = Number($("#target").value);
   if (!Number.isInteger(value) || value < 0) {
     alert("أدخل تارجت صحيحًا يساوي صفرًا أو أكثر.");
     return;
   }
+  if (!remoteAdminReady || !storeSupabase) {
+    alert("سجّلي الدخول إلى إدارة Supabase قبل حفظ التارجت المشترك.");
+    return;
+  }
+  const { error } = await storeSupabase
+    .from("store_settings")
+    .update({ target: value, updated_at: new Date().toISOString() })
+    .eq("id", true);
+  if (error) {
+    console.error("تعذر حفظ التارجت المشترك:", error);
+    alert("تعذر حفظ التارجت في قاعدة البيانات. لم يتم تطبيق التغيير.");
+    return;
+  }
   state.target = value;
-  if (saveState()) renderStats();
+  renderStats();
+  alert("تم حفظ التارجت المشترك.");
 });
 
 function normalizeGiftCampaign(saved) {
@@ -478,6 +734,7 @@ async function init() {
   $("#giftPlacement").value = state.storefrontLayout.giftPlacement;
   bannerPreview.src = state.bannerImage || defaultBannerImage;
   renderProducts();
+  await initializeRemoteManagement();
 }
 
 init();

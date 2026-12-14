@@ -27,3 +27,26 @@ The function uses Supabase's server-side `SUPABASE_URL` and `SUPABASE_SERVICE_RO
 Row-level security is enabled, and `anon` and `authenticated` roles have no access to the messages table. Review stored messages in the Supabase Dashboard; do not expose this personal data through a public storefront endpoint.
 
 This repository only provides the webhook and schema. Message ingestion starts after the Supabase migration/function are deployed and the callback is verified in Meta.
+
+## Store orders, sales, and target
+
+The migration `20261214010000_create_store_orders.sql` adds the shared order ledger and target setting. Store checkout calls the `submit_store_order` database function before opening WhatsApp. Each successfully submitted order is counted immediately in the sales total by number of book copies. If the order cannot be stored, checkout explains that it will not count and asks before continuing to WhatsApp.
+
+The public storefront can submit an order and read only whether orders are enabled. It cannot read customer records. Admin access uses Supabase Auth and the private `store_admins` allowlist; order and target reads/updates are restricted by row-level security.
+
+From the repository root, apply the migration:
+
+```sh
+supabase login
+supabase link --project-ref ysqmjfwddmztwtpwfnma
+supabase db push
+```
+
+In the Supabase Dashboard, create an Auth user for the store administrator and disable public sign-ups. Then add that user's Auth UUID to the allowlist from the SQL Editor:
+
+```sql
+insert into public.store_admins (user_id)
+values ('AUTH_USER_UUID');
+```
+
+The frontend's project URL and publishable key are configured in `store-api.js`. The publishable key is intended for browser use; never place the Supabase service-role key in the repository. After applying the migration and adding the administrator, deploy the latest storefront commit. Sign in from the new **الطلبات والمبيعات المشتركة** panel in `admin.html`.

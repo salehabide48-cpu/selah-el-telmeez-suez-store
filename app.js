@@ -19,9 +19,12 @@ const state = {
     teacherPlacement: "before-catalog",
     giftPlacement: "after-catalog",
     giftProductIds: []
-  }
+  },
+  ordersEnabled: false,
+  orderSystemAvailable: false
 };
 let storeReady = false;
+let awaitingSuggestion = false;
 
 const productGrid = document.querySelector("#productsGrid");
 const searchInput = document.querySelector("#searchInput");
@@ -45,6 +48,8 @@ const paymentOptions = {
     details: "التحويل إلى 01070290269 باسم SALEH ABID."
   }
 };
+const initialCheckoutButton = document.querySelector("#checkout");
+if (initialCheckoutButton) initialCheckoutButton.disabled = true;
 
 function readSavedState() {
   try {
@@ -419,6 +424,17 @@ async function init() {
     giftPlacement: placements.includes(savedLayout?.giftPlacement) ? savedLayout.giftPlacement : "after-catalog",
     giftProductIds: Array.isArray(savedLayout?.giftProductIds) ? savedLayout.giftProductIds : []
   };
+  try {
+    const { storeSupabase } = await import("./store-api.js");
+    const { data, error } = await storeSupabase.rpc("storefront_orders_enabled");
+    if (error) throw error;
+    state.ordersEnabled = data === true;
+    state.orderSystemAvailable = true;
+  } catch (error) {
+    console.error("تعذر التحقق من حالة استقبال الطلبات:", error);
+    state.ordersEnabled = true;
+    state.orderSystemAvailable = false;
+  }
   const heroImage = document.querySelector("#heroBannerImage");
   if (heroImage && state.bannerImage) heroImage.src = state.bannerImage;
 
@@ -433,6 +449,7 @@ async function init() {
   renderProducts();
   renderGiftProducts();
   renderCart();
+  updateCheckoutAvailability();
   storeReady = true;
 }
 
@@ -464,11 +481,16 @@ backdrop?.addEventListener("click", closeCart);
 document.addEventListener("keydown", event => {
   if (event.key === "Escape") closeCart();
 });
-document.querySelector("#checkout")?.addEventListener("click", () => {
+document.querySelector("#checkout")?.addEventListener("click", async event => {
   const lines = getCartLines();
   const name = document.querySelector("#buyerName")?.value.trim();
   const phone = document.querySelector("#buyerPhone")?.value.trim();
   const address = document.querySelector("#buyerAddress")?.value.trim();
+  const checkoutButton = event.currentTarget;
+  if (!state.ordersEnabled) {
+    alert("استقبال الطلبات متوقف حاليًا. يرجى التواصل مع المتجر.");
+    return;
+  }
   if (!lines.length) {
     alert("أضف كتابًا واحدًا على الأقل إلى السلة.");
     return;
@@ -485,8 +507,15 @@ document.querySelector("#checkout")?.addEventListener("click", () => {
   const total = lines.reduce((sum, line) => sum + getItemPrice(line.product) * line.quantity, 0);
   const bookCount = lines.reduce((sum, line) => sum + line.quantity, 0);
   const rewards = calculateGiftRewards(bookCount);
-  const message = [
+  const items = lines.map(({ product, quantity }) => ({
+    product_id: String(product.id),
+    product_name: product.name,
+    quantity,
+    unit_price: getItemPrice(product)
+  }));
+  const makeWhatsappMessage = orderId => [
     "طلب جديد من متجر سلاح التلميذ – السويس",
+    orderId ? `رقم الطلب: ${orderId}` : "تنبيه: تعذر تسجيل الطلب في النظام الإلكتروني.",
     `الاسم: ${name}`,
     `الهاتف: ${phone}`,
     `العنوان: ${address}`,
@@ -507,8 +536,49 @@ document.querySelector("#checkout")?.addEventListener("click", () => {
     "الاستحقاق نهائي بعد تأكيد الطلب والسداد حسب سياسة الشركة.",
     "يرجى تأكيد التوفر والسعر والتوصيل."
   ].join("\n");
-  window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener");
+  checkoutButton.disabled = true;
+  checkoutButton.textContent = "جارٍ تسجيل الطلب…";
+  try {
+    const { storeSupabase } = await import("./store-api.js");
+    const { data: orderId, error } = await storeSupabase.rpc("submit_store_order", {
+      p_customer_name: name,
+      p_customer_phone: phone,
+      p_delivery_address: address,
+      p_payment_method: paymentMethod.value,
+      p_items: items
+    });
+    if (error) throw error;
+    window.location.href = `https://wa.me/?text=${encodeURIComponent(makeWhatsappMessage(orderId))}`;
+  } catch (error) {
+    console.error("تعذر تسجيل طلب المتجر:", error);
+    if (confirm("تعذر تسجيل الطلب في النظام، لذلك لن يُحتسب ضمن المبيعات أو التارجت. هل تريد المتابعة إلى واتساب دون تسجيل؟")) {
+      window.location.href = `https://wa.me/?text=${encodeURIComponent(makeWhatsappMessage(""))}`;
+    }
+  } finally {
+    checkoutButton.disabled = false;
+    checkoutButton.textContent = "إرسال الطلب عبر واتساب";
+  }
 });
+
+function updateCheckoutAvailability() {
+  const button = document.querySelector("#checkout");
+  if (!button) return;
+  button.disabled = state.ordersEnabled === false;
+  button.title = button.disabled ? "استقبال الطلبات متوقف حاليًا." : "";
+  let status = document.querySelector("#checkoutStatus");
+  if (!status) {
+    status = document.createElement("p");
+    status.id = "checkoutStatus";
+    status.className = "payment-details";
+    status.setAttribute("role", "status");
+    button.insertAdjacentElement("afterend", status);
+  }
+  status.textContent = button.disabled
+    ? "استقبال الطلبات متوقف حاليًا."
+    : state.orderSystemAvailable
+      ? "سيُسجّل الطلب في المبيعات والتارجت قبل الانتقال إلى واتساب."
+      : "تعذر التحقق من نظام الطلبات. عند الإرسال سنوضح لك إن تعذّر التسجيل.";
+}
 
 function updatePaymentDetails() {
   const payment = paymentOptions[paymentMethod?.value];
@@ -533,6 +603,21 @@ updatePaymentDetails();
 
   function openWhatsapp(message) {
     window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener");
+  }
+
+  function saveAssistantSuggestion(text) {
+    try {
+      const suggestions = JSON.parse(localStorage.getItem("selah_ai_suggestions") || "[]");
+      if (!Array.isArray(suggestions)) {
+        throw new Error("بيانات الاقتراحات المحفوظة غير صالحة.");
+      }
+      suggestions.push({ text, createdAt: new Date().toISOString() });
+      localStorage.setItem("selah_ai_suggestions", JSON.stringify(suggestions.slice(-100)));
+      return true;
+    } catch (error) {
+      console.error("تعذر حفظ اقتراح المساعد:", error);
+      return false;
+    }
   }
 
   function isAdminSessionActive() {
@@ -582,24 +667,34 @@ updatePaymentDetails();
     return canvas.toDataURL("image/jpeg", 0.82);
   }
 
-  function buildSalesReport() {
+  async function buildSalesReport() {
     if (!requireAssistantAdmin()) return;
-    const saved = readSavedState() || {};
-    const target = Math.max(0, Number(saved.target) || 0);
-    const sales = Array.isArray(saved.sales) ? saved.sales : [];
-    const sold = sales.reduce((sum, sale) => {
-      const quantity = Number(sale?.quantity);
-      return sum + (Number.isFinite(quantity) && quantity > 0 ? quantity : 0);
-    }, 0);
-    const remaining = Math.max(0, target - sold);
-    const progress = target > 0 ? `${((sold / target) * 100).toFixed(1).replace(/\.0$/, "")}%` : "غير محدد";
-    addAssistantMessage([
-      `المحقق والمسجل: ${sold.toLocaleString("ar-EG")} نسخة`,
-      `التارجت: ${target.toLocaleString("ar-EG")} نسخة`,
-      `المتبقي لتحقيق التارجت: ${remaining.toLocaleString("ar-EG")} نسخة`,
-      `نسبة الإنجاز: ${progress}`,
-      "تنبيه: الطلبات المرسلة عبر واتساب لا تُسجل تلقائيًا كمبيعات؛ الأرقام هنا للمبيعات المسجلة محليًا فقط."
-    ].join("\n"));
+    try {
+      const { storeSupabase } = await import("./store-api.js");
+      const [{ data: sold, error: salesError }, { data: settings, error: settingsError }] =
+        await Promise.all([
+          storeSupabase.rpc("store_sales_summary"),
+          storeSupabase.from("store_settings").select("target").eq("id", true).single()
+        ]);
+      if (salesError) throw salesError;
+      if (settingsError) throw settingsError;
+      const target = Number(settings.target) || 0;
+      const quantity = Number(sold) || 0;
+      const remaining = Math.max(0, target - quantity);
+      const progress = target > 0
+        ? `${((quantity / target) * 100).toFixed(1).replace(/\.0$/, "")}%`
+        : "غير محدد";
+      addAssistantMessage([
+        `الطلبات المسجلة: ${quantity.toLocaleString("ar-EG")} نسخة`,
+        `التارجت: ${target.toLocaleString("ar-EG")} نسخة`,
+        `المتبقي لتحقيق التارجت: ${remaining.toLocaleString("ar-EG")} نسخة`,
+        `نسبة الإنجاز: ${progress}`,
+        "تُحتسب النسخ عند تسجيل الطلب في المتجر."
+      ].join("\n"));
+    } catch (error) {
+      console.error("تعذر تحميل تقرير المبيعات المشترك:", error);
+      addAssistantMessage("تعذر تحميل المبيعات والتارجت. سجّلي الدخول إلى Supabase من لوحة الإدارة وتأكدي من إعداد قاعدة الطلبات.");
+    }
   }
 
   async function chooseAssistantBannerImage() {
@@ -665,8 +760,9 @@ updatePaymentDetails();
       addAssistantMessage(invoice);
       openWhatsapp(invoice);
     } else if (action === "suggestion") {
+      awaitingSuggestion = true;
       document.querySelector("#aiAssistantInput")?.focus();
-      addAssistantMessage("اكتب اقتراحك وسنُحفظ مع طلبات ومتطلبات المتجر.");
+      addAssistantMessage("اكتب اقتراحك في الرسالة التالية. سيُحفظ على هذا المتصفح فقط، ولن يصل تلقائيًا إلى أجهزة الزوار الأخرى.");
     } else if (action === "sales") {
       buildSalesReport();
     } else if (action === "banner") {
@@ -676,6 +772,13 @@ updatePaymentDetails();
 
   function handleAssistantText(text) {
     addAssistantMessage(text, true);
+    if (awaitingSuggestion) {
+      awaitingSuggestion = false;
+      addAssistantMessage(saveAssistantSuggestion(text)
+        ? "تم حفظ الاقتراح على هذا المتصفح فقط."
+        : "تعذر حفظ الاقتراح. تحقق من مساحة التخزين في هذا المتصفح.");
+      return;
+    }
     const normalized = text.toLocaleLowerCase("ar");
     if ((normalized.includes("بانر") || normalized.includes("صورة")) &&
         /(غير|غيّر|تغيير|ارفع|رفع|استبدل|بدل)/.test(normalized)) {
@@ -687,12 +790,11 @@ updatePaymentDetails();
     } else if (normalized.includes("فاتورة") || normalized.includes("سلة")) {
       handleAssistantAction("invoice");
     } else if (normalized.includes("اقتراح")) {
-      const suggestions = JSON.parse(localStorage.getItem("selah_ai_suggestions") || "[]");
-      suggestions.push({ text, createdAt: new Date().toISOString() });
-      localStorage.setItem("selah_ai_suggestions", JSON.stringify(suggestions.slice(-100)));
-      addAssistantMessage("تم حفظ اقتراحك لدى الإدارة.");
+      addAssistantMessage(saveAssistantSuggestion(text)
+        ? "تم حفظ الاقتراح على هذا المتصفح فقط."
+        : "تعذر حفظ الاقتراح. تحقق من مساحة التخزين في هذا المتصفح.");
     } else {
-      addAssistantMessage("المساعد يعمل محليًا دون اتصال بخدمة ذكاء اصطناعي. يمكنه عرض الكوبونات ومسودة الفاتورة، وللمهام الإدارية: اسأل عن التارجت والمبيعات أو اطلب تغيير صورة البانر بعد دخول الإدارة.");
+      addAssistantMessage("هذا المساعد ليس متصلًا بذكاء اصطناعي ولا ينفّذ أوامر عامة. أزراره المحدودة تعرض الكوبونات أو مسودة الفاتورة، وتعرض التارجت أو تتيح تغيير البانر بعد دخول الإدارة. أي تعديل يظهر لكل الزوار يحتاج تعديل ملفات الموقع ونشرها؛ التعديلات والاقتراحات المحفوظة من لوحة المتجر تبقى على هذا المتصفح فقط.");
     }
   }
 
@@ -703,7 +805,7 @@ updatePaymentDetails();
     aiAssistantToggle.setAttribute("aria-expanded", open ? "true" : "false");
     aiAssistant?.setAttribute("aria-hidden", open ? "false" : "true");
     if (open && !document.querySelector("#aiAssistantMessages")?.children.length) {
-      addAssistantMessage("أهلًا بك. يمكنني عرض الكوبونات والفاتورة. مهام التارجت وتغيير البانر متاحة بعد دخول الإدارة.");
+      addAssistantMessage("أهلًا بك. هذا مساعد محلي محدود وليس متصلًا بذكاء اصطناعي. يمكنه عرض الكوبونات والفاتورة، ومهام التارجت وتغيير البانر متاحة بعد دخول الإدارة. التعديلات هنا لا تُنشر تلقائيًا للزوار.");
     }
   });
   document.querySelector("#aiAssistantClose")?.addEventListener("click", () => {
