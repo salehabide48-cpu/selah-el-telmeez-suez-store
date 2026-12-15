@@ -76,7 +76,7 @@ function constantTimeEqual(left: string, right: string): boolean {
   for (let i = 0; i < left.length; i++) difference |= left.charCodeAt(i) ^ right.charCodeAt(i);
   return difference === 0;
 }
-async function authenticateAdminSession(service: ReturnType<typeof createClient>, accessToken: string) {
+async function authenticateAdminSession(accessToken: string) {
   const userClient = createClient(SUPABASE_URL, ANON_KEY, {
     global: { headers: { Authorization: `Bearer ${accessToken}` } },
     auth: { persistSession: false, autoRefreshToken: false },
@@ -137,7 +137,7 @@ Deno.serve(async req => {
         return json({ error: "أدخل رقم PIN من 4 أرقام متطابقًا في الحقلين." }, 400);
       }
       if (!/^[a-f0-9-]{32,64}$/i.test(deviceId)) return json({ error: "معرّف الجهاز غير صالح." }, 400);
-      const user = await authenticateAdminSession(service, accessToken);
+      const user = await authenticateAdminSession(accessToken);
       const pepper = Deno.env.get("ADMIN_PIN_PEPPER") || "";
       if (pepper.length < 32) return json({ error: "إعداد حماية PIN غير مكتمل على الخادم." }, 503);
       const salt = randomToken(16);
@@ -152,7 +152,10 @@ Deno.serve(async req => {
         updated_at: now.toISOString(),
       });
       if (saveError) throw saveError;
-      await service.rpc("record_store_admin_pin_attempt", { p_user_id: user.id, p_success: true });
+      const { error: resetError } = await service.rpc("record_store_admin_pin_attempt", {
+        p_user_id: user.id, p_success: true,
+      });
+      if (resetError) throw resetError;
       return json({ saved: true });
     }
 
@@ -162,12 +165,6 @@ Deno.serve(async req => {
       if (!/^\d{4}$/.test(pin) || !/^[a-f0-9-]{32,64}$/i.test(deviceId)) {
         return json({ error: "رقم PIN أو معرّف الجهاز غير صحيح." }, 400);
       }
-      const { data: gate, error: gateError } = await service.rpc("record_store_admin_pin_attempt", {
-        p_user_id: ADMIN_USER_ID, p_success: false,
-      });
-      if (gateError) throw gateError;
-      if (!gate?.allowed) return json({ error: "تم إيقاف محاولات PIN مؤقتًا لكثرة المحاولات. استخدم البصمة أو انتظر 15 دقيقة." }, 429);
-
       const { data: savedPin, error: pinError } = await service.from("store_admin_device_pin")
         .select("user_id, device_id, pin_salt, pin_hash, pin_iterations")
         .eq("user_id", ADMIN_USER_ID).maybeSingle();
@@ -177,6 +174,11 @@ Deno.serve(async req => {
       }
       const pepper = Deno.env.get("ADMIN_PIN_PEPPER") || "";
       if (pepper.length < 32) return json({ error: "خدمة PIN غير مهيأة على الخادم." }, 503);
+      const { data: gate, error: gateError } = await service.rpc("record_store_admin_pin_attempt", {
+        p_user_id: ADMIN_USER_ID, p_success: false,
+      });
+      if (gateError) throw gateError;
+      if (!gate?.allowed) return json({ error: "تم إيقاف محاولات PIN مؤقتًا لكثرة المحاولات. استخدم البصمة أو انتظر 15 دقيقة." }, 429);
       const candidate = await derivePinHash(pin, savedPin.pin_salt, savedPin.pin_iterations, pepper);
       if (!constantTimeEqual(candidate, savedPin.pin_hash)) {
         return json({ error: "رقم PIN غير صحيح." }, 401);
@@ -257,12 +259,15 @@ Deno.serve(async req => {
       });
       if (!verification.verified) return json({ error: "فشل التحقق من البصمة." }, 401);
 
-      const { error: counterError } = await service.from("store_admin_passkeys").update({
+      const { data: updatedCredential, error: counterError } = await service.from("store_admin_passkeys").update({
         counter: verification.authenticationInfo.newCounter,
         last_used_at: now.toISOString(),
-      }).eq("credential_id", credential.credential_id)
-        .eq("counter", Number(credential.counter));
+      }).eq("user_id", credential.user_id)
+        .eq("credential_id", credential.credential_id)
+        .eq("counter", Number(credential.counter))
+        .select("credential_id").maybeSingle();
       if (counterError) throw counterError;
+      if (!updatedCredential) return json({ error: "تم استخدام طلب التحقق بالفعل. ابدأ تسجيل الدخول بالبصمة من جديد." }, 409);
 
       const { data: userData, error: userError } = await service.auth.admin.getUserById(credential.user_id);
       if (userError || !userData.user?.email) return json({ error: "تعذر التحقق من حساب المدير." }, 403);
