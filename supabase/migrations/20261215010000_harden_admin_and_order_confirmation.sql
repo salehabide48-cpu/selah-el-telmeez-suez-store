@@ -49,7 +49,7 @@ begin
        or coalesce(value->>'product_id', '') = ''
        or length(coalesce(value->>'product_name', '')) not between 1 and 200
        or coalesce(value->>'quantity', '') !~ '^[1-9][0-9]{0,2}$'
-       or coalesce(value->>'unit_price', '') !~ '^[0-9]{1,8}(\\.[0-9]{1,2})?$'
+       or coalesce(value->>'unit_price', '') !~ '^[0-9]{1,8}(\.[0-9]{1,2})?$'
   ) then
     raise exception 'Invalid order items.';
   end if;
