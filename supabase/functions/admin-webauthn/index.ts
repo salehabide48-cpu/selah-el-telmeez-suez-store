@@ -152,6 +152,11 @@ Deno.serve(async (req) => {
         .gt("expires_at", now.toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (challengeError) throw challengeError;
       if (!challengeRow) return json({ error: "انتهت صلاحية طلب التسجيل. ابدأ من جديد." }, 400);
+      const { data: consumedChallenge, error: consumeError } = await service
+        .from("store_admin_webauthn_challenges").delete()
+        .eq("id", challengeRow.id).select("id").maybeSingle();
+      if (consumeError) throw consumeError;
+      if (!consumedChallenge) return json({ error: "تم استخدام طلب التحقق بالفعل. ابدأ طلبًا جديدًا." }, 409);
       const verification = await verifyRegistrationResponse({
         response: body.response,
         expectedChallenge: challengeRow.challenge,
@@ -174,7 +179,6 @@ Deno.serve(async (req) => {
         backed_up: info.credentialBackedUp,
       });
       if (insertError) throw insertError;
-      await service.from("store_admin_webauthn_challenges").delete().eq("id", challengeRow.id);
       return json({ verified: true });
     }
 
@@ -185,6 +189,11 @@ Deno.serve(async (req) => {
         .gt("expires_at", now.toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (challengeError) throw challengeError;
       if (!challengeRow) return json({ error: "انتهت صلاحية طلب البصمة. أعد المحاولة." }, 400);
+      const { data: consumedChallenge, error: consumeError } = await service
+        .from("store_admin_webauthn_challenges").delete()
+        .eq("id", challengeRow.id).select("id").maybeSingle();
+      if (consumeError) throw consumeError;
+      if (!consumedChallenge) return json({ error: "تم استخدام طلب التحقق بالفعل. ابدأ طلبًا جديدًا." }, 409);
       const response = body.response;
       const { data: credentialRow, error: credentialError } = await service
         .from("store_admin_passkeys").select("*")
@@ -209,7 +218,6 @@ Deno.serve(async (req) => {
         counter: verification.authenticationInfo.newCounter,
         last_used_at: now.toISOString(),
       }).eq("credential_id", credentialRow.credential_id);
-      await service.from("store_admin_webauthn_challenges").delete().eq("id", challengeRow.id);
       await service.from("store_admin_mfa_sessions").delete().lt("expires_at", now.toISOString());
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
       const { error: sessionError } = await service.from("store_admin_mfa_sessions").upsert({
