@@ -1024,7 +1024,8 @@ updatePaymentDetails();
           authenticatorSelection: {
             authenticatorAttachment: "platform",
             residentKey: "preferred",
-            userVerification: "required"
+            userVerification: "preferred",
+      
           },
           timeout: 60000,
           attestation: "none"
