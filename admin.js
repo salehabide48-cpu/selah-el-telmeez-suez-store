@@ -1164,52 +1164,40 @@ async function askToti(question) {
     setTotiAnswer("لا أستطيع عرض بيانات المتجر قبل تسجيل دخول المدير والتحقق بالبصمة.", true);
     return;
   }
-  const q = String(question || "").trim().toLocaleLowerCase("ar-EG");
+  const q = String(question || "").trim();
   if (!q) {
-    setTotiAnswer("اتفضل اسألني عن طلبيات اليوم أو إجمالي المبيعات أو المقبوضات أو المديونيات.", true);
+    setTotiAnswer("اتفضل اسألني عن الطلبيات أو المبيعات أو التحصيل أو المديونيات.", true);
     return;
   }
-  const knownReportIntent = /(طلب|طلبات|طلبي|طلبيات|مبيع|مبيعات|تحصيل|مقبوض|مديون|دين|متأخر|حالة)/u.test(q);
-  if (!knownReportIntent) {
-    setTotiAnswer("حاليًا أقدر أجيب تقارير الطلبيات والمبيعات والتحصيل والمديونيات. المحادثة الذكية المفتوحة تحتاج ربط الخادم الآمن أولًا.", true);
+  if (q.length > 1200) {
+    setTotiAnswer("السؤال طويل شوية. اختصره في 1200 حرف أو أقل.", false);
     return;
   }
-  $("#totiStatus").textContent = "لحظة، براجع بيانات المتجر المحمية…";
+
+  $("#totiAsk").disabled = true;
+  $("#totiRefresh").disabled = true;
+  $("#totiStatus").textContent = "لحظة، توتي بتراجع التقرير المحمي وبتجهز الرد…";
   try {
-    const { data, error } = await storeSupabase.rpc("admin_store_order_summary");
+    const { data, error } = await storeSupabase.functions.invoke("toti-assistant", {
+      body: { question: q }
+    });
     if (error) throw error;
-    if (!data || typeof data !== "object") throw new Error("لم تصل بيانات التقرير بشكل صحيح.");
-    const money = value => new Intl.NumberFormat("ar-EG", { style:"currency", currency:"EGP", maximumFractionDigits:2 }).format(Number(value)||0);
-    let answer;
-    if (/اليوم/u.test(q) && /(طلب|طلبات|طلبي|طلبيات)/u.test(q)) {
-      answer = "عدد طلبيات اليوم " + (Number(data.orders_today)||0) + " طلبية.";
-    } else if (/اليوم/u.test(q) && /(مبيع|مبيعات)/u.test(q)) {
-      answer = "قيمة مبيعات اليوم " + money(data.sales_today) + ".";
-    } else if (/(مديون|دين|متأخر|متبقي)/u.test(q)) {
-      answer = "إجمالي المبالغ المستحقة على الطلبيات " + money(data.receivables_total) + ".";
-    } else if (/(مقبوض|تحصيل|كاش)/u.test(q)) {
-      answer = "إجمالي المبالغ المسجلة كمحصلة " + money(data.collected_total) + ".";
-    } else if (/(إجمالي|كل|عدد)/u.test(q) && /(طلب|طلبات|طلبي|طلبيات)/u.test(q)) {
-      answer = "إجمالي الطلبيات المسجلة " + (Number(data.orders_total)||0) + " طلبية.";
-    } else if (/(حالة|موقف|جديد|تجهيز)/u.test(q)) {
-      answer = "الطلبيات الجديدة " + (Number(data.pending_orders)||0)
-        + "، والمؤكدة " + (Number(data.confirmed_orders)||0)
-        + "، وقيد التجهيز " + (Number(data.preparing_orders)||0)
-        + "، والجاهزة " + (Number(data.ready_orders)||0)
-        + "، والمسلمة " + (Number(data.delivered_orders)||0) + ".";
-    } else {
-      answer = "إجمالي المبيعات " + money(data.sales_total)
-        + "، والمبالغ المحصلة " + money(data.collected_total)
-        + "، والمبالغ المستحقة " + money(data.receivables_total)
-        + "، وعدد الطلبيات " + (Number(data.orders_total)||0) + ".";
+    if (!data || typeof data.answer !== "string" || !data.answer.trim()) {
+      throw new Error("لم يصل رد صالح من توتي.");
     }
-    setTotiAnswer(answer, true);
+    setTotiAnswer(data.answer.trim(), true);
   } catch (error) {
-    console.error("Toti report request failed:", error);
-    setTotiAnswer("تعذر قراءة التقرير. تأكد أن ترحيل إدارة الطلبيات تم تطبيقه على Supabase، وأن جلسة المدير والبصمة ما زالت صالحة.", true);
+    console.error("Toti assistant request failed:", error);
+    setTotiAnswer(
+      "مش قادرة أوصل لخدمة توتي الذكية حاليًا. تأكد من نشر دالة toti-assistant وإعداد مفاتيح الخادم، ثم جرّب تاني. بيانات المتجر تظل محمية.",
+      false
+    );
+    $("#totiStatus").textContent = "تعذر الاتصال بخدمة توتي.";
+  } finally {
+    $("#totiAsk").disabled = false;
+    $("#totiRefresh").disabled = false;
   }
 }
-
 $("#totiAsk")?.addEventListener("click", () => askToti($("#totiQuestion").value));
 $("#totiQuestion")?.addEventListener("keydown", event => {
   if (event.key === "Enter") askToti($("#totiQuestion").value);
