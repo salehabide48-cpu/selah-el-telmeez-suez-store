@@ -135,6 +135,7 @@ function addRemoteManagementPanel() {
   });
 
   $("#storeAdminLogout").addEventListener("click", async () => {
+    try { await webAuthnRequest("logout"); } catch (error) { console.warn("تعذر إنهاء جلسة التحقق الحيوي:", error); }
     const { error } = await storeSupabase.auth.signOut();
     if (error) {
       console.error("تعذر تسجيل الخروج من إدارة المتجر:", error);
@@ -788,6 +789,7 @@ function lockAdminPanel(message = "سجّل الدخول بحساب المدير
   $("#adminAuthBackdrop").setAttribute("aria-hidden", "false");
   $("#adminAuthError").textContent = message;
   $("#adminAuthPassword").value = "";
+  $("#adminWebAuthnStep").hidden = true;
 }
 
 async function verifyStoreAdminAccess() {
@@ -803,6 +805,97 @@ async function verifyStoreAdminAccess() {
   }
   return true;
 }
+
+const WEBAUTHN_FUNCTION_URL = "https://ysqmjfwddmztwtpwfnma.supabase.co/functions/v1/admin-webauthn";
+let webAuthnBrowser = null;
+
+async function webAuthnRequest(action, payload = {}) {
+  const { data: { session }, error } = await storeSupabase.auth.getSession();
+  if (error) throw error;
+  if (!session?.access_token) throw new Error("انتهت جلسة الدخول. أعد تسجيل الدخول.");
+  const response = await fetch(WEBAUTHN_FUNCTION_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${session.access_token}`,
+    },
+    body: JSON.stringify({ action, ...payload })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || "تعذر إتمام التحقق الحيوي.");
+  return result;
+}
+
+async function getWebAuthnBrowser() {
+  if (!webAuthnBrowser) {
+    webAuthnBrowser = await import("https://esm.sh/@simplewebauthn/browser@13.3.0");
+  }
+  return webAuthnBrowser;
+}
+
+function showWebAuthnStep(message, mode) {
+  $("#adminWebAuthnStep").hidden = false;
+  $("#adminWebAuthnMessage").textContent = message;
+  $("#adminWebAuthnAuthenticate").hidden = mode !== "authenticate";
+  $("#adminWebAuthnRegister").hidden = mode !== "register";
+  $("#adminEnrollmentSecretWrap").hidden = mode !== "register";
+}
+
+async function prepareWebAuthnStep() {
+  $("#adminWebAuthnStep").hidden = true;
+  $("#adminAuthError").textContent = "";
+  try {
+    const result = await webAuthnRequest("authentication-options");
+    if (result.needsEnrollment) {
+      showWebAuthnStep("هذه أول مرة تستخدم فيها التحقق الحيوي. أدخل رمز التفعيل الذي أعددته في Supabase، ثم سجّل بصمة هذا الجهاز أو ميزة التعرف على الوجه.", "register");
+    } else {
+      showWebAuthnStep("تم التحقق من كلمة المرور. أكمل الخطوة الثانية بالبصمة أو التعرف على الوجه.", "authenticate");
+      $("#adminWebAuthnAuthenticate").dataset.options = JSON.stringify(result.options);
+    }
+  } catch (error) {
+    showAdminAuth(error.message || "تعذر تجهيز التحقق الحيوي.");
+  }
+}
+
+$("#adminWebAuthnRegister").addEventListener("click", async () => {
+  const button = $("#adminWebAuthnRegister");
+  button.disabled = true;
+  try {
+    const secret = $("#adminEnrollmentSecret").value;
+    if (!secret) throw new Error("أدخل رمز التفعيل أولًا.");
+    const { options } = await webAuthnRequest("registration-options", { enrollmentSecret: secret });
+    const browser = await getWebAuthnBrowser();
+    const attestation = await browser.startRegistration({ optionsJSON: options });
+    await webAuthnRequest("registration-verify", { response: attestation });
+    $("#adminEnrollmentSecret").value = "";
+    await prepareWebAuthnStep();
+    $("#adminWebAuthnMessage").textContent = "تم تسجيل وسيلة التحقق بنجاح. اضغط زر التحقق الحيوي لإكمال الدخول.";
+  } catch (error) {
+    console.error("فشل تسجيل وسيلة التحقق:", error);
+    $("#adminAuthError").textContent = error.message || "تعذر تسجيل البصمة.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("#adminWebAuthnAuthenticate").addEventListener("click", async () => {
+  const button = $("#adminWebAuthnAuthenticate");
+  button.disabled = true;
+  try {
+    const options = JSON.parse(button.dataset.options || "null");
+    if (!options) throw new Error("انتهت صلاحية طلب التحقق. أعد المحاولة.");
+    const browser = await getWebAuthnBrowser();
+    const assertion = await browser.startAuthentication({ optionsJSON: options });
+    await webAuthnRequest("authentication-verify", { response: assertion });
+    await openAdminAfterAuthentication();
+  } catch (error) {
+    console.error("فشل التحقق الحيوي:", error);
+    $("#adminAuthError").textContent = error.message || "لم ينجح التحقق الحيوي. حاول مرة أخرى.";
+    try { await prepareWebAuthnStep(); } catch (_) {}
+  } finally {
+    button.disabled = false;
+  }
+});
 
 async function openAdminAfterAuthentication() {
   if (!await verifyStoreAdminAccess()) {
@@ -831,13 +924,13 @@ $("#adminAuthForm").addEventListener("submit", async event => {
     });
     if (error) throw error;
     $("#adminAuthPassword").value = "";
-    await openAdminAfterAuthentication();
+    await prepareWebAuthnStep();
   } catch (error) {
     console.error("فشل التحقق من مدير المتجر:", error);
     showAdminAuth(error.message || "تعذر تسجيل الدخول. تحقق من البيانات وصلاحية حساب المدير.");
   } finally {
     button.disabled = false;
-    button.textContent = "دخول آمن إلى لوحة الإدارة";
+    button.textContent = "التحقق من كلمة المرور";
   }
 });
 
@@ -848,7 +941,7 @@ async function bootstrapAdminAccess() {
     const { data: { session }, error } = await storeSupabase.auth.getSession();
     if (error) throw error;
     if (session) {
-      await openAdminAfterAuthentication();
+      await prepareWebAuthnStep();
     } else {
       showAdminAuth("سجّل الدخول ببريد وكلمة مرور حساب المدير.");
     }
