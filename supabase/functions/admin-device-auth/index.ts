@@ -115,6 +115,9 @@ Deno.serve(async req => {
   if (!WEB_ORIGIN || req.headers.get("origin") !== WEB_ORIGIN || !RP_ID || !ADMIN_USER_ID) {
     return json({ error: "إعدادات مصدر الدخول غير صحيحة." }, 403);
   }
+  if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
+    return json({ error: "إعدادات الاتصال الآمن بقاعدة البيانات غير مكتملة." }, 503);
+  }
 
   const service = createClient(SUPABASE_URL, SERVICE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
