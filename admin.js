@@ -104,7 +104,17 @@ function addRemoteManagementPanel() {
   panel.className = "panel";
   panel.id = "remoteManagement";
   panel.innerHTML = `
-    <h2>الطلبات والمبيعات المشتركة</h2>
+    <section class="panel" id="adminPinSetupPanel">
+      <h3>رقم PIN احتياطي لهذا المتصفح</h3>
+      <p class="muted">أنشئ رقمًا من 4 أرقام بعد التحقق بالبصمة. خمس محاولات خاطئة توقف PIN لمدة 15 دقيقة. لا ترسل الرقم لأي شخص.</p>
+      <div class="grid">
+        <div class="field"><label for="adminNewPin">رقم PIN الجديد (4 أرقام)</label><input id="adminNewPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password"></div>
+        <div class="field"><label for="adminConfirmPin">تأكيد رقم PIN</label><input id="adminConfirmPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password"></div>
+      </div>
+      <button class="btn primary" id="saveAdminPin" type="button">حفظ PIN لهذا المتصفح</button>
+      <p id="adminPinSetupStatus" class="muted" role="status"></p>
+    </section>
+    <h2>الطلبات والمبيعات المشتركة</h2>`
     <p class="muted">الطلبات التي يرسلها العملاء تُسجّل تلقائيًا ضمن المبيعات والتارجت. يلزم تسجيل دخول مدير Supabase.</p>
     <div class="admin-actions"><span class="muted">تم التحقق من حساب المدير لهذه الجلسة.</span><button class="btn secondary" id="storeAdminLogout" type="button">تسجيل الخروج من لوحة الإدارة</button></div>
     <p id="remoteAdminStatus" class="muted" role="status">جارٍ الاتصال بنظام الطلبات…</p>
