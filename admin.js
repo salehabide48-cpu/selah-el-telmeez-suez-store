@@ -106,7 +106,7 @@ function addRemoteManagementPanel() {
   panel.innerHTML = `
     <section class="panel" id="adminPinSetupPanel">
       <h3>رقم PIN احتياطي لهذا المتصفح</h3>
-      <p class="muted">أنشئ رقمًا من 4 أرقام بعد التحقق بالبصمة. خمس محاولات خاطئة توقف PIN لمدة 15 دقيقة. لا ترسل الرقم لأي شخص.</p>
+      <p class="muted">أنشئ رقمًا جديدًا من 4 أرقام بعد التحقق بالبصمة، ولا تستخدم الرقم الذي سبق إرساله في المحادثة. خمس محاولات خاطئة توقف PIN لمدة 15 دقيقة. لا ترسل الرقم لأي شخص.</p>
       <div class="grid">
         <div class="field"><label for="adminNewPin">رقم PIN الجديد (4 أرقام)</label><input id="adminNewPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password"></div>
         <div class="field"><label for="adminConfirmPin">تأكيد رقم PIN</label><input id="adminConfirmPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password"></div>
