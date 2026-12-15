@@ -75,7 +75,7 @@ Deno.serve(async (req) => {
   });
 
   try {
-    const { data: userData, error: userError } = await userClient.auth.getUser();
+    const { data: userData, error: userError } = await userClient.auth.getUser(token);
     if (userError || !userData.user) return json({ error: "جلسة الدخول غير صالحة." }, 401);
     const user = userData.user;
     const sessionId = getSessionId(token);
