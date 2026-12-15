@@ -6,6 +6,7 @@ const state = {
   target: 0,
   sales: [],
   bannerImage: "",
+  bannerVideo: false,
   giftCampaign: {
     enabled: true,
     silverTeacherThreshold: 10,
@@ -49,6 +50,7 @@ function saveState() {
       target: state.target,
       sales: state.sales,
       bannerImage: state.bannerImage,
+      bannerVideo: state.bannerVideo,
       giftCampaign: state.giftCampaign,
       storefrontLayout: state.storefrontLayout
     }));
@@ -552,43 +554,153 @@ $("#saveStorefrontLayout").addEventListener("click", () => {
 });
 
 const bannerPreview = $("#bannerPreview");
+const bannerVideoPreview = $("#bannerVideoPreview");
 const defaultBannerImage = "arabic---prim-1.png";
-bannerPreview.src = state.bannerImage || defaultBannerImage;
+let bannerPreviewObjectUrl = null;
+
+function renderBannerPreview(type, source, ownsObjectUrl = false) {
+  if (bannerPreviewObjectUrl) URL.revokeObjectURL(bannerPreviewObjectUrl);
+  bannerPreviewObjectUrl = ownsObjectUrl ? source : null;
+  bannerVideoPreview.pause();
+  bannerVideoPreview.removeAttribute("src");
+  bannerVideoPreview.load();
+  bannerVideoPreview.hidden = type !== "video";
+  bannerPreview.hidden = type === "video";
+  if (type === "video") {
+    bannerVideoPreview.src = source;
+    bannerVideoPreview.load();
+  } else {
+    bannerPreview.src = source || defaultBannerImage;
+  }
+}
+
+function getVideoDuration(file) {
+  const url = URL.createObjectURL(file);
+  return new Promise((resolve, reject) => {
+    const video = document.createElement("video");
+    let timeout;
+    const finish = (callback, value) => {
+      clearTimeout(timeout);
+      video.onloadedmetadata = null;
+      video.onseeked = null;
+      video.onerror = null;
+      video.removeAttribute("src");
+      video.load();
+      URL.revokeObjectURL(url);
+      callback(value);
+    };
+    video.preload = "metadata";
+    video.onloadedmetadata = () => {
+      if (Number.isFinite(video.duration)) {
+        finish(resolve, video.duration);
+        return;
+      }
+      video.onseeked = () => finish(resolve, video.duration);
+      timeout = setTimeout(() => finish(reject, new Error("تعذر تحديد مدة الفيديو.")), 5000);
+      try {
+        video.currentTime = Number.MAX_SAFE_INTEGER;
+      } catch (error) {
+        finish(reject, new Error("تعذر تحديد مدة الفيديو."));
+      }
+    };
+    video.onerror = () => finish(reject, new Error("تعذر قراءة مدة الفيديو."));
+    video.src = url;
+  });
+}
+
+async function validateBannerVideo(file) {
+  if (!file.type.startsWith("video/")) throw new Error("يرجى اختيار ملف صورة أو فيديو صالح.");
+  const duration = await getVideoDuration(file);
+  if (!Number.isFinite(duration) || duration <= 0 || duration > 5) {
+    throw new Error("يجب ألا تزيد مدة فيديو البانر عن 5 ثوانٍ.");
+  }
+}
+
+renderBannerPreview("image", state.bannerImage || defaultBannerImage);
 $("#bannerImage").addEventListener("change", async event => {
   const file = event.target.files[0];
   if (!file) return;
   try {
-    bannerPreview.src = await imageAsDataUrl(file);
+    if (file.type.startsWith("image/")) {
+      renderBannerPreview("image", await imageAsDataUrl(file));
+    } else {
+      await validateBannerVideo(file);
+      renderBannerPreview("video", URL.createObjectURL(file), true);
+    }
   } catch (error) {
-    console.error("تعذر معاينة صورة البانر:", error);
-    alert(error.message || "تعذرت معاينة الصورة.");
+    console.error("تعذرت معاينة وسائط البانر:", error);
+    alert(error.message || "تعذرت معاينة الملف.");
     event.target.value = "";
   }
 });
 $("#saveBannerImage").addEventListener("click", async () => {
   const file = $("#bannerImage").files[0];
   if (!file) {
-    alert("اختر صورة للبانر أولًا.");
+    alert("اختر صورة أو فيديو للبانر أولًا.");
     return;
   }
+  const previousImage = state.bannerImage;
+  const previousVideo = state.bannerVideo;
   try {
-    state.bannerImage = await imageAsDataUrl(file);
-    if (saveState()) {
-      bannerPreview.src = state.bannerImage;
+    if (file.type.startsWith("image/")) {
+      state.bannerImage = await imageAsDataUrl(file);
+      state.bannerVideo = false;
+      if (!saveState()) {
+        state.bannerImage = previousImage;
+        state.bannerVideo = previousVideo;
+        return;
+      }
+      try {
+        await window.bannerMediaStore.removeVideo();
+      } catch (error) {
+        console.error("تعذر حذف فيديو البانر السابق:", error);
+      }
+      renderBannerPreview("image", state.bannerImage);
       $("#bannerImage").value = "";
-      alert("تم حفظ صورة البانر في هذا المتصفح.");
+      alert("تم حفظ البانر في هذا المتصفح.");
+    } else {
+      await validateBannerVideo(file);
+      state.bannerImage = "";
+      state.bannerVideo = true;
+      if (!saveState()) {
+        state.bannerImage = previousImage;
+        state.bannerVideo = previousVideo;
+        return;
+      }
+      try {
+        await window.bannerMediaStore.saveVideo(file);
+      } catch (error) {
+        state.bannerImage = previousImage;
+        state.bannerVideo = previousVideo;
+        saveState();
+        throw error;
+      }
+      renderBannerPreview("video", URL.createObjectURL(file), true);
+      $("#bannerImage").value = "";
+      alert("تم حفظ فيديو البانر في هذا المتصفح.");
     }
   } catch (error) {
-    console.error("تعذر حفظ صورة البانر:", error);
-    alert(error.message || "تعذر حفظ الصورة.");
+    console.error("تعذر حفظ وسائط البانر:", error);
+    alert(error.message || "تعذر حفظ الملف.");
   }
 });
-$("#resetBannerImage").addEventListener("click", () => {
+$("#resetBannerImage").addEventListener("click", async () => {
+  const previousImage = state.bannerImage;
+  const previousVideo = state.bannerVideo;
   state.bannerImage = "";
+  state.bannerVideo = false;
   if (saveState()) {
-    bannerPreview.src = defaultBannerImage;
+    try {
+      await window.bannerMediaStore.removeVideo();
+    } catch (error) {
+      console.error("تعذر حذف فيديو البانر:", error);
+    }
+    renderBannerPreview("image", defaultBannerImage);
     $("#bannerImage").value = "";
     alert("تمت استعادة صورة البانر الأصلية.");
+  } else {
+    state.bannerImage = previousImage;
+    state.bannerVideo = previousVideo;
   }
 });
 
@@ -718,6 +830,7 @@ async function init() {
   state.target = Number(saved?.target) || 0;
   state.sales = Array.isArray(saved?.sales) ? saved.sales : [];
   state.bannerImage = typeof saved?.bannerImage === "string" ? saved.bannerImage : "";
+  state.bannerVideo = saved?.bannerVideo === true;
   state.giftCampaign = normalizeGiftCampaign(saved?.giftCampaign);
   fillGiftCampaignForm();
   const savedLayout = saved?.storefrontLayout;
@@ -732,7 +845,19 @@ async function init() {
   $("#couponPlacement").value = state.storefrontLayout.couponPlacement;
   $("#teacherPlacement").value = state.storefrontLayout.teacherPlacement;
   $("#giftPlacement").value = state.storefrontLayout.giftPlacement;
-  bannerPreview.src = state.bannerImage || defaultBannerImage;
+  if (state.bannerVideo) {
+    try {
+      const video = await window.bannerMediaStore.loadVideo();
+      if (!video) throw new Error("لم يُعثر على فيديو البانر المحفوظ.");
+      renderBannerPreview("video", URL.createObjectURL(video), true);
+    } catch (error) {
+      console.error("تعذر تحميل فيديو البانر المحفوظ:", error);
+      renderBannerPreview("image", state.bannerImage || defaultBannerImage);
+      alert("تعذر تحميل فيديو البانر المحفوظ. اختره مجددًا من جهازك.");
+    }
+  } else {
+    renderBannerPreview("image", state.bannerImage || defaultBannerImage);
+  }
   renderProducts();
   await initializeRemoteManagement();
 }

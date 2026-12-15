@@ -6,6 +6,7 @@ const state = {
   coupons: [],
   cart: [],
   bannerImage: "",
+  bannerVideo: false,
   giftCampaign: {
     enabled: true,
     silverTeacherThreshold: 10,
@@ -70,6 +71,7 @@ function saveState() {
       coupons: state.coupons,
       cart: state.cart,
       bannerImage: state.bannerImage,
+      bannerVideo: state.bannerVideo,
       giftCampaign: state.giftCampaign,
       storefrontLayout: state.storefrontLayout
     }));
@@ -415,6 +417,7 @@ async function init() {
     ? saved.cart.filter(item => item && item.id != null && Number(item.quantity) > 0)
     : [];
   state.bannerImage = typeof saved?.bannerImage === "string" ? saved.bannerImage : "";
+  state.bannerVideo = saved?.bannerVideo === true;
   state.giftCampaign = normalizeGiftCampaign(saved?.giftCampaign);
   const savedLayout = saved?.storefrontLayout;
   const placements = ["after-hero", "before-catalog", "after-catalog"];
@@ -436,7 +439,31 @@ async function init() {
     state.orderSystemAvailable = false;
   }
   const heroImage = document.querySelector("#heroBannerImage");
-  if (heroImage && state.bannerImage) heroImage.src = state.bannerImage;
+  if (heroImage && state.bannerVideo) {
+    try {
+      const videoBlob = await window.bannerMediaStore.loadVideo();
+      if (videoBlob) {
+        const heroVideo = document.createElement("video");
+        heroVideo.id = "heroBannerVideo";
+        heroVideo.className = heroImage.className;
+        heroVideo.controls = true;
+        heroVideo.autoplay = true;
+        heroVideo.loop = true;
+        heroVideo.muted = true;
+        heroVideo.playsInline = true;
+        heroVideo.setAttribute("aria-label", "فيديو البانر الرئيسي");
+        heroVideo.src = URL.createObjectURL(videoBlob);
+        heroImage.replaceWith(heroVideo);
+      } else if (state.bannerImage) {
+        heroImage.src = state.bannerImage;
+      }
+    } catch (error) {
+      console.error("تعذر تحميل فيديو البانر:", error);
+      if (state.bannerImage) heroImage.src = state.bannerImage;
+    }
+  } else if (heroImage && state.bannerImage) {
+    heroImage.src = state.bannerImage;
+  }
 
   if (!state.products.length && loadError && productGrid) {
     productGrid.textContent = "تعذر تحميل الكتب. افتح الموقع عبر الاستضافة أو خادم محلي بدل فتح الملف مباشرة.";
@@ -717,14 +744,33 @@ updatePaymentDetails();
     try {
       const image = await imageAsDataUrl(file);
       const previousImage = state.bannerImage;
+      const previousVideo = state.bannerVideo;
       state.bannerImage = image;
+      state.bannerVideo = false;
       if (!saveState()) {
         state.bannerImage = previousImage;
+        state.bannerVideo = previousVideo;
         addAssistantMessage("تعذر حفظ صورة البانر؛ قد تكون مساحة التخزين في المتصفح ممتلئة.");
         return;
       }
-      const heroImage = document.querySelector("#heroBannerImage");
-      if (heroImage) heroImage.src = image;
+      try {
+        await window.bannerMediaStore.removeVideo();
+      } catch (error) {
+        console.error("تعذر حذف فيديو البانر السابق:", error);
+      }
+      const heroMedia = document.querySelector("#heroBannerVideo, #heroBannerImage");
+      if (heroMedia?.tagName === "VIDEO") {
+        const heroImage = document.createElement("img");
+        heroImage.id = "heroBannerImage";
+        heroImage.className = heroMedia.className;
+        heroImage.src = image;
+        heroImage.alt = "كتاب سلاح التلميذ للغة العربية للصف الأول الابتدائي";
+        heroImage.width = 990;
+        heroImage.height = 990;
+        heroMedia.replaceWith(heroImage);
+      } else if (heroMedia) {
+        heroMedia.src = image;
+      }
       addAssistantMessage("تم تغيير صورة البانر وحفظها في هذا المتصفح.");
     } catch (error) {
       console.error("تعذر تغيير صورة البانر من المساعد:", error);
