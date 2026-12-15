@@ -7,8 +7,10 @@ import {
 } from "jsr:@simplewebauthn/server@13.3.0";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const PUBLISHABLE_KEYS = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}");
+const SECRET_KEYS = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
+const SUPABASE_ANON_KEY = PUBLISHABLE_KEYS.default || Deno.env.get("SUPABASE_ANON_KEY")!;
+const SUPABASE_SERVICE_ROLE_KEY = SECRET_KEYS.default || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const RP_ID = Deno.env.get("ADMIN_WEBAUTHN_RP_ID")!;
 const RP_NAME = Deno.env.get("ADMIN_WEBAUTHN_RP_NAME") || "سلاح التلميذ - إدارة المتجر";
 const WEB_ORIGIN = Deno.env.get("ADMIN_WEB_ORIGIN")!;
