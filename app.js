@@ -1,5 +1,4 @@
 const STORAGE_KEY = "selah_store_state_v1";
-const ADMIN_SESSION_KEY = "selah_admin_unlocked_until";
 
 const state = {
   products: [],
@@ -673,14 +672,20 @@ updatePaymentDetails();
     }
   }
 
-  function isAdminSessionActive() {
-    return Number(sessionStorage.getItem(ADMIN_SESSION_KEY) || 0) > Date.now();
-  }
-
-  function requireAssistantAdmin() {
-    if (isAdminSessionActive()) return true;
-    addAssistantMessage("هذه مهمة إدارية. افتح لوحة الإدارة من شعار المتجر، ثم ارجع للمساعد ونفّذ الطلب.");
-    return false;
+  async function requireAssistantAdmin() {
+    try {
+      const { storeSupabase } = await import("./store-api.js");
+      const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!session?.user) throw new Error("لا توجد جلسة مدير مسجلة.");
+      const { data: allowed, error } = await storeSupabase.rpc("is_store_admin");
+      if (error) throw error;
+      if (allowed !== true) throw new Error("الحساب غير مصرح له بإدارة المتجر.");
+      return true;
+    } catch (error) {
+      addAssistantMessage("هذه مهمة إدارية. سجّل الدخول أولًا بحساب المدير المعتمد من صفحة إدارة المتجر.");
+      return false;
+    }
   }
 
   function addAssistantMessage(text, user = false) {
@@ -721,7 +726,7 @@ updatePaymentDetails();
   }
 
   async function buildSalesReport() {
-    if (!requireAssistantAdmin()) return;
+    if (!await requireAssistantAdmin()) return;
     try {
       const { storeSupabase } = await import("./store-api.js");
       const [{ data: sold, error: salesError }, { data: settings, error: settingsError }] =
