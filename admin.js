@@ -28,6 +28,7 @@ const $ = selector => document.querySelector(selector);
 const form = $("#productForm");
 let storeSupabase = null;
 let remoteAdminReady = false;
+let adminInitialized = false;
 
 function readSavedState() {
   try {
@@ -103,12 +104,7 @@ function addRemoteManagementPanel() {
   panel.innerHTML = `
     <h2>الطلبات والمبيعات المشتركة</h2>
     <p class="muted">الطلبات التي يرسلها العملاء تُسجّل تلقائيًا ضمن المبيعات والتارجت. يلزم تسجيل دخول مدير Supabase.</p>
-    <form id="storeAdminLogin" class="grid">
-      <div class="field"><label for="storeAdminEmail">بريد المدير</label><input id="storeAdminEmail" type="email" autocomplete="username" required></div>
-      <div class="field"><label for="storeAdminPassword">كلمة المرور</label><input id="storeAdminPassword" type="password" autocomplete="current-password" required></div>
-      <div class="field" style="align-self:end"><button class="btn primary" type="submit">دخول الإدارة المشتركة</button></div>
-      <div class="field" style="align-self:end"><button class="btn secondary" id="storeAdminLogout" type="button" hidden>تسجيل الخروج</button></div>
-    </form>
+    <div class="admin-actions"><span class="muted">تم التحقق من حساب المدير لهذه الجلسة.</span><button class="btn secondary" id="storeAdminLogout" type="button">تسجيل الخروج من لوحة الإدارة</button></div>
     <p id="remoteAdminStatus" class="muted" role="status">جارٍ الاتصال بنظام الطلبات…</p>
     <div class="admin-actions">
       <button class="btn secondary" id="toggleOrders" type="button" disabled>تفعيل/إيقاف الطلبات</button>
@@ -129,24 +125,6 @@ function addRemoteManagementPanel() {
   const main = document.querySelector(".admin-wrap");
   main?.insertBefore(panel, main.children[1] || null);
 
-  $("#storeAdminLogin").addEventListener("submit", async event => {
-    event.preventDefault();
-    const status = $("#remoteAdminStatus");
-    status.textContent = "جارٍ تسجيل الدخول…";
-    try {
-      const { error } = await storeSupabase.auth.signInWithPassword({
-        email: $("#storeAdminEmail").value.trim(),
-        password: $("#storeAdminPassword").value
-      });
-      if (error) throw error;
-      $("#storeAdminPassword").value = "";
-      await loadRemoteStoreData();
-    } catch (error) {
-      console.error("تعذر تسجيل دخول مدير المتجر:", error);
-      status.textContent = "تعذر تسجيل الدخول. تحقق من بيانات المدير ومن إعداد قاعدة البيانات.";
-    }
-  });
-
   $("#refreshOrders").addEventListener("click", async () => {
     try {
       await loadRemoteStoreData();
@@ -164,12 +142,7 @@ function addRemoteManagementPanel() {
       return;
     }
     remoteAdminReady = false;
-    $("#storeAdminLogin").hidden = false;
-    $("#storeAdminLogout").hidden = true;
-    $("#toggleOrders").disabled = true;
-    $("#refreshOrders").disabled = true;
-    $("#remoteOrdersTable").replaceChildren();
-    $("#remoteAdminStatus").textContent = "تم تسجيل الخروج.";
+    lockAdminPanel("تم تسجيل الخروج بنجاح.");
   });
 
   $("#toggleOrders").addEventListener("click", async () => {
@@ -307,8 +280,6 @@ async function loadRemoteStoreData() {
   state.ordersEnabled = settingsResult.data.orders_enabled === true;
   state.sales = [{ quantity: Number(salesResult.data) || 0 }];
   remoteAdminReady = true;
-  $("#storeAdminLogin").hidden = true;
-  $("#storeAdminLogout").hidden = false;
   $("#toggleOrders").disabled = false;
   $("#refreshOrders").disabled = false;
   $("#toggleOrders").textContent = state.ordersEnabled ? "إيقاف استقبال الطلبات" : "تفعيل استقبال الطلبات";
@@ -321,8 +292,7 @@ async function loadRemoteStoreData() {
 async function initializeRemoteManagement() {
   addRemoteManagementPanel();
   try {
-    const { storeSupabase: client } = await import("./store-api.js");
-    storeSupabase = client;
+    if (!storeSupabase) throw new Error("Supabase client is not initialized.");
     const { data: { session }, error } = await storeSupabase.auth.getSession();
     if (error) throw error;
     if (session) await loadRemoteStoreData();
@@ -803,22 +773,93 @@ $("#resetData").addEventListener("click", async () => {
 });
 
 
-const ADMIN_PIN_KEY = "selah_admin_pin_v1";
-const ADMIN_PASSKEY_KEY = "selah_admin_passkey_v1";
-const ADMIN_SESSION_KEY = "selah_admin_unlocked_until";
-const ADMIN_SESSION_MS = 30 * 60 * 1000;
-function toBase64Url(bytes) { let b=""; bytes.forEach(x=>b+=String.fromCharCode(x)); return btoa(b).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
-function fromBase64Url(v) { const b=v.replace(/-/g,"+").replace(/_/g,"/"); const s=atob(b.padEnd(Math.ceil(b.length/4)*4,"=")); return Uint8Array.from(s,c=>c.charCodeAt(0)); }
-async function hashPin(pin,salt) { if(!crypto?.subtle) throw new Error("تشفير الرمز غير متاح."); const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pin),"PBKDF2",false,["deriveBits"]); return new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:100000,hash:"SHA-256"},k,256)); }
-async function verifyPin(pin) { const r=JSON.parse(localStorage.getItem(ADMIN_PIN_KEY)||"null"); if(!r?.salt||!r?.hash)return false; const a=await hashPin(pin,fromBase64Url(r.salt)),e=fromBase64Url(r.hash); if(a.length!==e.length)return false; let d=0; a.forEach((v,i)=>d|=v^e[i]); return d===0; }
-function isAdminSessionActive(){return Number(sessionStorage.getItem(ADMIN_SESSION_KEY)||0)>Date.now();}
-function openAdminAuth(){const has=Boolean(JSON.parse(localStorage.getItem(ADMIN_PIN_KEY)||"null"));const pk=JSON.parse(localStorage.getItem(ADMIN_PASSKEY_KEY)||"null");const ok=Boolean(window.isSecureContext&&window.PublicKeyCredential&&navigator.credentials&&crypto?.subtle);$("#adminAuthError").textContent="";$("#adminPin").value="";$("#adminPinConfirm").value="";$("#pinConfirmLabel").hidden=has;$("#passkeyLogin").hidden=!(ok&&pk?.id);$("#passkeyRegister").hidden=!(ok&&has);$("#adminAuthHint").textContent=!has?"أنشئ رمز PIN احتياطيًا من 4 إلى 12 رقمًا.":pk?.id?"يمكنك الدخول بالبصمة أو برمز PIN الاحتياطي.":"أدخل رمز PIN أو اربط بصمة جديدة.";$("#adminPinSubmit").textContent=has?"دخول برمز PIN":"إنشاء رمز PIN والدخول";$("#adminAuthBackdrop").classList.add("show");$("#adminAuthBackdrop").setAttribute("aria-hidden","false");$("#adminPin").focus();}
-function showAdminPanel(){$("#adminAuthBackdrop").classList.remove("show");$("#adminAuthBackdrop").setAttribute("aria-hidden","true");$("#adminMain").hidden=false;init();}
-function unlockAdmin(){sessionStorage.setItem(ADMIN_SESSION_KEY,String(Date.now()+ADMIN_SESSION_MS));showAdminPanel();}
-async function submitPin(){const p=$("#adminPin").value.trim(),e=$("#adminAuthError");e.textContent="";if(!/^\d{4,12}$/.test(p)){e.textContent="استخدم رمز PIN رقميًا من 4 إلى 12 خانة.";return;}try{const r=JSON.parse(localStorage.getItem(ADMIN_PIN_KEY)||"null");if(!r){if(p!==$("#adminPinConfirm").value.trim()){e.textContent="رمزا PIN غير متطابقين.";return;}const salt=crypto.getRandomValues(new Uint8Array(16)),hash=await hashPin(p,salt);localStorage.setItem(ADMIN_PIN_KEY,JSON.stringify({salt:toBase64Url(salt),hash:toBase64Url(hash)}));unlockAdmin();}else if(await verifyPin(p))unlockAdmin();else e.textContent="رمز PIN غير صحيح.";}catch(x){e.textContent=x.message||"تعذر التحقق من رمز PIN.";}}
-async function registerPasskey(){const e=$("#adminAuthError");try{if(!await verifyPin($("#adminPin").value.trim())){e.textContent="أدخل رمز PIN الصحيح قبل ربط البصمة.";return;}const c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rp:{name:"سلاح التلميذ – السويس",id:location.hostname},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:"store-admin",displayName:"مدير المتجر"},pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],authenticatorSelection:{authenticatorAttachment:"platform",residentKey:"preferred",userVerification:"required"},timeout:60000,attestation:"none"}});if(!c)throw new Error("تم إلغاء ربط البصمة.");localStorage.setItem(ADMIN_PASSKEY_KEY,JSON.stringify({id:toBase64Url(new Uint8Array(c.rawId))}));unlockAdmin();}catch(x){e.textContent=x.message||"تعذر ربط البصمة بهذا الجهاز.";}}
-async function loginWithPasskey(){const s=JSON.parse(localStorage.getItem(ADMIN_PASSKEY_KEY)||"null"),e=$("#adminAuthError");if(!s?.id)return;try{const c=await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),userVerification:"required",timeout:60000,allowCredentials:[{type:"public-key",id:fromBase64Url(s.id)}]}});if(!c||toBase64Url(new Uint8Array(c.rawId))!==s.id)throw new Error("تعذر مطابقة البصمة المسجلة.");unlockAdmin();}catch(x){e.textContent="فشل التحقق بالبصمة؛ استخدم رمز PIN الاحتياطي.";}}
-$("#adminPinSubmit").addEventListener("click",submitPin);$("#adminPin").addEventListener("keydown",e=>{if(e.key==="Enter")submitPin();});$("#adminPinConfirm").addEventListener("keydown",e=>{if(e.key==="Enter")submitPin();});$("#passkeyRegister").addEventListener("click",registerPasskey);$("#passkeyLogin").addEventListener("click",loginWithPasskey);$("#adminPinRecovery").addEventListener("click",()=>{const m="مرحبًا، أطلب تعليمات استعادة دخول لوحة إدارة متجر سلاح التلميذ بعد التحقق من هويتي.";window.open("https://wa.me/201070290269?text="+encodeURIComponent(m),"_blank","noopener");});
+function showAdminAuth(message = "") {
+  $("#adminMain").hidden = true;
+  $("#adminAuthBackdrop").classList.add("show");
+  $("#adminAuthBackdrop").setAttribute("aria-hidden", "false");
+  $("#adminAuthError").textContent = message;
+  $("#adminAuthEmail").focus();
+}
+
+function lockAdminPanel(message = "سجّل الدخول بحساب المدير للمتابعة.") {
+  remoteAdminReady = false;
+  $("#adminMain").hidden = true;
+  $("#adminAuthBackdrop").classList.add("show");
+  $("#adminAuthBackdrop").setAttribute("aria-hidden", "false");
+  $("#adminAuthError").textContent = message;
+  $("#adminAuthPassword").value = "";
+}
+
+async function verifyStoreAdminAccess() {
+  const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (!session?.user) return false;
+
+  const { data: allowed, error } = await storeSupabase.rpc("is_store_admin");
+  if (error) throw error;
+  if (allowed !== true) {
+    await storeSupabase.auth.signOut();
+    throw new Error("هذا الحساب غير مُضاف إلى قائمة مديري المتجر.");
+  }
+  return true;
+}
+
+async function openAdminAfterAuthentication() {
+  if (!await verifyStoreAdminAccess()) {
+    showAdminAuth("أدخل بريد وكلمة مرور حساب المدير.");
+    return;
+  }
+  $("#adminAuthBackdrop").classList.remove("show");
+  $("#adminAuthBackdrop").setAttribute("aria-hidden", "true");
+  $("#adminMain").hidden = false;
+  if (!adminInitialized) {
+    adminInitialized = true;
+    await init();
+  }
+}
+
+$("#adminAuthForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = $("#adminAuthSubmit");
+  button.disabled = true;
+  button.textContent = "جارٍ التحقق…";
+  $("#adminAuthError").textContent = "";
+  try {
+    const { error } = await storeSupabase.auth.signInWithPassword({
+      email: $("#adminAuthEmail").value.trim(),
+      password: $("#adminAuthPassword").value
+    });
+    if (error) throw error;
+    $("#adminAuthPassword").value = "";
+    await openAdminAfterAuthentication();
+  } catch (error) {
+    console.error("فشل التحقق من مدير المتجر:", error);
+    showAdminAuth(error.message || "تعذر تسجيل الدخول. تحقق من البيانات وصلاحية حساب المدير.");
+  } finally {
+    button.disabled = false;
+    button.textContent = "دخول آمن إلى لوحة الإدارة";
+  }
+});
+
+async function bootstrapAdminAccess() {
+  try {
+    const { storeSupabase: client } = await import("./store-api.js");
+    storeSupabase = client;
+    const { data: { session }, error } = await storeSupabase.auth.getSession();
+    if (error) throw error;
+    if (session) {
+      await openAdminAfterAuthentication();
+    } else {
+      showAdminAuth("سجّل الدخول ببريد وكلمة مرور حساب المدير.");
+    }
+    storeSupabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") lockAdminPanel("تم تسجيل الخروج. سجّل الدخول مرة أخرى.");
+    });
+  } catch (error) {
+    console.error("تعذر تهيئة حماية لوحة الإدارة:", error);
+    showAdminAuth(error.message || "تعذر الاتصال بخدمة تسجيل الدخول. أعد المحاولة لاحقًا.");
+  }
+}
 
 async function init() {
   const saved = readSavedState();
@@ -880,7 +921,7 @@ async function init() {
   await initializeRemoteManagement();
 }
 
-if (isAdminSessionActive()) showAdminPanel(); else openAdminAuth();
+bootstrapAdminAccess();
 
 function renderSuggestions() {
   const table = $("#suggestionsTable");
