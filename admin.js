@@ -27,6 +27,7 @@ const state = {
 const $ = selector => document.querySelector(selector);
 const form = $("#productForm");
 let storeSupabase = null;
+let supabasePublishableKey = "";
 let remoteAdminReady = false;
 let adminInitialized = false;
 
@@ -779,6 +780,7 @@ function showAdminAuth(message = "") {
   $("#adminAuthBackdrop").classList.add("show");
   $("#adminAuthBackdrop").setAttribute("aria-hidden", "false");
   $("#adminAuthError").textContent = message;
+  $("#adminWebAuthnStep").hidden = true;
   $("#adminAuthEmail").focus();
 }
 
@@ -818,6 +820,7 @@ async function webAuthnRequest(action, payload = {}) {
     headers: {
       "Content-Type": "application/json",
       "Authorization": `Bearer ${session.access_token}`,
+      "apikey": supabasePublishableKey,
     },
     body: JSON.stringify({ action, ...payload })
   });
@@ -936,8 +939,9 @@ $("#adminAuthForm").addEventListener("submit", async event => {
 
 async function bootstrapAdminAccess() {
   try {
-    const { storeSupabase: client } = await import("./store-api.js");
+    const { storeSupabase: client, SUPABASE_PUBLISHABLE_KEY } = await import("./store-api.js");
     storeSupabase = client;
+    supabasePublishableKey = SUPABASE_PUBLISHABLE_KEY;
     const { data: { session }, error } = await storeSupabase.auth.getSession();
     if (error) throw error;
     if (session) {
