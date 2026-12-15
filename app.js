@@ -756,7 +756,7 @@ updatePaymentDetails();
   }
 
   async function chooseAssistantBannerImage() {
-    if (!requireAssistantAdmin()) return;
+    if (!await requireAssistantAdmin()) return;
     if (!storeReady) {
       addAssistantMessage("جارٍ تحميل بيانات المتجر. انتظر قليلًا ثم أعد المحاولة.");
       return;
