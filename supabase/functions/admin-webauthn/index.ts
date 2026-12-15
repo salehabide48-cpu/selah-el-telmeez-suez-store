@@ -37,6 +37,15 @@ function fromBase64Url(value: string): Uint8Array {
   const binary = atob(base64 + "=".repeat((4 - base64.length % 4) % 4));
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
+function getSessionId(jwt: string): string | null {
+  try {
+    const payload = jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(atob(payload + "=".repeat((4 - payload.length % 4) % 4)));
+    return typeof claims.session_id === "string" ? claims.session_id : null;
+  } catch {
+    return null;
+  }
+}
 function safeEqual(a: string, b: string): boolean {
   const left = new TextEncoder().encode(a);
   const right = new TextEncoder().encode(b);
@@ -69,6 +78,8 @@ Deno.serve(async (req) => {
     const { data: userData, error: userError } = await userClient.auth.getUser();
     if (userError || !userData.user) return json({ error: "جلسة الدخول غير صالحة." }, 401);
     const user = userData.user;
+    const sessionId = getSessionId(token);
+    if (!sessionId) return json({ error: "تعذر تحديد جلسة الدخول الحالية. سجّل الدخول مرة أخرى." }, 401);
     const { data: isAdmin, error: adminError } = await userClient.rpc("is_store_admin");
     if (adminError || isAdmin !== true) return json({ error: "هذا الحساب غير مخوّل لإدارة المتجر." }, 403);
 
@@ -199,16 +210,17 @@ Deno.serve(async (req) => {
         last_used_at: now.toISOString(),
       }).eq("credential_id", credentialRow.credential_id);
       await service.from("store_admin_webauthn_challenges").delete().eq("id", challengeRow.id);
+      await service.from("store_admin_mfa_sessions").delete().lt("expires_at", now.toISOString());
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
       const { error: sessionError } = await service.from("store_admin_mfa_sessions").upsert({
-        user_id: user.id, verified_at: now.toISOString(), expires_at: expiresAt,
+        user_id: user.id, session_id: sessionId, verified_at: now.toISOString(), expires_at: expiresAt,
       });
       if (sessionError) throw sessionError;
       return json({ verified: true, expiresAt });
     }
 
     if (action === "logout") {
-      const { error } = await service.from("store_admin_mfa_sessions").delete().eq("user_id", user.id);
+      const { error } = await service.from("store_admin_mfa_sessions").delete().eq("user_id", user.id).eq("session_id", sessionId);
       if (error) throw error;
       return json({ loggedOut: true });
     }
