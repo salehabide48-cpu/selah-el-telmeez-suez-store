@@ -67,6 +67,9 @@ async function derivePinHash(pin: string, salt: string, iterations: number, pepp
   }, key, 256);
   return toBase64Url(new Uint8Array(bits));
 }
+function normalizePin(value: unknown): string {
+  return String(value ?? "").replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
+}
 function constantTimeEqual(left: string, right: string): boolean {
   if (left.length !== right.length) return false;
   let difference = 0;
@@ -127,8 +130,8 @@ Deno.serve(async req => {
       const authorization = req.headers.get("authorization") || "";
       const accessToken = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
       if (!accessToken) return json({ error: "سجّل الدخول وأكمل التحقق بالبصمة أولًا." }, 401);
-      const pin = String(body.pin || "");
-      const confirmPin = String(body.confirmPin || "");
+      const pin = normalizePin(body.pin);
+      const confirmPin = normalizePin(body.confirmPin);
       const deviceId = String(body.deviceId || "");
       if (!/^\d{4}$/.test(pin) || pin !== confirmPin) {
         return json({ error: "أدخل رقم PIN من 4 أرقام متطابقًا في الحقلين." }, 400);
@@ -154,7 +157,7 @@ Deno.serve(async req => {
     }
 
     if (action === "pin-login") {
-      const pin = String(body.pin || "");
+      const pin = normalizePin(body.pin);
       const deviceId = String(body.deviceId || "");
       if (!/^\d{4}$/.test(pin) || !/^[a-f0-9-]{32,64}$/i.test(deviceId)) {
         return json({ error: "رقم PIN أو معرّف الجهاز غير صحيح." }, 400);
