@@ -77,3 +77,18 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .admin-auth-backdrop:not(.show){display:none}
 .admin-auth-modal{width:min(430px,100%)}
 #adminMain[hidden]{display:none!important}
+
+/* Visual hierarchy and mobile storefront polish */
+.wrap{max-width:1180px;padding-top:28px}
+#catalog{scroll-margin-top:90px}
+.section-head{gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.section-head h2{font-size:clamp(21px,2.8vw,29px);letter-spacing:-.3px}
+.filters{border:1px solid var(--line);box-shadow:0 8px 24px #17324d0b}
+.products-grid{gap:17px}
+.product-card{border-radius:17px;border-color:#d9e3ec}
+.product-card img{background:linear-gradient(145deg,#f1f5f9,#fff)}
+.product-title{font-size:15px;line-height:1.55}
+.product-body .muted{font-size:12px;line-height:1.6}
+.teacher-highlights{grid-column:1/-1;width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.teacher-highlights p{margin:0;padding:9px 11px;border-radius:10px;background:#f4f8fa;font-size:13px;line-height:1.6}
+@media(max-width:650px){.wrap{padding:18px 12px}.products-grid{gap:10px}.teacher-highlights{grid-template-columns:1fr}.section-head{align-items:center}}
