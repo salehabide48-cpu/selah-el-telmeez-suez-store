@@ -2,3 +2,6 @@ project_id = "selah-el-telmeez-suez-store"
 
 [functions.whatsapp-webhook]
 verify_jwt = false
+
+[functions.admin-webauthn]
+verify_jwt = false
