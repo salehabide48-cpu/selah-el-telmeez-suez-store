@@ -21,6 +21,7 @@ alter table public.store_admin_device_pin enable row level security;
 alter table public.store_admin_pin_attempt_state enable row level security;
 revoke all on public.store_admin_device_pin from public, anon, authenticated;
 revoke all on public.store_admin_pin_attempt_state from public, anon, authenticated;
+grant all on public.store_admin_device_pin, public.store_admin_pin_attempt_state to service_role;
 
 create or replace function public.record_store_admin_pin_attempt(p_user_id uuid, p_success boolean default false)
 returns jsonb
