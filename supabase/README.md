@@ -30,7 +30,7 @@ This repository only provides the webhook and schema. Message ingestion starts a
 
 ## Store orders, sales, and target
 
-The migration `20261214010000_create_store_orders.sql` adds the shared order ledger and target setting. Store checkout calls the `submit_store_order` database function before opening WhatsApp. Each successfully submitted order is counted immediately in the sales total by number of book copies. If the order cannot be stored, checkout explains that it will not count and asks before continuing to WhatsApp.
+The migration `20261214010000_create_store_orders.sql` adds the shared order ledger and target setting. The migration `20261215010000_harden_admin_and_order_confirmation.sql` adds a unique request token so a retry or double click returns the same order instead of creating a duplicate, and updates the checkout RPC signature. Store checkout calls the `submit_store_order` database function before opening WhatsApp. Each successfully submitted order is counted immediately in the sales total by number of book copies. If the order cannot be stored, checkout explains that it will not count and asks before continuing to WhatsApp.
 
 The public storefront can submit an order and read only whether orders are enabled. It cannot read customer records. Admin access uses Supabase Auth and the private `store_admins` allowlist; order and target reads/updates are restricted by row-level security.
 
