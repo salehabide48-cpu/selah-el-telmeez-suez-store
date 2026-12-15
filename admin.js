@@ -104,6 +104,16 @@ function addRemoteManagementPanel() {
   panel.className = "panel";
   panel.id = "remoteManagement";
   panel.innerHTML = `
+    <section class="panel" id="adminPinSetupPanel">
+      <h3>رقم PIN احتياطي لهذا المتصفح</h3>
+      <p class="muted">أنشئ رقمًا جديدًا من 4 أرقام بعد التحقق بالبصمة، ولا تستخدم الرقم الذي سبق إرساله في المحادثة. خمس محاولات خاطئة توقف PIN لمدة 15 دقيقة. لا ترسل الرقم لأي شخص.</p>
+      <div class="grid">
+        <div class="field"><label for="adminNewPin">رقم PIN الجديد (4 أرقام)</label><input id="adminNewPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password"></div>
+        <div class="field"><label for="adminConfirmPin">تأكيد رقم PIN</label><input id="adminConfirmPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password"></div>
+      </div>
+      <button class="btn primary" id="saveAdminPin" type="button">حفظ PIN لهذا المتصفح</button>
+      <p id="adminPinSetupStatus" class="muted" role="status"></p>
+    </section>
     <h2>الطلبات والمبيعات المشتركة</h2>
     <p class="muted">الطلبات التي يرسلها العملاء تُسجّل تلقائيًا ضمن المبيعات والتارجت. يلزم تسجيل دخول مدير Supabase.</p>
     <div class="admin-actions"><span class="muted">تم التحقق من حساب المدير لهذه الجلسة.</span><button class="btn secondary" id="storeAdminLogout" type="button">تسجيل الخروج من لوحة الإدارة</button></div>
@@ -126,6 +136,30 @@ function addRemoteManagementPanel() {
     <button class="btn primary" id="copyPromoText" type="button">نسخ النص</button>`;
   const main = document.querySelector(".admin-wrap");
   main?.insertBefore(panel, main.children[1] || null);
+
+  $("#saveAdminPin").addEventListener("click", async () => {
+    const button = $("#saveAdminPin");
+    const status = $("#adminPinSetupStatus");
+    button.disabled = true;
+    status.textContent = "جارٍ حفظ PIN بأمان…";
+    try {
+      const { data: { session }, error } = await storeSupabase.auth.getSession();
+      if (error || !session?.access_token) throw new Error("انتهت جلسة المدير. سجّل الدخول بالبصمة مجددًا.");
+      const result = await deviceAuthRequest("pin-setup", {
+        pin: $("#adminNewPin").value,
+        confirmPin: $("#adminConfirmPin").value,
+        deviceId: getAdminDeviceId()
+      }, session.access_token);
+      if (!result.saved) throw new Error("لم يتم حفظ PIN.");
+      $("#adminNewPin").value = "";
+      $("#adminConfirmPin").value = "";
+      status.textContent = "تم إعداد PIN الاحتياطي لهذا المتصفح.";
+    } catch (error) {
+      status.textContent = error.message || "تعذر إعداد PIN.";
+    } finally {
+      button.disabled = false;
+    }
+  });
 
   $("#refreshOrders").addEventListener("click", async () => {
     try {
@@ -846,6 +880,122 @@ function showWebAuthnStep(message, mode) {
   $("#adminWebAuthnRegister").hidden = mode !== "register";
   $("#adminEnrollmentSecretWrap").hidden = mode !== "register";
 }
+
+const DEVICE_AUTH_FUNCTION_URL = "https://ysqmjfwddmztwtpwfnma.supabase.co/functions/v1/admin-device-auth";
+
+async function deviceAuthRequest(action, payload = {}, accessToken = "") {
+  const response = await fetch(DEVICE_AUTH_FUNCTION_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "apikey": supabasePublishableKey,
+      ...(accessToken ? { "Authorization": `Bearer ${accessToken}` } : {})
+    },
+    body: JSON.stringify({ action, ...payload })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || "تعذر إتمام تسجيل الدخول بالبصمة.");
+  return result;
+}
+
+async function startDevicePasskeyLogin() {
+  const button = $("#adminDevicePasskeyLogin");
+  if (!button || !storeSupabase) return;
+  button.disabled = true;
+  button.textContent = "جارٍ التحقق بالبصمة…";
+  $("#adminAuthError").textContent = "";
+  try {
+    const { options } = await deviceAuthRequest("authentication-options");
+    const browser = await getWebAuthnBrowser();
+    const assertion = await browser.startAuthentication({ optionsJSON: options });
+    const verified = await deviceAuthRequest("authentication-verify", { response: assertion });
+    if (!verified.tokenHash || !verified.proof) throw new Error("استجابة التحقق غير مكتملة.");
+    const { data, error } = await storeSupabase.auth.verifyOtp({
+      token_hash: verified.tokenHash,
+      type: "magiclink"
+    });
+    if (error) throw error;
+    if (!data.session?.access_token) throw new Error("لم يتم إنشاء جلسة المدير.");
+    const activated = await deviceAuthRequest(
+      "activate-session",
+      { proof: verified.proof },
+      data.session.access_token
+    );
+    if (!activated.verified || !activated.expiresAt) throw new Error("تعذر تفعيل جلسة الإدارة.");
+    if (adminMfaExpiryTimer) clearTimeout(adminMfaExpiryTimer);
+    const remaining = Math.max(0, Date.parse(activated.expiresAt) - Date.now());
+    adminMfaExpiryTimer = setTimeout(async () => {
+      remoteAdminReady = false;
+      await storeSupabase.auth.signOut();
+      lockAdminPanel("انتهت صلاحية التحقق بالبصمة. تحقق مرة أخرى للدخول.");
+    }, remaining);
+    await openAdminAfterAuthentication();
+  } catch (error) {
+    console.error("فشل تسجيل الدخول بالبصمة:", error);
+    $("#adminAuthError").textContent = error.message || "تعذر الدخول بالبصمة. استخدم طريقة الاسترداد.";
+  } finally {
+    button.disabled = false;
+    button.textContent = "الدخول بالبصمة أو الوجه";
+  }
+}
+
+$("#adminDevicePasskeyLogin")?.addEventListener("click", startDevicePasskeyLogin);
+
+
+function getAdminDeviceId() {
+  const key = "selah_admin_device_id_v1";
+  let value = localStorage.getItem(key);
+  if (!value) {
+    value = crypto.randomUUID();
+    localStorage.setItem(key, value);
+  }
+  return value;
+}
+
+async function startAdminPinLogin() {
+  const button = $("#adminPinLogin");
+  if (!button || !storeSupabase) return;
+  button.disabled = true;
+  button.textContent = "جارٍ التحقق من PIN…";
+  $("#adminAuthError").textContent = "";
+  try {
+    const pin = $("#adminLoginPin").value;
+    const verified = await deviceAuthRequest("pin-login", {
+      pin,
+      deviceId: getAdminDeviceId()
+    });
+    if (!verified.tokenHash || !verified.proof) throw new Error("استجابة PIN غير مكتملة.");
+    const { data, error } = await storeSupabase.auth.verifyOtp({
+      token_hash: verified.tokenHash,
+      type: "magiclink"
+    });
+    if (error) throw error;
+    if (!data.session?.access_token) throw new Error("لم يتم إنشاء جلسة المدير.");
+    const activated = await deviceAuthRequest(
+      "activate-session",
+      { proof: verified.proof },
+      data.session.access_token
+    );
+    if (!activated.verified || !activated.expiresAt) throw new Error("تعذر تفعيل جلسة الإدارة.");
+    if (adminMfaExpiryTimer) clearTimeout(adminMfaExpiryTimer);
+    const remaining = Math.max(0, Date.parse(activated.expiresAt) - Date.now());
+    adminMfaExpiryTimer = setTimeout(async () => {
+      remoteAdminReady = false;
+      await storeSupabase.auth.signOut();
+      lockAdminPanel("انتهت صلاحية جلسة الإدارة. تحقق مرة أخرى.");
+    }, remaining);
+    $("#adminLoginPin").value = "";
+    await openAdminAfterAuthentication();
+  } catch (error) {
+    console.error("فشل الدخول برقم PIN:", error);
+    $("#adminAuthError").textContent = error.message || "تعذر الدخول برقم PIN.";
+  } finally {
+    button.disabled = false;
+    button.textContent = "الدخول برقم PIN";
+  }
+}
+
+$("#adminPinLogin")?.addEventListener("click", startAdminPinLogin);
 
 async function prepareWebAuthnStep() {
   $("#adminWebAuthnStep").hidden = true;

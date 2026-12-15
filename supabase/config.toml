@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.admin-webauthn]
 verify_jwt = false
+
+[functions.admin-device-auth]
+verify_jwt = false
