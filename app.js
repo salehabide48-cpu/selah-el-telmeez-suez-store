@@ -770,7 +770,7 @@ updatePaymentDetails();
     const file = input.files[0];
     if (!file) return;
     input.value = "";
-    if (!requireAssistantAdmin()) return;
+    if (!await requireAssistantAdmin()) return;
 
     try {
       const image = await imageAsDataUrl(file);
