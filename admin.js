@@ -113,7 +113,7 @@ function addRemoteManagementPanel() {
       <button class="btn secondary" id="refreshOrders" type="button" disabled>تحديث الطلبات والمبيعات</button>
     </div>
     <h3 id="ordersHeading">الطلبات المسجلة (${state.ordersEnabled ? "الاستقبال مفعّل" : "الاستقبال متوقف"})</h3>
-    <div class="scroll"><table><thead><tr><th>التاريخ</th><th>العميل</th><th>الهاتف</th><th>الكتب والكميات</th><th>الإجمالي</th></tr></thead><tbody id="remoteOrdersTable"></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>التاريخ</th><th>رقم الفاتورة</th><th>العميل</th><th>الهاتف</th><th>الكتب والكميات</th><th>الإجمالي</th><th>الحالة</th><th>المحصل</th><th>حفظ</th></tr></thead><tbody id="remoteOrdersTable"></tbody></table></div>
     <h3>أدوات النصوص الترويجية</h3>
     <p class="muted">أنشئ نصًا جاهزًا للنشر عن الطلبات أو الهدايا أو الكوبونات. راجعي التفاصيل قبل النشر.</p>
     <div class="admin-actions">
@@ -237,40 +237,121 @@ function renderRemoteOrders(orders) {
   const table = $("#remoteOrdersTable");
   if (!table) return;
   table.replaceChildren();
+  const statuses = [
+    ["pending", "جديدة"],
+    ["confirmed", "مؤكدة"],
+    ["preparing", "قيد التجهيز"],
+    ["ready", "جاهزة"],
+    ["delivered", "تم التسليم"],
+    ["cancelled", "ملغاة"],
+    ["returned", "مرتجعة"]
+  ];
+
   orders.forEach(order => {
     const row = document.createElement("tr");
     const productSummary = (Array.isArray(order.items) ? order.items : [])
       .map(item => `${item.product_name} × ${item.quantity}`)
       .join("، ");
-    [
+    const fixedValues = [
       new Date(order.created_at).toLocaleString("ar-EG"),
+      order.invoice_number || "—",
       order.customer_name,
       order.customer_phone,
       productSummary,
       formatPrice(order.total)
-    ].forEach(value => {
+    ];
+    fixedValues.forEach(value => {
       const cell = document.createElement("td");
       cell.textContent = String(value ?? "");
       row.append(cell);
     });
+
+    const statusCell = document.createElement("td");
+    const statusSelect = document.createElement("select");
+    statusSelect.setAttribute("aria-label", "حالة الطلبية");
+    statuses.forEach(([value, label]) => {
+      statusSelect.append(new Option(label, value));
+    });
+    statusSelect.value = order.order_status || "pending";
+    statusCell.append(statusSelect);
+    row.append(statusCell);
+
+    const paidCell = document.createElement("td");
+    const paidInput = document.createElement("input");
+    paidInput.type = "number";
+    paidInput.min = "0";
+    paidInput.max = String(Number(order.total) || 0);
+    paidInput.step = "0.01";
+    paidInput.value = String(Number(order.amount_paid) || 0);
+    paidInput.setAttribute("aria-label", "المبلغ المحصل بالجنيه");
+    paidInput.style.width = "110px";
+    paidCell.append(paidInput);
+    const remaining = document.createElement("small");
+    remaining.className = "muted";
+    remaining.textContent = `المتبقي: ${formatPrice(Math.max(0, Number(order.total) - Number(paidInput.value))) }`;
+    paidCell.append(document.createElement("br"), remaining);
+    paidInput.addEventListener("input", () => {
+      remaining.textContent = `المتبقي: ${formatPrice(Math.max(0, Number(order.total) - (Number(paidInput.value) || 0))) }`;
+    });
+    row.append(paidCell);
+
+    const actionCell = document.createElement("td");
+    const saveButton = document.createElement("button");
+    saveButton.type = "button";
+    saveButton.className = "btn primary";
+    saveButton.textContent = "حفظ";
+    saveButton.addEventListener("click", async () => {
+      const amountPaid = Number(paidInput.value);
+      const total = Number(order.total);
+      if (!Number.isFinite(amountPaid) || amountPaid < 0 || amountPaid > total) {
+        alert("أدخل مبلغًا محصلًا صحيحًا لا يتجاوز إجمالي الطلبية.");
+        paidInput.focus();
+        return;
+      }
+      if (!remoteAdminReady) {
+        alert("انتهت صلاحية جلسة المدير. سجّل الدخول وأكمل التحقق الحيوي.");
+        return;
+      }
+      saveButton.disabled = true;
+      saveButton.textContent = "جارٍ الحفظ…";
+      try {
+        const { error } = await storeSupabase.rpc("admin_update_store_order", {
+          p_order_id: order.id,
+          p_order_status: statusSelect.value,
+          p_amount_paid: amountPaid
+        });
+        if (error) throw error;
+        $("#remoteAdminStatus").textContent = `تم تحديث الطلبية ${order.invoice_number || ""} بنجاح.`;
+        await loadRemoteStoreData();
+      } catch (error) {
+        console.error("تعذر تحديث الطلبية:", error);
+        $("#remoteAdminStatus").textContent =
+          "لم يتم حفظ التعديل. تأكد من تطبيق ترحيل الطلبيات وصلاحية تحقق المدير.";
+        alert("تعذر حفظ الطلبية. لم يتم اعتماد التغييرات.");
+      } finally {
+        saveButton.disabled = false;
+        saveButton.textContent = "حفظ";
+      }
+    });
+    actionCell.append(saveButton);
+    row.append(actionCell);
     table.append(row);
   });
   if (!orders.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = 5;
+    cell.colSpan = 9;
     cell.textContent = "لا توجد طلبات مسجلة بعد.";
     row.append(cell);
     table.append(row);
   }
 }
-
 async function loadRemoteStoreData() {
   const status = $("#remoteAdminStatus");
   const [settingsResult, ordersResult, salesResult] = await Promise.all([
     storeSupabase.from("store_settings").select("target, orders_enabled").eq("id", true).single(),
     storeSupabase.from("store_orders")
-      .select("id, created_at, customer_name, customer_phone, items, total_quantity, total")
+      .select("id, created_at, customer_name, customer_phone, items, total_quantity, total, invoice_number, order_status, amount_paid")
       .order("created_at", { ascending: false })
       .limit(100),
     storeSupabase.rpc("store_sales_summary")
@@ -786,6 +867,7 @@ function showAdminAuth(message = "") {
 }
 
 function lockAdminPanel(message = "سجّل الدخول بحساب المدير للمتابعة.") {
+  stopTotiVoice();
   remoteAdminReady = false;
   if (adminMfaExpiryTimer) clearTimeout(adminMfaExpiryTimer);
   adminMfaExpiryTimer = null;
@@ -1029,6 +1111,135 @@ async function init() {
 }
 
 bootstrapAdminAccess();
+
+
+
+// Toti voice assistant: rendered only inside the MFA-protected admin area.
+// It currently answers verified order-summary questions; full generative chat
+// requires a secured server endpoint and is intentionally not exposed in the browser.
+let totiRecognition = null;
+let totiBusy = false;
+
+function stopTotiVoice() {
+  try { totiRecognition?.stop(); } catch (_) {}
+  totiRecognition = null;
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  const listen = $("#totiListen");
+  if (listen) listen.disabled = false;
+}
+
+function chooseTotiArabicVoice() {
+  if (!("speechSynthesis" in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  const arabicVoices = voices.filter(voice => /^ar([_-]|$)/i.test(voice.lang));
+  // Prefer a voice whose published name clearly identifies it as feminine.
+  // Voice gender metadata is not standardized, so fall back to Egyptian Arabic.
+  const feminineName = /female|woman|zira|hoda|houda|salma|sara|sarah|laila|layla|noura|noora|amira|mona|yasmin|yasmine/i;
+  return arabicVoices.find(voice => feminineName.test(voice.name))
+    || arabicVoices.find(voice => /^ar[-_]eg/i.test(voice.lang))
+    || arabicVoices[0]
+    || null;
+}
+
+function speakToti(message) {
+  if (!("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(message);
+  utterance.lang = "ar-EG";
+  utterance.rate = 0.91;
+  utterance.pitch = 1.22;
+  const arabicVoice = chooseTotiArabicVoice();
+  if (arabicVoice) utterance.voice = arabicVoice;
+  window.speechSynthesis.speak(utterance);
+}
+
+function setTotiAnswer(message, shouldSpeak = true) {
+  $("#totiAnswer").textContent = message;
+  $("#totiStatus").textContent = "توتي جاهزة.";
+  if (shouldSpeak) speakToti(message);
+}
+
+async function askToti(question) {
+  if (!remoteAdminReady || !storeSupabase) {
+    setTotiAnswer("لا أستطيع عرض بيانات المتجر قبل تسجيل دخول المدير والتحقق بالبصمة.", true);
+    return;
+  }
+  const q = String(question || "").trim();
+  if (!q) {
+    setTotiAnswer("اتفضل اسألني عن الطلبيات أو المبيعات أو التحصيل أو المديونيات.", true);
+    return;
+  }
+  if (q.length > 1200) {
+    setTotiAnswer("السؤال طويل شوية. اختصره في 1200 حرف أو أقل.", false);
+    return;
+  }
+
+  $("#totiAsk").disabled = true;
+  $("#totiRefresh").disabled = true;
+  $("#totiStatus").textContent = "لحظة، توتي بتراجع التقرير المحمي وبتجهز الرد…";
+  try {
+    const { data, error } = await storeSupabase.functions.invoke("toti-assistant", {
+      body: { question: q }
+    });
+    if (error) throw error;
+    if (!data || typeof data.answer !== "string" || !data.answer.trim()) {
+      throw new Error("لم يصل رد صالح من توتي.");
+    }
+    setTotiAnswer(data.answer.trim(), true);
+  } catch (error) {
+    console.error("Toti assistant request failed:", error);
+    setTotiAnswer(
+      "مش قادرة أوصل لخدمة توتي الذكية حاليًا. تأكد من نشر دالة toti-assistant وإعداد مفاتيح الخادم، ثم جرّب تاني. بيانات المتجر تظل محمية.",
+      false
+    );
+    $("#totiStatus").textContent = "تعذر الاتصال بخدمة توتي.";
+  } finally {
+    $("#totiAsk").disabled = false;
+    $("#totiRefresh").disabled = false;
+  }
+}
+$("#totiAsk")?.addEventListener("click", () => askToti($("#totiQuestion").value));
+$("#totiQuestion")?.addEventListener("keydown", event => {
+  if (event.key === "Enter") askToti($("#totiQuestion").value);
+});
+$("#totiRefresh")?.addEventListener("click", () => askToti("اعرض ملخص الطلبيات والمبيعات والتحصيل والمديونيات"));
+$("#totiStop")?.addEventListener("click", stopTotiVoice);
+$("#totiListen")?.addEventListener("click", () => {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    setTotiAnswer("المتصفح الحالي لا يدعم تحويل الكلام إلى نص. اكتب سؤالك في الخانة وسأجيبك.", true);
+    return;
+  }
+  stopTotiVoice();
+  const recognition = new SpeechRecognition();
+  totiRecognition = recognition;
+  recognition.lang = "ar-EG";
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  recognition.onstart = () => {
+    $("#totiListen").disabled = true;
+    $("#totiStatus").textContent = "أنا سامعاك، اتفضل اتكلم…";
+  };
+  recognition.onresult = event => {
+    const transcript = event.results?.[0]?.[0]?.transcript || "";
+    $("#totiQuestion").value = transcript;
+    askToti(transcript);
+  };
+  recognition.onerror = event => {
+    $("#totiStatus").textContent = event.error === "not-allowed"
+      ? "اسمح للمتصفح باستخدام الميكروفون لتجربة الصوت."
+      : "لم أتمكن من سماع السؤال. جرّب مرة أخرى أو اكتب سؤالك.";
+  };
+  recognition.onend = () => {
+    $("#totiListen").disabled = false;
+    totiRecognition = null;
+  };
+  try { recognition.start(); }
+  catch (error) {
+    $("#totiListen").disabled = false;
+    $("#totiStatus").textContent = "تعذر تشغيل الميكروفون. جرّب مرة أخرى.";
+  }
+});
 
 function renderSuggestions() {
   const table = $("#suggestionsTable");

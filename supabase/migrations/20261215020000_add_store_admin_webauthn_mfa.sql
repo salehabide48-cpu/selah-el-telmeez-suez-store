@@ -37,6 +37,12 @@ alter table public.store_admin_webauthn_challenges enable row level security;
 alter table public.store_admin_mfa_sessions enable row level security;
 revoke all on public.store_admin_passkeys, public.store_admin_webauthn_challenges,
   public.store_admin_mfa_sessions from anon, authenticated;
+-- The WebAuthn Edge Function uses the service role to manage credentials,
+-- challenges, and verified MFA sessions. Keep these tables unavailable to clients.
+revoke all on public.store_admin_passkeys, public.store_admin_webauthn_challenges,
+  public.store_admin_mfa_sessions from public, anon, authenticated;
+grant all privileges on table public.store_admin_passkeys,
+  public.store_admin_webauthn_challenges, public.store_admin_mfa_sessions to service_role;
 
 create or replace function public.has_store_admin_mfa()
 returns boolean
