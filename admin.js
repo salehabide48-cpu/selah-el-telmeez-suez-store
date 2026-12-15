@@ -113,7 +113,7 @@ function addRemoteManagementPanel() {
       <button class="btn secondary" id="refreshOrders" type="button" disabled>تحديث الطلبات والمبيعات</button>
     </div>
     <h3 id="ordersHeading">الطلبات المسجلة (${state.ordersEnabled ? "الاستقبال مفعّل" : "الاستقبال متوقف"})</h3>
-    <div class="scroll"><table><thead><tr><th>التاريخ</th><th>العميل</th><th>الهاتف</th><th>الكتب والكميات</th><th>الإجمالي</th></tr></thead><tbody id="remoteOrdersTable"></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>التاريخ</th><th>رقم الفاتورة</th><th>العميل</th><th>الهاتف</th><th>الكتب والكميات</th><th>الإجمالي</th><th>الحالة</th><th>المحصل</th><th>حفظ</th></tr></thead><tbody id="remoteOrdersTable"></tbody></table></div>
     <h3>أدوات النصوص الترويجية</h3>
     <p class="muted">أنشئ نصًا جاهزًا للنشر عن الطلبات أو الهدايا أو الكوبونات. راجعي التفاصيل قبل النشر.</p>
     <div class="admin-actions">
@@ -237,40 +237,121 @@ function renderRemoteOrders(orders) {
   const table = $("#remoteOrdersTable");
   if (!table) return;
   table.replaceChildren();
+  const statuses = [
+    ["pending", "جديدة"],
+    ["confirmed", "مؤكدة"],
+    ["preparing", "قيد التجهيز"],
+    ["ready", "جاهزة"],
+    ["delivered", "تم التسليم"],
+    ["cancelled", "ملغاة"],
+    ["returned", "مرتجعة"]
+  ];
+
   orders.forEach(order => {
     const row = document.createElement("tr");
     const productSummary = (Array.isArray(order.items) ? order.items : [])
       .map(item => `${item.product_name} × ${item.quantity}`)
       .join("، ");
-    [
+    const fixedValues = [
       new Date(order.created_at).toLocaleString("ar-EG"),
+      order.invoice_number || "—",
       order.customer_name,
       order.customer_phone,
       productSummary,
       formatPrice(order.total)
-    ].forEach(value => {
+    ];
+    fixedValues.forEach(value => {
       const cell = document.createElement("td");
       cell.textContent = String(value ?? "");
       row.append(cell);
     });
+
+    const statusCell = document.createElement("td");
+    const statusSelect = document.createElement("select");
+    statusSelect.setAttribute("aria-label", "حالة الطلبية");
+    statuses.forEach(([value, label]) => {
+      statusSelect.append(new Option(label, value));
+    });
+    statusSelect.value = order.order_status || "pending";
+    statusCell.append(statusSelect);
+    row.append(statusCell);
+
+    const paidCell = document.createElement("td");
+    const paidInput = document.createElement("input");
+    paidInput.type = "number";
+    paidInput.min = "0";
+    paidInput.max = String(Number(order.total) || 0);
+    paidInput.step = "0.01";
+    paidInput.value = String(Number(order.amount_paid) || 0);
+    paidInput.setAttribute("aria-label", "المبلغ المحصل بالجنيه");
+    paidInput.style.width = "110px";
+    paidCell.append(paidInput);
+    const remaining = document.createElement("small");
+    remaining.className = "muted";
+    remaining.textContent = `المتبقي: ${formatPrice(Math.max(0, Number(order.total) - Number(paidInput.value))) }`;
+    paidCell.append(document.createElement("br"), remaining);
+    paidInput.addEventListener("input", () => {
+      remaining.textContent = `المتبقي: ${formatPrice(Math.max(0, Number(order.total) - (Number(paidInput.value) || 0))) }`;
+    });
+    row.append(paidCell);
+
+    const actionCell = document.createElement("td");
+    const saveButton = document.createElement("button");
+    saveButton.type = "button";
+    saveButton.className = "btn primary";
+    saveButton.textContent = "حفظ";
+    saveButton.addEventListener("click", async () => {
+      const amountPaid = Number(paidInput.value);
+      const total = Number(order.total);
+      if (!Number.isFinite(amountPaid) || amountPaid < 0 || amountPaid > total) {
+        alert("أدخل مبلغًا محصلًا صحيحًا لا يتجاوز إجمالي الطلبية.");
+        paidInput.focus();
+        return;
+      }
+      if (!remoteAdminReady) {
+        alert("انتهت صلاحية جلسة المدير. سجّل الدخول وأكمل التحقق الحيوي.");
+        return;
+      }
+      saveButton.disabled = true;
+      saveButton.textContent = "جارٍ الحفظ…";
+      try {
+        const { error } = await storeSupabase.rpc("admin_update_store_order", {
+          p_order_id: order.id,
+          p_order_status: statusSelect.value,
+          p_amount_paid: amountPaid
+        });
+        if (error) throw error;
+        $("#remoteAdminStatus").textContent = `تم تحديث الطلبية ${order.invoice_number || ""} بنجاح.`;
+        await loadRemoteStoreData();
+      } catch (error) {
+        console.error("تعذر تحديث الطلبية:", error);
+        $("#remoteAdminStatus").textContent =
+          "لم يتم حفظ التعديل. تأكد من تطبيق ترحيل الطلبيات وصلاحية تحقق المدير.";
+        alert("تعذر حفظ الطلبية. لم يتم اعتماد التغييرات.");
+      } finally {
+        saveButton.disabled = false;
+        saveButton.textContent = "حفظ";
+      }
+    });
+    actionCell.append(saveButton);
+    row.append(actionCell);
     table.append(row);
   });
   if (!orders.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = 5;
+    cell.colSpan = 9;
     cell.textContent = "لا توجد طلبات مسجلة بعد.";
     row.append(cell);
     table.append(row);
   }
 }
-
 async function loadRemoteStoreData() {
   const status = $("#remoteAdminStatus");
   const [settingsResult, ordersResult, salesResult] = await Promise.all([
     storeSupabase.from("store_settings").select("target, orders_enabled").eq("id", true).single(),
     storeSupabase.from("store_orders")
-      .select("id, created_at, customer_name, customer_phone, items, total_quantity, total")
+      .select("id, created_at, customer_name, customer_phone, items, total_quantity, total, invoice_number, order_status, amount_paid")
       .order("created_at", { ascending: false })
       .limit(100),
     storeSupabase.rpc("store_sales_summary")
