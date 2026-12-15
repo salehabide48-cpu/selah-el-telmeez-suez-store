@@ -216,11 +216,14 @@ Deno.serve(async (req) => {
         },
       });
       if (!verification.verified) return json({ error: "فشل التحقق من التوقيع الحيوي." }, 400);
-      await service.from("store_admin_passkeys").update({
+      const { error: counterUpdateError } = await service.from("store_admin_passkeys").update({
         counter: verification.authenticationInfo.newCounter,
         last_used_at: now.toISOString(),
       }).eq("credential_id", credentialRow.credential_id);
-      await service.from("store_admin_mfa_sessions").delete().lt("expires_at", now.toISOString());
+      if (counterUpdateError) throw counterUpdateError;
+      const { error: cleanupError } = await service.from("store_admin_mfa_sessions")
+        .delete().lt("expires_at", now.toISOString());
+      if (cleanupError) throw cleanupError;
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
       const { error: sessionError } = await service.from("store_admin_mfa_sessions").upsert({
         user_id: user.id, session_id: sessionId, verified_at: now.toISOString(), expires_at: expiresAt,
