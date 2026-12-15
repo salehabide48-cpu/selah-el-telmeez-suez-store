@@ -786,6 +786,7 @@ function showAdminAuth(message = "") {
 }
 
 function lockAdminPanel(message = "سجّل الدخول بحساب المدير للمتابعة.") {
+  stopTotiVoice();
   remoteAdminReady = false;
   if (adminMfaExpiryTimer) clearTimeout(adminMfaExpiryTimer);
   adminMfaExpiryTimer = null;
@@ -1029,6 +1030,136 @@ async function init() {
 }
 
 bootstrapAdminAccess();
+
+
+
+// Toti voice assistant: rendered only inside the MFA-protected admin area.
+// It currently answers verified order-summary questions; full generative chat
+// requires a secured server endpoint and is intentionally not exposed in the browser.
+let totiRecognition = null;
+let totiBusy = false;
+
+function stopTotiVoice() {
+  try { totiRecognition?.stop(); } catch (_) {}
+  totiRecognition = null;
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  const listen = $("#totiListen");
+  if (listen) listen.disabled = false;
+}
+
+function speakToti(message) {
+  if (!("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(message);
+  utterance.lang = "ar-EG";
+  utterance.rate = 0.94;
+  utterance.pitch = 1.16;
+  const voices = window.speechSynthesis.getVoices();
+  const arabicVoice = voices.find(voice => /^ar(-|_)?eg/i.test(voice.lang))
+    || voices.find(voice => /^ar/i.test(voice.lang));
+  if (arabicVoice) utterance.voice = arabicVoice;
+  window.speechSynthesis.speak(utterance);
+}
+
+function setTotiAnswer(message, shouldSpeak = true) {
+  $("#totiAnswer").textContent = message;
+  $("#totiStatus").textContent = "توتي جاهزة.";
+  if (shouldSpeak) speakToti(message);
+}
+
+async function askToti(question) {
+  if (!remoteAdminReady || !storeSupabase) {
+    setTotiAnswer("لا أستطيع عرض بيانات المتجر قبل تسجيل دخول المدير والتحقق بالبصمة.", true);
+    return;
+  }
+  const q = String(question || "").trim().toLocaleLowerCase("ar-EG");
+  if (!q) {
+    setTotiAnswer("اتفضل، اسألني عن طلبيات اليوم أو إجمالي المبيعات أو المقبوضات أو المديونيات.", true);
+    return;
+  }
+  const knownReportIntent = /(طلب|طلبات|طلبي|طلبيات|مبيع|مبيعات|تحصيل|مقبوض|مديون|دين|متأخر|حالة)/u.test(q);
+  if (!knownReportIntent) {
+    setTotiAnswer("حاليًا أقدر أجيب تقارير الطلبيات والمبيعات والتحصيل والمديونيات. المحادثة الذكية المفتوحة تحتاج ربط الخادم الآمن أولًا.", true);
+    return;
+  }
+  $("#totiStatus").textContent = "لحظة، براجع بيانات المتجر المحمية…";
+  try {
+    const { data, error } = await storeSupabase.rpc("admin_store_order_summary");
+    if (error) throw error;
+    if (!data || typeof data !== "object") throw new Error("لم تصل بيانات التقرير بشكل صحيح.");
+    const money = value => new Intl.NumberFormat("ar-EG", { style:"currency", currency:"EGP", maximumFractionDigits:2 }).format(Number(value)||0);
+    let answer;
+    if (/اليوم/u.test(q) && /(طلب|طلبات|طلبي|طلبيات)/u.test(q)) {
+      answer = "عدد طلبيات اليوم " + (Number(data.orders_today)||0) + " طلبية.";
+    } else if (/اليوم/u.test(q) && /(مبيع|مبيعات)/u.test(q)) {
+      answer = "قيمة مبيعات اليوم " + money(data.sales_today) + ".";
+    } else if (/(مديون|دين|متأخر|متبقي)/u.test(q)) {
+      answer = "إجمالي المبالغ المستحقة على الطلبيات " + money(data.receivables_total) + ".";
+    } else if (/(مقبوض|تحصيل|كاش)/u.test(q)) {
+      answer = "إجمالي المبالغ المسجلة كمحصلة " + money(data.collected_total) + ".";
+    } else if (/(إجمالي|كل|عدد)/u.test(q) && /(طلب|طلبات|طلبي|طلبيات)/u.test(q)) {
+      answer = "إجمالي الطلبيات المسجلة " + (Number(data.orders_total)||0) + " طلبية.";
+    } else if (/(حالة|موقف|جديد|تجهيز)/u.test(q)) {
+      answer = "الطلبيات الجديدة " + (Number(data.pending_orders)||0)
+        + "، والمؤكدة " + (Number(data.confirmed_orders)||0)
+        + "، وقيد التجهيز " + (Number(data.preparing_orders)||0)
+        + "، والجاهزة " + (Number(data.ready_orders)||0)
+        + "، والمسلمة " + (Number(data.delivered_orders)||0) + ".";
+    } else {
+      answer = "إجمالي المبيعات " + money(data.sales_total)
+        + "، والمبالغ المحصلة " + money(data.collected_total)
+        + "، والمبالغ المستحقة " + money(data.receivables_total)
+        + "، وعدد الطلبيات " + (Number(data.orders_total)||0) + ".";
+    }
+    setTotiAnswer(answer, true);
+  } catch (error) {
+    console.error("Toti report request failed:", error);
+    setTotiAnswer("تعذر قراءة التقرير. تأكد أن ترحيل إدارة الطلبيات تم تطبيقه على Supabase، وأن جلسة المدير والبصمة ما زالت صالحة.", true);
+  }
+}
+
+$("#totiAsk")?.addEventListener("click", () => askToti($("#totiQuestion").value));
+$("#totiQuestion")?.addEventListener("keydown", event => {
+  if (event.key === "Enter") askToti($("#totiQuestion").value);
+});
+$("#totiRefresh")?.addEventListener("click", () => askToti("اعرض ملخص الطلبيات والمبيعات والتحصيل والمديونيات"));
+$("#totiStop")?.addEventListener("click", stopTotiVoice);
+$("#totiListen")?.addEventListener("click", () => {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    setTotiAnswer("المتصفح الحالي لا يدعم تحويل الكلام إلى نص. اكتب سؤالك في الخانة وسأجيبك.", true);
+    return;
+  }
+  stopTotiVoice();
+  const recognition = new SpeechRecognition();
+  totiRecognition = recognition;
+  recognition.lang = "ar-EG";
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  recognition.onstart = () => {
+    $("#totiListen").disabled = true;
+    $("#totiStatus").textContent = "أنا سامعاك، اتفضل اتكلم…";
+  };
+  recognition.onresult = event => {
+    const transcript = event.results?.[0]?.[0]?.transcript || "";
+    $("#totiQuestion").value = transcript;
+    askToti(transcript);
+  };
+  recognition.onerror = event => {
+    $("#totiStatus").textContent = event.error === "not-allowed"
+      ? "اسمح للمتصفح باستخدام الميكروفون لتجربة الصوت."
+      : "لم أتمكن من سماع السؤال. جرّب مرة أخرى أو اكتب سؤالك.";
+  };
+  recognition.onend = () => {
+    $("#totiListen").disabled = false;
+    totiRecognition = null;
+  };
+  try { recognition.start(); }
+  catch (error) {
+    $("#totiListen").disabled = false;
+    $("#totiStatus").textContent = "تعذر تشغيل الميكروفون. جرّب مرة أخرى.";
+  }
+});
 
 function renderSuggestions() {
   const table = $("#suggestionsTable");
