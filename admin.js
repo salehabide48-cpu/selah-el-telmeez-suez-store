@@ -28,6 +28,7 @@ const $ = selector => document.querySelector(selector);
 const form = $("#productForm");
 let storeSupabase = null;
 let supabasePublishableKey = "";
+let adminMfaExpiryTimer = null;
 let remoteAdminReady = false;
 let adminInitialized = false;
 
@@ -786,6 +787,8 @@ function showAdminAuth(message = "") {
 
 function lockAdminPanel(message = "سجّل الدخول بحساب المدير للمتابعة.") {
   remoteAdminReady = false;
+  if (adminMfaExpiryTimer) clearTimeout(adminMfaExpiryTimer);
+  adminMfaExpiryTimer = null;
   $("#adminMain").hidden = true;
   $("#adminAuthBackdrop").classList.add("show");
   $("#adminAuthBackdrop").setAttribute("aria-hidden", "false");
@@ -889,7 +892,14 @@ $("#adminWebAuthnAuthenticate").addEventListener("click", async () => {
     if (!options) throw new Error("انتهت صلاحية طلب التحقق. أعد المحاولة.");
     const browser = await getWebAuthnBrowser();
     const assertion = await browser.startAuthentication({ optionsJSON: options });
-    await webAuthnRequest("authentication-verify", { response: assertion });
+    const verified = await webAuthnRequest("authentication-verify", { response: assertion });
+    if (adminMfaExpiryTimer) clearTimeout(adminMfaExpiryTimer);
+    const remaining = Math.max(0, Date.parse(verified.expiresAt) - Date.now());
+    adminMfaExpiryTimer = setTimeout(async () => {
+      remoteAdminReady = false;
+      await storeSupabase.auth.signOut();
+      lockAdminPanel("انتهت صلاحية التحقق الحيوي. سجّل الدخول وأكمل التحقق مرة أخرى.");
+    }, remaining);
     await openAdminAfterAuthentication();
   } catch (error) {
     console.error("فشل التحقق الحيوي:", error);
