@@ -905,6 +905,8 @@ async function startDevicePasskeyLogin() {
   }
 }
 
+$("#adminDevicePasskeyLogin")?.addEventListener("click", startDevicePasskeyLogin);
+
 async function prepareWebAuthnStep() {
   $("#adminWebAuthnStep").hidden = true;
   $("#adminAuthError").textContent = "";
