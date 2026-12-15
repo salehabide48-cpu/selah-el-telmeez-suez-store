@@ -37,9 +37,12 @@ begin
      or length(trim(coalesce(p_customer_phone, ''))) not between 7 and 30
      or length(trim(coalesce(p_delivery_address, ''))) not between 3 and 500
      or coalesce(p_payment_method, '') not in ('cod', 'instapay', 'vodafone')
-     or coalesce(jsonb_typeof(p_items), '') <> 'array'
-     or jsonb_array_length(p_items) not between 1 and 50 then
+     or coalesce(jsonb_typeof(p_items), '') <> 'array' then
     raise exception 'Invalid order details.';
+  end if;
+
+  if jsonb_array_length(p_items) not between 1 and 50 then
+    raise exception 'Invalid order items count.';
   end if;
 
   if exists (
