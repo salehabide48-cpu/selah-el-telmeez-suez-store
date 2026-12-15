@@ -25,9 +25,11 @@ create index if not exists store_admin_webauthn_challenges_user_idx
   on public.store_admin_webauthn_challenges(user_id, purpose, expires_at);
 
 create table if not exists public.store_admin_mfa_sessions (
-  user_id uuid primary key references auth.users(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  session_id uuid not null,
   verified_at timestamptz not null,
-  expires_at timestamptz not null
+  expires_at timestamptz not null,
+  primary key (user_id, session_id)
 );
 
 alter table public.store_admin_passkeys enable row level security;
@@ -45,7 +47,9 @@ set search_path = ''
 as $$
   select public.is_store_admin() and exists (
     select 1 from public.store_admin_mfa_sessions s
-    where s.user_id = auth.uid() and s.expires_at > now()
+    where s.user_id = auth.uid()
+      and s.session_id = (auth.jwt() ->> 'session_id')::uuid
+      and s.expires_at > now()
   )
 $$;
 revoke all on function public.has_store_admin_mfa() from public, anon;
