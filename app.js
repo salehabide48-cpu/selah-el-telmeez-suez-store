@@ -1003,11 +1003,6 @@ updatePaymentDetails();
       const credential = await navigator.credentials.get({
         publicKey: {
           challenge: crypto.getRandomValues(new Uint8Array(32)),
-          allowCredentials: [{
-            type: "public-key",
-            id: fromBase64Url(passkey.id),
-            transports: ["internal"]
-          }],
           userVerification: "required",
           timeout: 60000
         }
