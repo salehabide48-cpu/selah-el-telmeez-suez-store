@@ -5,11 +5,32 @@ const state = {
   coupons: [],
   target: 0,
   sales: [],
-  bannerImage: ""
+  bannerImage: "",
+  bannerVideo: false,
+  giftCampaign: {
+    enabled: true,
+    silverTeacherThreshold: 10,
+    goldTeacherThreshold: 30,
+    voucher500Threshold: 10,
+    voucher700Threshold: 20,
+    voucher1000Threshold: 30
+  },
+  storefrontLayout: {
+    couponPlacement: "after-hero",
+    teacherPlacement: "before-catalog",
+    giftPlacement: "after-catalog",
+    giftProductIds: []
+  },
+  ordersEnabled: true
 };
 
 const $ = selector => document.querySelector(selector);
 const form = $("#productForm");
+let storeSupabase = null;
+let supabasePublishableKey = "";
+let adminMfaExpiryTimer = null;
+let remoteAdminReady = false;
+let adminInitialized = false;
 
 function readSavedState() {
   try {
@@ -31,7 +52,10 @@ function saveState() {
       coupons: state.coupons,
       target: state.target,
       sales: state.sales,
-      bannerImage: state.bannerImage
+      bannerImage: state.bannerImage,
+      bannerVideo: state.bannerVideo,
+      giftCampaign: state.giftCampaign,
+      storefrontLayout: state.storefrontLayout
     }));
     return true;
   } catch (error) {
@@ -75,6 +99,215 @@ function renderStats() {
   $("#target").value = state.target;
 }
 
+function addRemoteManagementPanel() {
+  const panel = document.createElement("section");
+  panel.className = "panel";
+  panel.id = "remoteManagement";
+  panel.innerHTML = `
+    <h2>الطلبات والمبيعات المشتركة</h2>
+    <p class="muted">الطلبات التي يرسلها العملاء تُسجّل تلقائيًا ضمن المبيعات والتارجت. يلزم تسجيل دخول مدير Supabase.</p>
+    <div class="admin-actions"><span class="muted">تم التحقق من حساب المدير لهذه الجلسة.</span><button class="btn secondary" id="storeAdminLogout" type="button">تسجيل الخروج من لوحة الإدارة</button></div>
+    <p id="remoteAdminStatus" class="muted" role="status">جارٍ الاتصال بنظام الطلبات…</p>
+    <div class="admin-actions">
+      <button class="btn secondary" id="toggleOrders" type="button" disabled>تفعيل/إيقاف الطلبات</button>
+      <button class="btn secondary" id="refreshOrders" type="button" disabled>تحديث الطلبات والمبيعات</button>
+    </div>
+    <h3 id="ordersHeading">الطلبات المسجلة (${state.ordersEnabled ? "الاستقبال مفعّل" : "الاستقبال متوقف"})</h3>
+    <div class="scroll"><table><thead><tr><th>التاريخ</th><th>العميل</th><th>الهاتف</th><th>الكتب والكميات</th><th>الإجمالي</th></tr></thead><tbody id="remoteOrdersTable"></tbody></table></div>
+    <h3>أدوات النصوص الترويجية</h3>
+    <p class="muted">أنشئ نصًا جاهزًا للنشر عن الطلبات أو الهدايا أو الكوبونات. راجعي التفاصيل قبل النشر.</p>
+    <div class="admin-actions">
+      <button class="btn secondary" data-promo="closing" type="button">نص لإتمام البيع</button>
+      <button class="btn secondary" data-promo="gifts" type="button">منشور الهدايا</button>
+      <button class="btn secondary" data-promo="coupons" type="button">منشور الكوبونات</button>
+      <button class="btn secondary" data-promo="ideas" type="button">اقتراحات ترويجية</button>
+    </div>
+    <textarea id="promoText" rows="8" style="width:100%;margin-top:12px" readonly placeholder="سيظهر النص هنا."></textarea>
+    <button class="btn primary" id="copyPromoText" type="button">نسخ النص</button>`;
+  const main = document.querySelector(".admin-wrap");
+  main?.insertBefore(panel, main.children[1] || null);
+
+  $("#refreshOrders").addEventListener("click", async () => {
+    try {
+      await loadRemoteStoreData();
+    } catch (error) {
+      console.error("تعذر تحديث الطلبات والمبيعات:", error);
+      $("#remoteAdminStatus").textContent = "تعذر تحديث البيانات المشتركة.";
+    }
+  });
+
+  $("#storeAdminLogout").addEventListener("click", async () => {
+    try { await webAuthnRequest("logout"); } catch (error) { console.warn("تعذر إنهاء جلسة التحقق الحيوي:", error); }
+    const { error } = await storeSupabase.auth.signOut();
+    if (error) {
+      console.error("تعذر تسجيل الخروج من إدارة المتجر:", error);
+      $("#remoteAdminStatus").textContent = "تعذر تسجيل الخروج.";
+      return;
+    }
+    remoteAdminReady = false;
+    lockAdminPanel("تم تسجيل الخروج بنجاح.");
+  });
+
+  $("#toggleOrders").addEventListener("click", async () => {
+    const nextEnabled = !state.ordersEnabled;
+    const { error } = await storeSupabase
+      .from("store_settings")
+      .update({ orders_enabled: nextEnabled, updated_at: new Date().toISOString() })
+      .eq("id", true);
+    if (error) {
+      console.error("تعذر تحديث حالة استقبال الطلبات:", error);
+      $("#remoteAdminStatus").textContent = "تعذر تحديث حالة الطلبات. لم يتم تغييرها.";
+      return;
+    }
+    state.ordersEnabled = nextEnabled;
+    $("#toggleOrders").textContent = nextEnabled ? "إيقاف استقبال الطلبات" : "تفعيل استقبال الطلبات";
+    $("#ordersHeading").textContent = `الطلبات المسجلة (${nextEnabled ? "الاستقبال مفعّل" : "الاستقبال متوقف"})`;
+    $("#remoteAdminStatus").textContent = nextEnabled
+      ? "استقبال الطلبات مفعّل."
+      : "استقبال الطلبات متوقف.";
+  });
+
+  panel.querySelectorAll("[data-promo]").forEach(button => {
+    button.addEventListener("click", () => {
+      $("#promoText").value = buildPromotionalText(button.dataset.promo);
+    });
+  });
+  $("#copyPromoText").addEventListener("click", async () => {
+    const text = $("#promoText").value;
+    if (!text) {
+      alert("أنشئ نصًا ترويجيًا أولًا.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      alert("تم نسخ النص الترويجي.");
+    } catch (error) {
+      console.error("تعذر نسخ النص الترويجي:", error);
+      $("#promoText").focus();
+      $("#promoText").select();
+      alert("تعذر النسخ تلقائيًا. تم تحديد النص؛ انسخيه يدويًا.");
+    }
+  });
+}
+
+function buildPromotionalText(type) {
+  const storeUrl = "https://salehabide48-cpu.github.io/selah-el-telmeez-suez-store/";
+  const availableCoupons = state.coupons.filter(coupon => Number(coupon.quantity) > 0);
+  if (type === "gifts") {
+    if (!state.giftCampaign.enabled) return "برنامج الهدايا غير مفعّل حاليًا.";
+    return [
+      "🎁 عروض سلاح التلميذ للمدرسين والطلاب",
+      `عند شراء ${state.giftCampaign.silverTeacherThreshold} نسخة: هدية المدرس فضة.`,
+      `عند شراء ${state.giftCampaign.goldTeacherThreshold} نسخة: هدية المدرس ذهب.`,
+      `عند شراء ${state.giftCampaign.voucher500Threshold} نسخة: فوشر للطلاب بقيمة 500 ج.م.`,
+      `عند شراء ${state.giftCampaign.voucher700Threshold} نسخة: فوشر للطلاب بقيمة 700 ج.م.`,
+      `عند شراء ${state.giftCampaign.voucher1000Threshold} نسخة: فوشر للطلاب بقيمة 1000 ج.م.`,
+      "تُسلّم الهدايا مع الطلبية إلى مدرس الدرس في السنتر، ويُؤكَّد الاستحقاق حسب شروط الشركة.",
+      `اطلبوا الآن من المتجر: ${storeUrl}`
+    ].join("\n");
+  }
+  if (type === "coupons") {
+    return availableCoupons.length
+      ? [
+          "🎟️ كوبونات سلاح التلميذ المتاحة",
+          ...availableCoupons.map(coupon =>
+            `• ${coupon.name}: خصم ${formatPrice(coupon.value)} — ${coupon.eligible || "تُطبّق الشروط عند الطلب"}`),
+          `تصفّحوا الكتب وأرسلوا طلبكم: ${storeUrl}`
+        ].join("\n")
+      : "لا توجد كوبونات متاحة حاليًا. حدّثي الكوبونات في لوحة الإدارة ثم أنشئي المنشور.";
+  }
+  if (type === "ideas") {
+    return [
+      "اقتراحات ترويجية:",
+      "• منشور يوضح الكتب المتاحة لكل مرحلة مع رابط الطلب.",
+      "• منشور يشرح شروط هدايا المدرسين والطلاب بوضوح.",
+      "• منشور مستقل لكل كوبون يذكر قيمة الخصم والمواد والصفوف المؤهلة.",
+      "• تذكير بأن السعر والتوفر والتوصيل تؤكَّد عند التواصل."
+    ].join("\n");
+  }
+  return [
+    "📚 كتب سلاح التلميذ متاحة الآن للطلب داخل السويس.",
+    "اختَر الكتب والمرحلة من المتجر، أضفها إلى السلة، وأرسل بياناتك لإتمام الطلب.",
+    "سيُسجّل الطلب في المبيعات والتارجت عند إرساله، ثم تُستكمل تفاصيل التأكيد والتوصيل عبر واتساب.",
+    `ابدأ طلبك من هنا: ${storeUrl}`
+  ].join("\n");
+}
+
+function renderRemoteOrders(orders) {
+  const table = $("#remoteOrdersTable");
+  if (!table) return;
+  table.replaceChildren();
+  orders.forEach(order => {
+    const row = document.createElement("tr");
+    const productSummary = (Array.isArray(order.items) ? order.items : [])
+      .map(item => `${item.product_name} × ${item.quantity}`)
+      .join("، ");
+    [
+      new Date(order.created_at).toLocaleString("ar-EG"),
+      order.customer_name,
+      order.customer_phone,
+      productSummary,
+      formatPrice(order.total)
+    ].forEach(value => {
+      const cell = document.createElement("td");
+      cell.textContent = String(value ?? "");
+      row.append(cell);
+    });
+    table.append(row);
+  });
+  if (!orders.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 5;
+    cell.textContent = "لا توجد طلبات مسجلة بعد.";
+    row.append(cell);
+    table.append(row);
+  }
+}
+
+async function loadRemoteStoreData() {
+  const status = $("#remoteAdminStatus");
+  const [settingsResult, ordersResult, salesResult] = await Promise.all([
+    storeSupabase.from("store_settings").select("target, orders_enabled").eq("id", true).single(),
+    storeSupabase.from("store_orders")
+      .select("id, created_at, customer_name, customer_phone, items, total_quantity, total")
+      .order("created_at", { ascending: false })
+      .limit(100),
+    storeSupabase.rpc("store_sales_summary")
+  ]);
+  if (settingsResult.error) throw settingsResult.error;
+  if (ordersResult.error) throw ordersResult.error;
+  if (salesResult.error) throw salesResult.error;
+
+  state.target = Number(settingsResult.data.target) || 0;
+  state.ordersEnabled = settingsResult.data.orders_enabled === true;
+  state.sales = [{ quantity: Number(salesResult.data) || 0 }];
+  remoteAdminReady = true;
+  $("#toggleOrders").disabled = false;
+  $("#refreshOrders").disabled = false;
+  $("#toggleOrders").textContent = state.ordersEnabled ? "إيقاف استقبال الطلبات" : "تفعيل استقبال الطلبات";
+  $("#ordersHeading").textContent = `الطلبات المسجلة (${state.ordersEnabled ? "الاستقبال مفعّل" : "الاستقبال متوقف"})`;
+  status.textContent = `تم تحميل أحدث ${ordersResult.data.length} طلبًا. إجمالي النسخ المباعة في التارجت: ${Number(salesResult.data) || 0}.`;
+  renderRemoteOrders(ordersResult.data);
+  renderStats();
+}
+
+async function initializeRemoteManagement() {
+  addRemoteManagementPanel();
+  try {
+    if (!storeSupabase) throw new Error("Supabase client is not initialized.");
+    const { data: { session }, error } = await storeSupabase.auth.getSession();
+    if (error) throw error;
+    if (session) await loadRemoteStoreData();
+    else $("#remoteAdminStatus").textContent =
+      "سجّلي الدخول بحساب مدير Supabase لرؤية الطلبات المشتركة وتعديل التارجت.";
+  } catch (error) {
+    console.error("تعذر تهيئة إدارة الطلبات المشتركة:", error);
+    $("#remoteAdminStatus").textContent =
+      "تعذر الاتصال بقاعدة الطلبات. تأكدي من إعداد مشروع Supabase وتشغيل الترحيل.";
+  }
+}
+
 function resetForm() {
   form.reset();
   $("#pid").value = "";
@@ -99,12 +332,18 @@ function fillForm(product) {
 
 function renderProducts() {
   const select = $("#bookSelect");
+  const giftSelect = $("#giftProducts");
   const currentId = select.value;
   select.replaceChildren(new Option("اختر كتابًا للتعديل", ""));
+  giftSelect.replaceChildren();
 
   state.products.forEach(product => {
     const option = new Option(product.name, product.id);
     select.append(option);
+
+    const giftOption = new Option(product.name, product.id);
+    giftOption.selected = state.storefrontLayout.giftProductIds.some(id => String(id) === String(product.id));
+    giftSelect.append(giftOption);
   });
   if (state.products.some(product => String(product.id) === currentId)) {
     select.value = currentId;
@@ -183,54 +422,258 @@ $("#bookSelect").addEventListener("change", () => {
 $("#basePrice").addEventListener("input", calculateSalePrice);
 $("#discount").addEventListener("input", calculateSalePrice);
 $("#clearForm").addEventListener("click", resetForm);
-$("#saveTarget").addEventListener("click", () => {
+$("#saveTarget").addEventListener("click", async () => {
   const value = Number($("#target").value);
   if (!Number.isInteger(value) || value < 0) {
     alert("أدخل تارجت صحيحًا يساوي صفرًا أو أكثر.");
     return;
   }
+  if (!remoteAdminReady || !storeSupabase) {
+    alert("سجّلي الدخول إلى إدارة Supabase قبل حفظ التارجت المشترك.");
+    return;
+  }
+  const { error } = await storeSupabase
+    .from("store_settings")
+    .update({ target: value, updated_at: new Date().toISOString() })
+    .eq("id", true);
+  if (error) {
+    console.error("تعذر حفظ التارجت المشترك:", error);
+    alert("تعذر حفظ التارجت في قاعدة البيانات. لم يتم تطبيق التغيير.");
+    return;
+  }
   state.target = value;
-  if (saveState()) renderStats();
+  renderStats();
+  alert("تم حفظ التارجت المشترك.");
+});
+
+function normalizeGiftCampaign(saved) {
+  const campaign = saved && typeof saved === "object" ? saved : {};
+  const positiveInteger = (value, fallback) => {
+    const number = Number(value);
+    return Number.isInteger(number) && number >= 0 ? number : fallback;
+  };
+  return {
+    enabled: campaign.enabled !== false,
+    silverTeacherThreshold: positiveInteger(campaign.silverTeacherThreshold, 10),
+    goldTeacherThreshold: positiveInteger(campaign.goldTeacherThreshold, 30),
+    voucher500Threshold: positiveInteger(campaign.voucher500Threshold, 10),
+    voucher700Threshold: positiveInteger(campaign.voucher700Threshold, 20),
+    voucher1000Threshold: positiveInteger(campaign.voucher1000Threshold, 30)
+  };
+}
+
+function fillGiftCampaignForm() {
+  $("#giftCampaignEnabled").checked = state.giftCampaign.enabled;
+  $("#silverTeacherThreshold").value = state.giftCampaign.silverTeacherThreshold;
+  $("#goldTeacherThreshold").value = state.giftCampaign.goldTeacherThreshold;
+  $("#voucher500Threshold").value = state.giftCampaign.voucher500Threshold;
+  $("#voucher700Threshold").value = state.giftCampaign.voucher700Threshold;
+  $("#voucher1000Threshold").value = state.giftCampaign.voucher1000Threshold;
+}
+
+$("#saveGiftCampaign").addEventListener("click", () => {
+  const thresholds = {
+    enabled: $("#giftCampaignEnabled").checked,
+    silverTeacherThreshold: Number($("#silverTeacherThreshold").value),
+    goldTeacherThreshold: Number($("#goldTeacherThreshold").value),
+    voucher500Threshold: Number($("#voucher500Threshold").value),
+    voucher700Threshold: Number($("#voucher700Threshold").value),
+    voucher1000Threshold: Number($("#voucher1000Threshold").value)
+  };
+  const allValid = Object.entries(thresholds).every(([key, value]) =>
+    key === "enabled" || (Number.isInteger(value) && value >= 0));
+  if (!allValid) {
+    alert("أدخل عددًا صحيحًا يساوي صفرًا أو أكثر لجميع حدود الهدايا.");
+    return;
+  }
+  if (thresholds.silverTeacherThreshold > thresholds.goldTeacherThreshold ||
+      thresholds.voucher500Threshold > thresholds.voucher700Threshold ||
+      thresholds.voucher700Threshold > thresholds.voucher1000Threshold) {
+    alert("يجب أن تكون حدود الفئات مرتبة تصاعديًا.");
+    return;
+  }
+  state.giftCampaign = thresholds;
+  if (saveState()) alert("تم حفظ إعدادات هدايا المدرسين والطلاب لهذا المتصفح.");
+});
+
+const placementOptions = ["after-hero", "before-catalog", "after-catalog"];
+const savedLayout = readSavedState()?.storefrontLayout;
+if (savedLayout && typeof savedLayout === "object") {
+  state.storefrontLayout = {
+    couponPlacement: placementOptions.includes(savedLayout.couponPlacement) ? savedLayout.couponPlacement : "after-hero",
+    teacherPlacement: placementOptions.includes(savedLayout.teacherPlacement) ? savedLayout.teacherPlacement : "before-catalog",
+    giftPlacement: placementOptions.includes(savedLayout.giftPlacement) ? savedLayout.giftPlacement : "after-catalog",
+    giftProductIds: Array.isArray(savedLayout.giftProductIds) ? savedLayout.giftProductIds : []
+  };
+}
+$("#couponPlacement").value = state.storefrontLayout.couponPlacement;
+$("#teacherPlacement").value = state.storefrontLayout.teacherPlacement;
+$("#giftPlacement").value = state.storefrontLayout.giftPlacement;
+$("#saveStorefrontLayout").addEventListener("click", () => {
+  const couponPlacement = $("#couponPlacement").value;
+  const teacherPlacement = $("#teacherPlacement").value;
+  const giftPlacement = $("#giftPlacement").value;
+  if (![couponPlacement, teacherPlacement, giftPlacement].every(value => placementOptions.includes(value))) {
+    alert("اختر موضعًا صحيحًا لكل قسم.");
+    return;
+  }
+  state.storefrontLayout = {
+    couponPlacement,
+    teacherPlacement,
+    giftPlacement,
+    giftProductIds: [...$("#giftProducts").selectedOptions].map(option => option.value)
+  };
+  if (saveState()) alert("تم حفظ مواضع البانرات وقسم الهدايا لهذا المتصفح.");
 });
 
 const bannerPreview = $("#bannerPreview");
+const bannerVideoPreview = $("#bannerVideoPreview");
 const defaultBannerImage = "arabic---prim-1.png";
-bannerPreview.src = state.bannerImage || defaultBannerImage;
+let bannerPreviewObjectUrl = null;
+
+function renderBannerPreview(type, source, ownsObjectUrl = false) {
+  if (bannerPreviewObjectUrl) URL.revokeObjectURL(bannerPreviewObjectUrl);
+  bannerPreviewObjectUrl = ownsObjectUrl ? source : null;
+  bannerVideoPreview.pause();
+  bannerVideoPreview.removeAttribute("src");
+  bannerVideoPreview.load();
+  bannerVideoPreview.hidden = type !== "video";
+  bannerPreview.hidden = type === "video";
+  if (type === "video") {
+    bannerVideoPreview.src = source;
+    bannerVideoPreview.load();
+  } else {
+    bannerPreview.src = source || defaultBannerImage;
+  }
+}
+
+function getVideoDuration(file) {
+  const url = URL.createObjectURL(file);
+  return new Promise((resolve, reject) => {
+    const video = document.createElement("video");
+    let timeout;
+    const finish = (callback, value) => {
+      clearTimeout(timeout);
+      video.onloadedmetadata = null;
+      video.onseeked = null;
+      video.onerror = null;
+      video.removeAttribute("src");
+      video.load();
+      URL.revokeObjectURL(url);
+      callback(value);
+    };
+    video.preload = "metadata";
+    video.onloadedmetadata = () => {
+      if (Number.isFinite(video.duration)) {
+        finish(resolve, video.duration);
+        return;
+      }
+      video.onseeked = () => finish(resolve, video.duration);
+      timeout = setTimeout(() => finish(reject, new Error("تعذر تحديد مدة الفيديو.")), 5000);
+      try {
+        video.currentTime = Number.MAX_SAFE_INTEGER;
+      } catch (error) {
+        finish(reject, new Error("تعذر تحديد مدة الفيديو."));
+      }
+    };
+    video.onerror = () => finish(reject, new Error("تعذر قراءة مدة الفيديو."));
+    video.src = url;
+  });
+}
+
+async function validateBannerVideo(file) {
+  if (!file.type.startsWith("video/")) throw new Error("يرجى اختيار ملف صورة أو فيديو صالح.");
+  const duration = await getVideoDuration(file);
+  if (!Number.isFinite(duration) || duration <= 0 || duration > 5) {
+    throw new Error("يجب ألا تزيد مدة فيديو البانر عن 5 ثوانٍ.");
+  }
+}
+
+renderBannerPreview("image", state.bannerImage || defaultBannerImage);
 $("#bannerImage").addEventListener("change", async event => {
   const file = event.target.files[0];
   if (!file) return;
   try {
-    bannerPreview.src = await imageAsDataUrl(file);
+    if (file.type.startsWith("image/")) {
+      renderBannerPreview("image", await imageAsDataUrl(file));
+    } else {
+      await validateBannerVideo(file);
+      renderBannerPreview("video", URL.createObjectURL(file), true);
+    }
   } catch (error) {
-    console.error("تعذر معاينة صورة البانر:", error);
-    alert(error.message || "تعذرت معاينة الصورة.");
+    console.error("تعذرت معاينة وسائط البانر:", error);
+    alert(error.message || "تعذرت معاينة الملف.");
     event.target.value = "";
   }
 });
 $("#saveBannerImage").addEventListener("click", async () => {
   const file = $("#bannerImage").files[0];
   if (!file) {
-    alert("اختر صورة للبانر أولًا.");
+    alert("اختر صورة أو فيديو للبانر أولًا.");
     return;
   }
+  const previousImage = state.bannerImage;
+  const previousVideo = state.bannerVideo;
   try {
-    state.bannerImage = await imageAsDataUrl(file);
-    if (saveState()) {
-      bannerPreview.src = state.bannerImage;
+    if (file.type.startsWith("image/")) {
+      state.bannerImage = await imageAsDataUrl(file);
+      state.bannerVideo = false;
+      if (!saveState()) {
+        state.bannerImage = previousImage;
+        state.bannerVideo = previousVideo;
+        return;
+      }
+      try {
+        await window.bannerMediaStore.removeVideo();
+      } catch (error) {
+        console.error("تعذر حذف فيديو البانر السابق:", error);
+      }
+      renderBannerPreview("image", state.bannerImage);
       $("#bannerImage").value = "";
-      alert("تم حفظ صورة البانر في هذا المتصفح.");
+      alert("تم حفظ البانر في هذا المتصفح.");
+    } else {
+      await validateBannerVideo(file);
+      state.bannerImage = "";
+      state.bannerVideo = true;
+      if (!saveState()) {
+        state.bannerImage = previousImage;
+        state.bannerVideo = previousVideo;
+        return;
+      }
+      try {
+        await window.bannerMediaStore.saveVideo(file);
+      } catch (error) {
+        state.bannerImage = previousImage;
+        state.bannerVideo = previousVideo;
+        saveState();
+        throw error;
+      }
+      renderBannerPreview("video", URL.createObjectURL(file), true);
+      $("#bannerImage").value = "";
+      alert("تم حفظ فيديو البانر في هذا المتصفح.");
     }
   } catch (error) {
-    console.error("تعذر حفظ صورة البانر:", error);
-    alert(error.message || "تعذر حفظ الصورة.");
+    console.error("تعذر حفظ وسائط البانر:", error);
+    alert(error.message || "تعذر حفظ الملف.");
   }
 });
-$("#resetBannerImage").addEventListener("click", () => {
+$("#resetBannerImage").addEventListener("click", async () => {
+  const previousImage = state.bannerImage;
+  const previousVideo = state.bannerVideo;
   state.bannerImage = "";
+  state.bannerVideo = false;
   if (saveState()) {
-    bannerPreview.src = defaultBannerImage;
+    try {
+      await window.bannerMediaStore.removeVideo();
+    } catch (error) {
+      console.error("تعذر حذف فيديو البانر:", error);
+    }
+    renderBannerPreview("image", defaultBannerImage);
     $("#bannerImage").value = "";
     alert("تمت استعادة صورة البانر الأصلية.");
+  } else {
+    state.bannerImage = previousImage;
+    state.bannerVideo = previousVideo;
   }
 });
 
@@ -332,6 +775,199 @@ $("#resetData").addEventListener("click", async () => {
   }
 });
 
+
+function showAdminAuth(message = "") {
+  $("#adminMain").hidden = true;
+  $("#adminAuthBackdrop").classList.add("show");
+  $("#adminAuthBackdrop").setAttribute("aria-hidden", "false");
+  $("#adminAuthError").textContent = message;
+  $("#adminWebAuthnStep").hidden = true;
+  $("#adminAuthEmail").focus();
+}
+
+function lockAdminPanel(message = "سجّل الدخول بحساب المدير للمتابعة.") {
+  remoteAdminReady = false;
+  if (adminMfaExpiryTimer) clearTimeout(adminMfaExpiryTimer);
+  adminMfaExpiryTimer = null;
+  $("#adminMain").hidden = true;
+  $("#adminAuthBackdrop").classList.add("show");
+  $("#adminAuthBackdrop").setAttribute("aria-hidden", "false");
+  $("#adminAuthError").textContent = message;
+  $("#adminAuthPassword").value = "";
+  $("#adminWebAuthnStep").hidden = true;
+}
+
+async function verifyStoreAdminAccess() {
+  const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (!session?.user) return false;
+
+  const { data: allowed, error } = await storeSupabase.rpc("is_store_admin");
+  if (error) throw error;
+  if (allowed !== true) {
+    await storeSupabase.auth.signOut();
+    throw new Error("هذا الحساب غير مُضاف إلى قائمة مديري المتجر.");
+  }
+  return true;
+}
+
+const WEBAUTHN_FUNCTION_URL = "https://ysqmjfwddmztwtpwfnma.supabase.co/functions/v1/admin-webauthn";
+let webAuthnBrowser = null;
+
+async function webAuthnRequest(action, payload = {}) {
+  const { data: { session }, error } = await storeSupabase.auth.getSession();
+  if (error) throw error;
+  if (!session?.access_token) throw new Error("انتهت جلسة الدخول. أعد تسجيل الدخول.");
+  const response = await fetch(WEBAUTHN_FUNCTION_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${session.access_token}`,
+      "apikey": supabasePublishableKey,
+    },
+    body: JSON.stringify({ action, ...payload })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || "تعذر إتمام التحقق الحيوي.");
+  return result;
+}
+
+async function getWebAuthnBrowser() {
+  if (!webAuthnBrowser) {
+    webAuthnBrowser = await import("https://esm.sh/@simplewebauthn/browser@13.3.0");
+  }
+  return webAuthnBrowser;
+}
+
+function showWebAuthnStep(message, mode) {
+  $("#adminWebAuthnStep").hidden = false;
+  $("#adminWebAuthnMessage").textContent = message;
+  $("#adminWebAuthnAuthenticate").hidden = mode !== "authenticate";
+  $("#adminWebAuthnRegister").hidden = mode !== "register";
+  $("#adminEnrollmentSecretWrap").hidden = mode !== "register";
+}
+
+async function prepareWebAuthnStep() {
+  $("#adminWebAuthnStep").hidden = true;
+  $("#adminAuthError").textContent = "";
+  try {
+    const result = await webAuthnRequest("authentication-options");
+    if (result.needsEnrollment) {
+      showWebAuthnStep("هذه أول مرة تستخدم فيها التحقق الحيوي. أدخل رمز التفعيل الذي أعددته في Supabase، ثم سجّل بصمة هذا الجهاز أو ميزة التعرف على الوجه.", "register");
+    } else {
+      showWebAuthnStep("تم التحقق من كلمة المرور. أكمل الخطوة الثانية بالبصمة أو التعرف على الوجه.", "authenticate");
+      $("#adminWebAuthnAuthenticate").dataset.options = JSON.stringify(result.options);
+    }
+  } catch (error) {
+    showAdminAuth(error.message || "تعذر تجهيز التحقق الحيوي.");
+  }
+}
+
+$("#adminWebAuthnRegister").addEventListener("click", async () => {
+  const button = $("#adminWebAuthnRegister");
+  button.disabled = true;
+  try {
+    const secret = $("#adminEnrollmentSecret").value;
+    if (!secret) throw new Error("أدخل رمز التفعيل أولًا.");
+    const { options } = await webAuthnRequest("registration-options", { enrollmentSecret: secret });
+    const browser = await getWebAuthnBrowser();
+    const attestation = await browser.startRegistration({ optionsJSON: options });
+    await webAuthnRequest("registration-verify", { response: attestation });
+    $("#adminEnrollmentSecret").value = "";
+    await prepareWebAuthnStep();
+    $("#adminWebAuthnMessage").textContent = "تم تسجيل وسيلة التحقق بنجاح. اضغط زر التحقق الحيوي لإكمال الدخول.";
+  } catch (error) {
+    console.error("فشل تسجيل وسيلة التحقق:", error);
+    $("#adminAuthError").textContent = error.message || "تعذر تسجيل البصمة.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("#adminWebAuthnAuthenticate").addEventListener("click", async () => {
+  const button = $("#adminWebAuthnAuthenticate");
+  button.disabled = true;
+  try {
+    const options = JSON.parse(button.dataset.options || "null");
+    if (!options) throw new Error("انتهت صلاحية طلب التحقق. أعد المحاولة.");
+    const browser = await getWebAuthnBrowser();
+    const assertion = await browser.startAuthentication({ optionsJSON: options });
+    const verified = await webAuthnRequest("authentication-verify", { response: assertion });
+    if (adminMfaExpiryTimer) clearTimeout(adminMfaExpiryTimer);
+    const remaining = Math.max(0, Date.parse(verified.expiresAt) - Date.now());
+    adminMfaExpiryTimer = setTimeout(async () => {
+      remoteAdminReady = false;
+      await storeSupabase.auth.signOut();
+      lockAdminPanel("انتهت صلاحية التحقق الحيوي. سجّل الدخول وأكمل التحقق مرة أخرى.");
+    }, remaining);
+    await openAdminAfterAuthentication();
+  } catch (error) {
+    console.error("فشل التحقق الحيوي:", error);
+    $("#adminAuthError").textContent = error.message || "لم ينجح التحقق الحيوي. حاول مرة أخرى.";
+    try { await prepareWebAuthnStep(); } catch (_) {}
+  } finally {
+    button.disabled = false;
+  }
+});
+
+async function openAdminAfterAuthentication() {
+  if (!await verifyStoreAdminAccess()) {
+    showAdminAuth("أدخل بريد وكلمة مرور حساب المدير.");
+    return;
+  }
+  $("#adminAuthBackdrop").classList.remove("show");
+  $("#adminAuthBackdrop").setAttribute("aria-hidden", "true");
+  $("#adminMain").hidden = false;
+  if (!adminInitialized) {
+    adminInitialized = true;
+    await init();
+  }
+}
+
+$("#adminAuthForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = $("#adminAuthSubmit");
+  button.disabled = true;
+  button.textContent = "جارٍ التحقق…";
+  $("#adminAuthError").textContent = "";
+  try {
+    const { error } = await storeSupabase.auth.signInWithPassword({
+      email: $("#adminAuthEmail").value.trim(),
+      password: $("#adminAuthPassword").value
+    });
+    if (error) throw error;
+    $("#adminAuthPassword").value = "";
+    await prepareWebAuthnStep();
+  } catch (error) {
+    console.error("فشل التحقق من مدير المتجر:", error);
+    showAdminAuth(error.message || "تعذر تسجيل الدخول. تحقق من البيانات وصلاحية حساب المدير.");
+  } finally {
+    button.disabled = false;
+    button.textContent = "التحقق من كلمة المرور";
+  }
+});
+
+async function bootstrapAdminAccess() {
+  try {
+    const { storeSupabase: client, SUPABASE_PUBLISHABLE_KEY } = await import("./store-api.js");
+    storeSupabase = client;
+    supabasePublishableKey = SUPABASE_PUBLISHABLE_KEY;
+    const { data: { session }, error } = await storeSupabase.auth.getSession();
+    if (error) throw error;
+    if (session) {
+      await prepareWebAuthnStep();
+    } else {
+      showAdminAuth("سجّل الدخول ببريد وكلمة مرور حساب المدير.");
+    }
+    storeSupabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") lockAdminPanel("تم تسجيل الخروج. سجّل الدخول مرة أخرى.");
+    });
+  } catch (error) {
+    console.error("تعذر تهيئة حماية لوحة الإدارة:", error);
+    showAdminAuth(error.message || "تعذر الاتصال بخدمة تسجيل الدخول. أعد المحاولة لاحقًا.");
+  }
+}
+
 async function init() {
   const saved = readSavedState();
   let baseProducts = [];
@@ -360,11 +996,39 @@ async function init() {
   state.target = Number(saved?.target) || 0;
   state.sales = Array.isArray(saved?.sales) ? saved.sales : [];
   state.bannerImage = typeof saved?.bannerImage === "string" ? saved.bannerImage : "";
-  bannerPreview.src = state.bannerImage || defaultBannerImage;
+  state.bannerVideo = saved?.bannerVideo === true;
+  state.giftCampaign = normalizeGiftCampaign(saved?.giftCampaign);
+  fillGiftCampaignForm();
+  const savedLayout = saved?.storefrontLayout;
+  if (savedLayout && typeof savedLayout === "object") {
+    state.storefrontLayout = {
+      couponPlacement: placementOptions.includes(savedLayout.couponPlacement) ? savedLayout.couponPlacement : "after-hero",
+      teacherPlacement: placementOptions.includes(savedLayout.teacherPlacement) ? savedLayout.teacherPlacement : "before-catalog",
+      giftPlacement: placementOptions.includes(savedLayout.giftPlacement) ? savedLayout.giftPlacement : "after-catalog",
+      giftProductIds: Array.isArray(savedLayout.giftProductIds) ? savedLayout.giftProductIds : []
+    };
+  }
+  $("#couponPlacement").value = state.storefrontLayout.couponPlacement;
+  $("#teacherPlacement").value = state.storefrontLayout.teacherPlacement;
+  $("#giftPlacement").value = state.storefrontLayout.giftPlacement;
+  if (state.bannerVideo) {
+    try {
+      const video = await window.bannerMediaStore.loadVideo();
+      if (!video) throw new Error("لم يُعثر على فيديو البانر المحفوظ.");
+      renderBannerPreview("video", URL.createObjectURL(video), true);
+    } catch (error) {
+      console.error("تعذر تحميل فيديو البانر المحفوظ:", error);
+      renderBannerPreview("image", state.bannerImage || defaultBannerImage);
+      alert("تعذر تحميل فيديو البانر المحفوظ. اختره مجددًا من جهازك.");
+    }
+  } else {
+    renderBannerPreview("image", state.bannerImage || defaultBannerImage);
+  }
   renderProducts();
+  await initializeRemoteManagement();
 }
 
-init();
+bootstrapAdminAccess();
 
 function renderSuggestions() {
   const table = $("#suggestionsTable");
