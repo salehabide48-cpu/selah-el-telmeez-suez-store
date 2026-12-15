@@ -1047,16 +1047,27 @@ function stopTotiVoice() {
   if (listen) listen.disabled = false;
 }
 
+function chooseTotiArabicVoice() {
+  if (!("speechSynthesis" in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  const arabicVoices = voices.filter(voice => /^ar([_-]|$)/i.test(voice.lang));
+  // Prefer a voice whose published name clearly identifies it as feminine.
+  // Voice gender metadata is not standardized, so fall back to Egyptian Arabic.
+  const feminineName = /female|woman|zira|hoda|houda|salma|sara|sarah|laila|layla|noura|noora|amira|mona|yasmin|yasmine/i;
+  return arabicVoices.find(voice => feminineName.test(voice.name))
+    || arabicVoices.find(voice => /^ar[-_]eg/i.test(voice.lang))
+    || arabicVoices[0]
+    || null;
+}
+
 function speakToti(message) {
   if (!("speechSynthesis" in window)) return;
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(message);
   utterance.lang = "ar-EG";
-  utterance.rate = 0.94;
-  utterance.pitch = 1.16;
-  const voices = window.speechSynthesis.getVoices();
-  const arabicVoice = voices.find(voice => /^ar(-|_)?eg/i.test(voice.lang))
-    || voices.find(voice => /^ar/i.test(voice.lang));
+  utterance.rate = 0.91;
+  utterance.pitch = 1.22;
+  const arabicVoice = chooseTotiArabicVoice();
   if (arabicVoice) utterance.voice = arabicVoice;
   window.speechSynthesis.speak(utterance);
 }
@@ -1074,7 +1085,7 @@ async function askToti(question) {
   }
   const q = String(question || "").trim().toLocaleLowerCase("ar-EG");
   if (!q) {
-    setTotiAnswer("اتفضل، اسألني عن طلبيات اليوم أو إجمالي المبيعات أو المقبوضات أو المديونيات.", true);
+    setTotiAnswer("اتفضل اسألني عن طلبيات اليوم أو إجمالي المبيعات أو المقبوضات أو المديونيات.", true);
     return;
   }
   const knownReportIntent = /(طلب|طلبات|طلبي|طلبيات|مبيع|مبيعات|تحصيل|مقبوض|مديون|دين|متأخر|حالة)/u.test(q);
