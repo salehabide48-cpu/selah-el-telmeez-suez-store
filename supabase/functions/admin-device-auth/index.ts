@@ -50,6 +50,62 @@ function randomToken(bytes = 32): string {
   return toBase64Url(value);
 }
 
+
+async function derivePinHash(pin: string, salt: string, iterations: number, pepper: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(`${pin}:${pepper}`),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits({
+    name: "PBKDF2",
+    hash: "SHA-256",
+    salt: fromBase64Url(salt),
+    iterations,
+  }, key, 256);
+  return toBase64Url(new Uint8Array(bits));
+}
+function constantTimeEqual(left: string, right: string): boolean {
+  if (left.length !== right.length) return false;
+  let difference = 0;
+  for (let i = 0; i < left.length; i++) difference |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return difference === 0;
+}
+async function authenticateAdminSession(service: ReturnType<typeof createClient>, accessToken: string) {
+  const userClient = createClient(SUPABASE_URL, ANON_KEY, {
+    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await userClient.auth.getUser(accessToken);
+  if (error || !data.user || data.user.id !== ADMIN_USER_ID) throw new Error("جلسة المدير غير صالحة.");
+  const { data: allowed, error: adminError } = await userClient.rpc("is_store_admin");
+  if (adminError || allowed !== true) throw new Error("هذا الحساب غير مخوّل لإدارة المتجر.");
+  const { data: mfa, error: mfaError } = await userClient.rpc("has_store_admin_mfa");
+  if (mfaError || mfa !== true) throw new Error("يلزم إكمال التحقق بالبصمة قبل إعداد رقم PIN.");
+  return data.user;
+}
+async function issueAdminLoginProof(service: ReturnType<typeof createClient>, userId: string) {
+  const { data: userData, error: userError } = await service.auth.admin.getUserById(userId);
+  if (userError || !userData.user?.email) throw new Error("تعذر التحقق من حساب المدير.");
+  const { data: linkData, error: linkError } = await service.auth.admin.generateLink({
+    type: "magiclink",
+    email: userData.user.email,
+  });
+  if (linkError) throw linkError;
+  const tokenHash = linkData.properties?.hashed_token;
+  if (!tokenHash) throw new Error("تعذر إنشاء جلسة دخول آمنة.");
+  const proof = randomToken();
+  const { error: proofError } = await service.from("store_admin_device_auth_proofs").insert({
+    proof_hash: await sha256(proof),
+    user_id: userId,
+    expires_at: new Date(Date.now() + 90 * 1000).toISOString(),
+  });
+  if (proofError) throw proofError;
+  return { tokenHash, proof };
+}
+
 Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
@@ -65,6 +121,70 @@ Deno.serve(async req => {
     const body = await req.json();
     const action = String(body.action || "");
     const now = new Date();
+
+
+    if (action === "pin-setup") {
+      const authorization = req.headers.get("authorization") || "";
+      const accessToken = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+      if (!accessToken) return json({ error: "سجّل الدخول وأكمل التحقق بالبصمة أولًا." }, 401);
+      const pin = String(body.pin || "");
+      const confirmPin = String(body.confirmPin || "");
+      const deviceId = String(body.deviceId || "");
+      if (!/^\\d{4}$/.test(pin) || pin !== confirmPin) {
+        return json({ error: "أدخل رقم PIN من 4 أرقام متطابقًا في الحقلين." }, 400);
+      }
+      if (!/^[a-f0-9-]{32,64}$/i.test(deviceId)) return json({ error: "معرّف الجهاز غير صالح." }, 400);
+      const user = await authenticateAdminSession(service, accessToken);
+      const pepper = Deno.env.get("ADMIN_PIN_PEPPER") || "";
+      if (pepper.length < 32) return json({ error: "إعداد حماية PIN غير مكتمل على الخادم." }, 503);
+      const salt = randomToken(16);
+      const iterations = 600000;
+      const pinHash = await derivePinHash(pin, salt, iterations, pepper);
+      const { error: saveError } = await service.from("store_admin_device_pin").upsert({
+        user_id: user.id,
+        device_id: deviceId,
+        pin_salt: salt,
+        pin_hash: pinHash,
+        pin_iterations: iterations,
+        updated_at: now.toISOString(),
+      });
+      if (saveError) throw saveError;
+      await service.rpc("record_store_admin_pin_attempt", { p_user_id: user.id, p_success: true });
+      return json({ saved: true });
+    }
+
+    if (action === "pin-login") {
+      const pin = String(body.pin || "");
+      const deviceId = String(body.deviceId || "");
+      if (!/^\\d{4}$/.test(pin) || !/^[a-f0-9-]{32,64}$/i.test(deviceId)) {
+        return json({ error: "رقم PIN أو معرّف الجهاز غير صحيح." }, 400);
+      }
+      const { data: gate, error: gateError } = await service.rpc("record_store_admin_pin_attempt", {
+        p_user_id: ADMIN_USER_ID, p_success: false,
+      });
+      if (gateError) throw gateError;
+      if (!gate?.allowed) return json({ error: "تم إيقاف محاولات PIN مؤقتًا لكثرة المحاولات. استخدم البصمة أو انتظر 15 دقيقة." }, 429);
+
+      const { data: savedPin, error: pinError } = await service.from("store_admin_device_pin")
+        .select("user_id, device_id, pin_salt, pin_hash, pin_iterations")
+        .eq("user_id", ADMIN_USER_ID).maybeSingle();
+      if (pinError) throw pinError;
+      if (!savedPin || savedPin.device_id !== deviceId) {
+        return json({ error: "لم يتم إعداد PIN لهذا المتصفح. استخدم البصمة أو طريقة الاسترداد." }, 403);
+      }
+      const pepper = Deno.env.get("ADMIN_PIN_PEPPER") || "";
+      if (pepper.length < 32) return json({ error: "خدمة PIN غير مهيأة على الخادم." }, 503);
+      const candidate = await derivePinHash(pin, savedPin.pin_salt, savedPin.pin_iterations, pepper);
+      if (!constantTimeEqual(candidate, savedPin.pin_hash)) {
+        return json({ error: "رقم PIN غير صحيح." }, 401);
+      }
+      const { error: resetError } = await service.rpc("record_store_admin_pin_attempt", {
+        p_user_id: ADMIN_USER_ID, p_success: true,
+      });
+      if (resetError) throw resetError;
+      const credentials = await issueAdminLoginProof(service, ADMIN_USER_ID);
+      return json(credentials);
+    }
 
     // This endpoint intentionally exposes only public credential IDs, never account data.
     if (action === "authentication-options") {
