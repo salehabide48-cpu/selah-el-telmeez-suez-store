@@ -847,6 +847,64 @@ function showWebAuthnStep(message, mode) {
   $("#adminEnrollmentSecretWrap").hidden = mode !== "register";
 }
 
+const DEVICE_AUTH_FUNCTION_URL = "https://ysqmjfwddmztwtpwfnma.supabase.co/functions/v1/admin-device-auth";
+
+async function deviceAuthRequest(action, payload = {}, accessToken = "") {
+  const response = await fetch(DEVICE_AUTH_FUNCTION_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "apikey": supabasePublishableKey,
+      ...(accessToken ? { "Authorization": `Bearer ${accessToken}` } : {})
+    },
+    body: JSON.stringify({ action, ...payload })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || "تعذر إتمام تسجيل الدخول بالبصمة.");
+  return result;
+}
+
+async function startDevicePasskeyLogin() {
+  const button = $("#adminDevicePasskeyLogin");
+  if (!button || !storeSupabase) return;
+  button.disabled = true;
+  button.textContent = "جارٍ التحقق بالبصمة…";
+  $("#adminAuthError").textContent = "";
+  try {
+    const { options } = await deviceAuthRequest("authentication-options");
+    const browser = await getWebAuthnBrowser();
+    const assertion = await browser.startAuthentication({ optionsJSON: options });
+    const verified = await deviceAuthRequest("authentication-verify", { response: assertion });
+    if (!verified.tokenHash || !verified.proof) throw new Error("استجابة التحقق غير مكتملة.");
+    const { data, error } = await storeSupabase.auth.verifyOtp({
+      token_hash: verified.tokenHash,
+      type: "magiclink"
+    });
+    if (error) throw error;
+    if (!data.session?.access_token) throw new Error("لم يتم إنشاء جلسة المدير.");
+    const activated = await deviceAuthRequest(
+      "activate-session",
+      { proof: verified.proof },
+      data.session.access_token
+    );
+    if (!activated.verified || !activated.expiresAt) throw new Error("تعذر تفعيل جلسة الإدارة.");
+    if (adminMfaExpiryTimer) clearTimeout(adminMfaExpiryTimer);
+    const remaining = Math.max(0, Date.parse(activated.expiresAt) - Date.now());
+    adminMfaExpiryTimer = setTimeout(async () => {
+      remoteAdminReady = false;
+      await storeSupabase.auth.signOut();
+      lockAdminPanel("انتهت صلاحية التحقق بالبصمة. تحقق مرة أخرى للدخول.");
+    }, remaining);
+    await openAdminAfterAuthentication();
+  } catch (error) {
+    console.error("فشل تسجيل الدخول بالبصمة:", error);
+    $("#adminAuthError").textContent = error.message || "تعذر الدخول بالبصمة. استخدم طريقة الاسترداد.";
+  } finally {
+    button.disabled = false;
+    button.textContent = "الدخول بالبصمة أو الوجه";
+  }
+}
+
 async function prepareWebAuthnStep() {
   $("#adminWebAuthnStep").hidden = true;
   $("#adminAuthError").textContent = "";
