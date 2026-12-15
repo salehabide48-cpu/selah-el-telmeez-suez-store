@@ -508,12 +508,16 @@ backdrop?.addEventListener("click", closeCart);
 document.addEventListener("keydown", event => {
   if (event.key === "Escape") closeCart();
 });
+let pendingOrderAttempt = null;
+
 document.querySelector("#checkout")?.addEventListener("click", async event => {
+  const checkoutButton = event.currentTarget;
+  if (checkoutButton.disabled) return;
+
   const lines = getCartLines();
   const name = document.querySelector("#buyerName")?.value.trim();
   const phone = document.querySelector("#buyerPhone")?.value.trim();
   const address = document.querySelector("#buyerAddress")?.value.trim();
-  const checkoutButton = event.currentTarget;
   if (!state.ordersEnabled) {
     alert("استقبال الطلبات متوقف حاليًا. يرجى التواصل مع المتجر.");
     return;
@@ -522,8 +526,8 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
     alert("أضف كتابًا واحدًا على الأقل إلى السلة.");
     return;
   }
-  if (!name || !phone || !address) {
-    alert("يرجى إدخال الاسم ورقم الهاتف والعنوان.");
+  if (!name || name.length < 2 || !phone || phone.length < 7 || !address || address.length < 3) {
+    alert("يرجى إدخال الاسم ورقم هاتف صحيح والعنوان بالتفصيل.");
     return;
   }
   const payment = paymentOptions[paymentMethod?.value];
@@ -531,8 +535,14 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
     alert("يرجى اختيار طريقة دفع صحيحة.");
     return;
   }
+
   const total = lines.reduce((sum, line) => sum + getItemPrice(line.product) * line.quantity, 0);
   const bookCount = lines.reduce((sum, line) => sum + line.quantity, 0);
+  if (!Number.isFinite(total) || total <= 0 || !Number.isInteger(bookCount) || bookCount <= 0) {
+    alert("تعذر حساب إجمالي الطلب. راجع السلة وحاول مرة أخرى.");
+    return;
+  }
+
   const rewards = calculateGiftRewards(bookCount);
   const items = lines.map(({ product, quantity }) => ({
     product_id: String(product.id),
@@ -542,7 +552,7 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
   }));
   const makeWhatsappMessage = orderId => [
     "طلب جديد من متجر سلاح التلميذ – السويس",
-    orderId ? `رقم الطلب: ${orderId}` : "تنبيه: تعذر تسجيل الطلب في النظام الإلكتروني.",
+    `رقم الطلب: ${orderId}`,
     `الاسم: ${name}`,
     `الهاتف: ${phone}`,
     `العنوان: ${address}`,
@@ -563,11 +573,27 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
     "الاستحقاق نهائي بعد تأكيد الطلب والسداد حسب سياسة الشركة.",
     "يرجى تأكيد التوفر والسعر والتوصيل."
   ].join("\n");
+
+  if (!confirm(`تأكيد تسجيل طلبك؟\nعدد الكتب: ${bookCount}\nالإجمالي التقريبي: ${formatPrice(total)}\nسيتم تسجيل الطلب أولًا ثم فتح واتساب برقم الطلب.`)) {
+    return;
+  }
+
+  const requestPayload = JSON.stringify({
+    name, phone, address, payment: paymentMethod.value, items
+  });
+  if (!pendingOrderAttempt || pendingOrderAttempt.fingerprint !== requestPayload) {
+    pendingOrderAttempt = {
+      fingerprint: requestPayload,
+      id: crypto.randomUUID()
+    };
+  }
+
   checkoutButton.disabled = true;
-  checkoutButton.textContent = "جارٍ تسجيل الطلب…";
+  checkoutButton.textContent = "جارٍ تأكيد الطلب…";
   try {
     const { storeSupabase } = await import("./store-api.js");
     const { data: orderId, error } = await storeSupabase.rpc("submit_store_order", {
+      p_request_id: pendingOrderAttempt.id,
       p_customer_name: name,
       p_customer_phone: phone,
       p_delivery_address: address,
@@ -575,15 +601,15 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
       p_items: items
     });
     if (error) throw error;
+    if (!orderId) throw new Error("لم يرجع النظام رقمًا للطلب.");
+    pendingOrderAttempt = null;
     window.location.href = `https://wa.me/?text=${encodeURIComponent(makeWhatsappMessage(orderId))}`;
   } catch (error) {
     console.error("تعذر تسجيل طلب المتجر:", error);
-    if (confirm("تعذر تسجيل الطلب في النظام، لذلك لن يُحتسب ضمن المبيعات أو التارجت. هل تريد المتابعة إلى واتساب دون تسجيل؟")) {
-      window.location.href = `https://wa.me/?text=${encodeURIComponent(makeWhatsappMessage(""))}`;
-    }
+    alert("لم يتم تأكيد الطلب أو إرساله إلى واتساب لأن تسجيله في النظام لم ينجح. راجع اتصال الإنترنت ثم اضغط تأكيد الطلب مرة أخرى؛ سيُعاد استخدام رقم المحاولة لمنع تكرار الطلب.");
   } finally {
-    checkoutButton.disabled = false;
-    checkoutButton.textContent = "إرسال الطلب عبر واتساب";
+    checkoutButton.disabled = state.ordersEnabled === false;
+    checkoutButton.textContent = "تأكيد الطلب عبر واتساب";
   }
 });
 
