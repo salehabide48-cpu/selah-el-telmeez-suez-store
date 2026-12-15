@@ -114,7 +114,7 @@ function addRemoteManagementPanel() {
       <button class="btn primary" id="saveAdminPin" type="button">حفظ PIN لهذا المتصفح</button>
       <p id="adminPinSetupStatus" class="muted" role="status"></p>
     </section>
-    <h2>الطلبات والمبيعات المشتركة</h2>`
+    <h2>الطلبات والمبيعات المشتركة</h2>
     <p class="muted">الطلبات التي يرسلها العملاء تُسجّل تلقائيًا ضمن المبيعات والتارجت. يلزم تسجيل دخول مدير Supabase.</p>
     <div class="admin-actions"><span class="muted">تم التحقق من حساب المدير لهذه الجلسة.</span><button class="btn secondary" id="storeAdminLogout" type="button">تسجيل الخروج من لوحة الإدارة</button></div>
     <p id="remoteAdminStatus" class="muted" role="status">جارٍ الاتصال بنظام الطلبات…</p>
