@@ -11,6 +11,7 @@ const ANON_KEY = PUBLISHABLE_KEYS.default || Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE_KEY = SECRET_KEYS.default || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const RP_ID = Deno.env.get("ADMIN_WEBAUTHN_RP_ID")!;
 const WEB_ORIGIN = Deno.env.get("ADMIN_WEB_ORIGIN")!;
+const ADMIN_USER_ID = Deno.env.get("ADMIN_USER_ID")!;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": WEB_ORIGIN,
@@ -52,7 +53,7 @@ function randomToken(bytes = 32): string {
 Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  if (!WEB_ORIGIN || req.headers.get("origin") !== WEB_ORIGIN || !RP_ID) {
+  if (!WEB_ORIGIN || req.headers.get("origin") !== WEB_ORIGIN || !RP_ID || !ADMIN_USER_ID) {
     return json({ error: "إعدادات مصدر الدخول غير صحيحة." }, 403);
   }
 
@@ -69,7 +70,8 @@ Deno.serve(async req => {
     if (action === "authentication-options") {
       const { data: credentials, error } = await service
         .from("store_admin_passkeys")
-        .select("credential_id, user_id, transports");
+        .select("credential_id, user_id, transports")
+        .eq("user_id", ADMIN_USER_ID);
       if (error) throw error;
       if (!credentials?.length) return json({ error: "لا توجد بصمة مسجلة. استخدم طريقة الاسترداد القديمة أولًا." }, 404);
 
@@ -99,20 +101,21 @@ Deno.serve(async req => {
       const response = body.response;
       if (!response?.id) return json({ error: "بيانات البصمة غير مكتملة." }, 400);
       const { data: credential, error: credentialError } = await service
-        .from("store_admin_passkeys").select("*").eq("credential_id", response.id).maybeSingle();
+        .from("store_admin_passkeys").select("*")
+        .eq("user_id", ADMIN_USER_ID).eq("credential_id", response.id).maybeSingle();
       if (credentialError) throw credentialError;
       if (!credential) return json({ error: "هذه البصمة غير مسجلة." }, 403);
 
       const { data: challenge, error: challengeError } = await service
         .from("store_admin_device_auth_challenges").select("*")
-        .eq("user_id", credential.user_id).gt("expires_at", now.toISOString())
+        .eq("user_id", ADMIN_USER_ID).gt("expires_at", now.toISOString())
         .order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (challengeError) throw challengeError;
       if (!challenge) return json({ error: "انتهت صلاحية طلب البصمة. حاول مرة أخرى." }, 400);
 
       const { data: consumed, error: consumeError } = await service
         .from("store_admin_device_auth_challenges").delete()
-        .eq("id", challenge.id).select("id").maybeSingle();
+        .eq("id", challenge.id).gt("expires_at", now.toISOString()).select("id").maybeSingle();
       if (consumeError) throw consumeError;
       if (!consumed) return json({ error: "تم استخدام طلب التحقق بالفعل." }, 409);
 
@@ -134,7 +137,8 @@ Deno.serve(async req => {
       const { error: counterError } = await service.from("store_admin_passkeys").update({
         counter: verification.authenticationInfo.newCounter,
         last_used_at: now.toISOString(),
-      }).eq("credential_id", credential.credential_id);
+      }).eq("credential_id", credential.credential_id)
+        .eq("counter", Number(credential.counter));
       if (counterError) throw counterError;
 
       const { data: userData, error: userError } = await service.auth.admin.getUserById(credential.user_id);
@@ -184,7 +188,9 @@ Deno.serve(async req => {
 
       const { data: consumedProof, error: consumeProofError } = await service
         .from("store_admin_device_auth_proofs").update({ used_at: now.toISOString() })
-        .eq("proof_hash", proofHash).is("used_at", null).select("proof_hash").maybeSingle();
+        .eq("proof_hash", proofHash).eq("user_id", authData.user.id)
+        .is("used_at", null).gt("expires_at", now.toISOString())
+        .select("proof_hash").maybeSingle();
       if (consumeProofError) throw consumeProofError;
       if (!consumedProof) return json({ error: "تم استخدام إثبات البصمة بالفعل." }, 409);
 
@@ -204,6 +210,6 @@ Deno.serve(async req => {
     return json({ error: "طلب غير معروف." }, 400);
   } catch (error) {
     console.error("admin-device-auth error:", error);
-    return json({ error: error instanceof Error ? error.message : "حدث خطأ داخلي." }, 400);
+    return json({ error: "تعذر إتمام طلب الدخول الآمن. حاول مرة أخرى." }, 500);
   }
 });
