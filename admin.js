@@ -782,7 +782,7 @@ function showAdminAuth(message = "") {
   $("#adminAuthBackdrop").setAttribute("aria-hidden", "false");
   $("#adminAuthError").textContent = message;
   $("#adminWebAuthnStep").hidden = true;
-  $("#adminAuthEmail").focus();
+  $("#adminAuthPin")?.focus();
 }
 
 function lockAdminPanel(message = "سجّل الدخول بحساب المدير للمتابعة.") {
@@ -793,7 +793,7 @@ function lockAdminPanel(message = "سجّل الدخول بحساب المدير
   $("#adminAuthBackdrop").classList.add("show");
   $("#adminAuthBackdrop").setAttribute("aria-hidden", "false");
   $("#adminAuthError").textContent = message;
-  $("#adminAuthPassword").value = "";
+  if ($("#adminAuthPin")) $("#adminAuthPin").value = "";
   $("#adminWebAuthnStep").hidden = true;
 }
 
@@ -924,26 +924,43 @@ async function openAdminAfterAuthentication() {
   }
 }
 
+const ADMIN_PIN_FUNCTION_URL = "https://ysqmjfwddmztwtpwfnma.supabase.co/functions/v1/admin-pin-auth";
+
 $("#adminAuthForm").addEventListener("submit", async event => {
   event.preventDefault();
   const button = $("#adminAuthSubmit");
+  const pin = $("#adminAuthPin").value.trim();
   button.disabled = true;
   button.textContent = "جارٍ التحقق…";
   $("#adminAuthError").textContent = "";
   try {
-    const { error } = await storeSupabase.auth.signInWithPassword({
-      email: $("#adminAuthEmail").value.trim(),
-      password: $("#adminAuthPassword").value
+    if (!/^\\d{4,12}$/.test(pin)) throw new Error("أدخل رمز PIN صحيحًا.");
+    const response = await fetch(ADMIN_PIN_FUNCTION_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": supabasePublishableKey
+      },
+      body: JSON.stringify({ pin })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.token_hash || !result.email) {
+      throw new Error(result.error || "تعذر التحقق من رمز PIN.");
+    }
+    const { error } = await storeSupabase.auth.verifyOtp({
+      email: result.email,
+      token_hash: result.token_hash,
+      type: "magiclink"
     });
     if (error) throw error;
-    $("#adminAuthPassword").value = "";
+    $("#adminAuthPin").value = "";
     await prepareWebAuthnStep();
   } catch (error) {
-    console.error("فشل التحقق من مدير المتجر:", error);
-    showAdminAuth(error.message || "تعذر تسجيل الدخول. تحقق من البيانات وصلاحية حساب المدير.");
+    console.error("فشل التحقق من PIN:", error);
+    showAdminAuth(error.message || "تعذر تسجيل الدخول. حاول مرة أخرى.");
   } finally {
     button.disabled = false;
-    button.textContent = "التحقق من كلمة المرور";
+    button.textContent = "متابعة";
   }
 });
 
@@ -957,7 +974,7 @@ async function bootstrapAdminAccess() {
     if (session) {
       await prepareWebAuthnStep();
     } else {
-      showAdminAuth("سجّل الدخول ببريد وكلمة مرور حساب المدير.");
+      showAdminAuth("أدخل رمز PIN للمتابعة.");
     }
     storeSupabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") lockAdminPanel("تم تسجيل الخروج. سجّل الدخول مرة أخرى.");
