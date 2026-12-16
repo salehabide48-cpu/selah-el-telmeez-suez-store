@@ -912,7 +912,7 @@ $("#adminWebAuthnAuthenticate").addEventListener("click", async () => {
 
 async function openAdminAfterAuthentication() {
   if (!await verifyStoreAdminAccess()) {
-    showAdminAuth("أدخل بريد وكلمة مرور حساب المدير.");
+    showAdminAuth("تعذر إنشاء جلسة مدير صالحة بعد التحقق من PIN. راجع إعداد ADMIN_LOGIN_EMAIL وعضوية الحساب في store_admins.");
     return;
   }
   $("#adminAuthBackdrop").classList.remove("show");
@@ -937,15 +937,21 @@ $("#adminAuthForm").addEventListener("submit", async event => {
     if (!/^\d{4,12}$/.test(pin)) throw new Error("أدخل رمز PIN صحيحًا.");
     const response = await fetch(ADMIN_PIN_FUNCTION_URL, {
       method: "POST",
+      cache: "no-store",
       headers: {
         "Content-Type": "application/json",
+        "Accept": "application/json",
         "apikey": supabasePublishableKey
       },
       body: JSON.stringify({ pin })
     });
-    const result = await response.json().catch(() => ({}));
+    const responseText = await response.text();
+    let result = {};
+    try { result = responseText ? JSON.parse(responseText) : {}; }
+    catch { result = { error: responseText.slice(0, 300) }; }
     if (!response.ok || !result.token_hash || !result.email) {
-      throw new Error(result.error || "تعذر التحقق من رمز PIN.");
+      const detail = result.error || "تعذر التحقق من رمز PIN.";
+      throw new Error(`${detail} (HTTP ${response.status})`);
     }
     const { error } = await storeSupabase.auth.verifyOtp({
       email: result.email,
