@@ -28,10 +28,12 @@
 
 ## 3) نشر الوظيفة
 
+تأكد أولًا من نشر `admin-pin-auth` كما هو موضح في `ADMIN-PIN-SETUP.md`؛ صفحة الإدارة تستدعيها أولًا للتحقق من PIN، ولا تستدعي `admin-device-auth` إلا بعد نجاحها وإنشاء جلسة Supabase.
+
 1. افتح **Edge Functions** في لوحة Supabase.
 2. اختر **Deploy a new function → Via Editor**.
 3. أنشئ وظيفة باسم `admin-device-auth`.
-4. انسخ محتوى `supabase/functions/admin-webauthn/index.ts` من GitHub إلى المحرر.
+4. انسخ محتوى `supabase/functions/admin-device-auth/index.ts` من GitHub إلى المحرر.
 5. اضغط **Deploy function** وانتظر نجاح النشر.
 
 ملف `supabase/config.toml` يحدد `verify_jwt = false` لهذه الوظيفة لأنها تتحقق من Bearer JWT داخل الكود بنفسها، وتتحقق أيضًا من أن الحساب موجود في قائمة مديري المتجر.
