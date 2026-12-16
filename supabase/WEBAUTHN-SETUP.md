@@ -30,7 +30,7 @@
 
 1. افتح **Edge Functions** في لوحة Supabase.
 2. اختر **Deploy a new function → Via Editor**.
-3. أنشئ وظيفة باسم `admin-webauthn`.
+3. أنشئ وظيفة باسم `admin-device-auth`.
 4. انسخ محتوى `supabase/functions/admin-webauthn/index.ts` من GitHub إلى المحرر.
 5. اضغط **Deploy function** وانتظر نجاح النشر.
 
