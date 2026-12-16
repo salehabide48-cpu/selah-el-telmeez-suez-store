@@ -1,7 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const SECRET_KEYS = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
+const SUPABASE_SERVICE_ROLE_KEY = SECRET_KEYS.default || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const WEB_ORIGIN = "https://salehabide48-cpu.github.io";
 const ADMIN_PIN = Deno.env.get("ADMIN_PIN") || "";
@@ -39,7 +40,7 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json();
     const pin = String(body.pin || "");
-    if (!/^\\d{4,12}$/.test(pin)) return json({ error: "رمز PIN غير صحيح." }, 400);
+    if (!/^\d{4,12}$/.test(pin)) return json({ error: "رمز PIN غير صحيح." }, 400);
 
     const forwarded = req.headers.get("x-forwarded-for") || "unknown";
     const ip = forwarded.split(",")[0].trim().slice(0, 100) || "unknown";
