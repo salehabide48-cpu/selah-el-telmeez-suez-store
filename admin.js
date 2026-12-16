@@ -811,7 +811,7 @@ async function verifyStoreAdminAccess() {
   return true;
 }
 
-const WEBAUTHN_FUNCTION_URL = "https://ysqmjfwddmztwtpwfnma.supabase.co/functions/v1/admin-webauthn";
+const WEBAUTHN_FUNCTION_URL = "https://ysqmjfwddmztwtpwfnma.supabase.co/functions/v1/admin-device-auth";
 let webAuthnBrowser = null;
 
 async function webAuthnRequest(action, payload = {}) {
