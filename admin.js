@@ -977,11 +977,14 @@ async function bootstrapAdminAccess() {
     supabasePublishableKey = SUPABASE_PUBLISHABLE_KEY;
     const { data: { session }, error } = await storeSupabase.auth.getSession();
     if (error) throw error;
+    // Always require the PIN at the start of a new page load.
+    // Clear any old Supabase session so a stale email/password session cannot
+    // bypass the PIN screen or jump straight to WebAuthn.
     if (session) {
-      await prepareWebAuthnStep();
-    } else {
-      showAdminAuth("أدخل رمز PIN للمتابعة.");
+      const { error: signOutError } = await storeSupabase.auth.signOut();
+      if (signOutError) throw signOutError;
     }
+    showAdminAuth("أدخل رمز PIN للمتابعة.");
     storeSupabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") lockAdminPanel("تم تسجيل الخروج. سجّل الدخول مرة أخرى.");
     });
