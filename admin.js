@@ -934,7 +934,7 @@ $("#adminAuthForm").addEventListener("submit", async event => {
   button.textContent = "جارٍ التحقق…";
   $("#adminAuthError").textContent = "";
   try {
-    if (!/^\\d{4,12}$/.test(pin)) throw new Error("أدخل رمز PIN صحيحًا.");
+    if (!/^\d{4,12}$/.test(pin)) throw new Error("أدخل رمز PIN صحيحًا.");
     const response = await fetch(ADMIN_PIN_FUNCTION_URL, {
       method: "POST",
       headers: {
