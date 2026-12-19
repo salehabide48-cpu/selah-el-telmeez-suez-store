@@ -865,7 +865,7 @@ updatePaymentDetails();
     }
   }
 
-  function handleAssistantText(text) {
+  async function handleAssistantText(text) {
     addAssistantMessage(text, true);
     if (awaitingSuggestion) {
       awaitingSuggestion = false;
