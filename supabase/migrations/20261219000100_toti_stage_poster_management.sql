@@ -41,9 +41,25 @@ create table if not exists public.store_stage_posters (
   published_at timestamptz,
   constraint store_stage_posters_published_fields_check check (
     (status = 'draft' and published_at is null and published_image_path is null)
-    or (status in ('published', 'archived') and published_at is not null and published_image_path is not null)
+    or (status = 'published' and published_at is not null and published_image_path is not null)
+    or (status = 'archived' and (
+      (published_at is null and published_image_path is null)
+      or (published_at is not null and published_image_path is not null)
+    ))
   )
 );
+
+alter table public.store_stage_posters
+  drop constraint if exists store_stage_posters_published_fields_check;
+alter table public.store_stage_posters
+  add constraint store_stage_posters_published_fields_check check (
+    (status = 'draft' and published_at is null and published_image_path is null)
+    or (status = 'published' and published_at is not null and published_image_path is not null)
+    or (status = 'archived' and (
+      (published_at is null and published_image_path is null)
+      or (published_at is not null and published_image_path is not null)
+    ))
+  );
 
 create index if not exists store_stage_posters_public_idx
   on public.store_stage_posters (stage, subject, published_at desc)
