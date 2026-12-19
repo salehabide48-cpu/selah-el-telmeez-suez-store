@@ -185,6 +185,51 @@ function fillFilter(select, values) {
     });
 }
 
+function createClassAVipCard() {
+  const card = document.createElement("article");
+  card.className = "class-a-vip-card";
+  card.setAttribute("aria-labelledby", "classAVipTitle");
+
+  const eyebrow = document.createElement("span");
+  eyebrow.className = "class-a-vip-eyebrow";
+  eyebrow.textContent = "برنامج الولاء الحصري للمدرسين";
+
+  const title = document.createElement("h3");
+  title.id = "classAVipTitle";
+  title.textContent = "Class A – VIP";
+
+  const intro = document.createElement("p");
+  intro.className = "class-a-vip-intro";
+  intro.textContent = "عند تحقيق 400 نسخة، ينضم المدرس إلى فئة VIP ويحصل على امتيازات البرنامج الحصري:";
+
+  const benefits = document.createElement("ul");
+  [
+    "Day Use في العين السخنة خلال شهر يوليو.",
+    "اختيار هدية قيمة ومميزة للمدرس من مجموعة هدايا VIP، أعلى قيمة من هدايا البرنامج العادي بما فيها البوتشرات والسبائك.",
+    "اختيار هدايا لـ 400 طالب.",
+    "امتحانات مقدمة من شركة سلاح التلميذ.",
+    "تقييم التجربة والرحلة والهدايا بعد انتهاء البرنامج."
+  ].forEach(label => {
+    const item = document.createElement("li");
+    item.textContent = label;
+    benefits.append(item);
+  });
+
+  const note = document.createElement("small");
+  note.className = "class-a-vip-note";
+  note.textContent = "برنامج Class A مستقل عن برنامج الهدايا والمكافآت العادي.";
+
+  const contact = document.createElement("a");
+  contact.className = "btn class-a-vip-cta";
+  contact.href = "https://wa.me/?text=" + encodeURIComponent("مرحبًا، أرغب في الاستفسار عن التسجيل في برنامج Class A VIP للمدرسين، وشروط اختيار هدية المدرس وهدايا 400 طالب.");
+  contact.target = "_blank";
+  contact.rel = "noopener";
+  contact.textContent = "استفسر عن التسجيل";
+
+  card.append(eyebrow, title, intro, benefits, note, contact);
+  return card;
+}
+
 function renderProducts() {
   if (!productGrid) return;
   const query = (searchInput?.value || "").trim().toLocaleLowerCase("ar");
@@ -201,7 +246,12 @@ function renderProducts() {
   if (counter) counter.textContent = `${filtered.length} كتاب متاح`;
   productGrid.replaceChildren();
 
+  const isPreparatory = product => ["إعدادي", "اعدادي", "preparatory"].includes(String(product.stage || "").trim().toLocaleLowerCase("ar"));
+  const preparatorySelected = isPreparatory({ stage });
+  const shouldShowClassAVip = !query && (preparatorySelected || filtered.some(isPreparatory));
+
   if (!filtered.length) {
+    if (shouldShowClassAVip) productGrid.append(createClassAVipCard());
     const empty = document.createElement("p");
     empty.className = "empty";
     empty.textContent = available.length
@@ -211,7 +261,15 @@ function renderProducts() {
     return;
   }
 
-  filtered.forEach(product => productGrid.append(createProductCard(product)));
+  let classAVipInserted = false;
+  filtered.forEach(product => {
+    if (shouldShowClassAVip && !classAVipInserted && isPreparatory(product)) {
+      productGrid.append(createClassAVipCard());
+      classAVipInserted = true;
+    }
+    productGrid.append(createProductCard(product));
+  });
+  if (shouldShowClassAVip && !classAVipInserted) productGrid.prepend(createClassAVipCard());
 }
 
 function renderGiftProducts() {
