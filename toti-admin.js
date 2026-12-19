@@ -78,17 +78,35 @@ function startListening() {
   const instance = new SR();
   if (!("processLocally" in instance)) return sayStatus("المتصفح لا يضمن التعرف المحلي؛ لم نشغّل الميكروفون.");
   instance.lang = "ar-EG"; instance.continuous = true; instance.interimResults = false; instance.processLocally = true;
+  instance.onstart = () => sayStatus("الميكروفون يعمل؛ تحدث بالعربية وسيظهر النص هنا.");
   instance.onresult = event => {
+    let latestText = "";
+    let finalPhrase = "";
     for (let i = event.resultIndex; i < event.results.length; i++) {
-      if (event.results[i].isFinal) {
-        const phrase = event.results[i][0].transcript.trim();
-        if (phrase) askToti(phrase);
-      }
+      const result = event.results[i];
+      const transcript = result?.[0]?.transcript?.trim() || "";
+      if (!transcript) continue;
+      latestText += (latestText ? " " : "") + transcript;
+      if (result.isFinal) finalPhrase = transcript;
+    }
+    // Show interim words immediately, then keep the final phrase in the input.
+    if (latestText && input) input.value = latestText;
+    if (finalPhrase) {
+      if (input) input.value = finalPhrase;
+      sayStatus("تم التعرف على كلامك محليًا؛ توتي تجهز الرد.");
+      askToti(finalPhrase);
     }
   };
   instance.onerror = event => {
-    if (event.error === "not-allowed") { stopListening(); sayStatus("اسمح للصفحة باستخدام الميكروفون."); }
-    else if (event.error === "language-not-supported") { stopListening(); sayStatus("حزمة التعرف العربي المحلي غير متاحة في المتصفح."); }
+    const errors = {
+      "not-allowed": "اسمح للصفحة باستخدام الميكروفون من إعدادات Chrome.",
+      "language-not-supported": "حزمة التعرف العربي المحلي غير متاحة في المتصفح.",
+      "no-speech": "لم أسمع كلامًا؛ قرّب الهاتف وتحدث بوضوح.",
+      "audio-capture": "تعذر الوصول إلى ميكروفون الهاتف.",
+      "network": "المتصفح أبلغ عن مشكلة في محرك التعرف؛ لم نرسل التسجيل إلى خدمة خارجية."
+    };
+    stopListening();
+    sayStatus(errors[event.error] || ("تعذر التعرف على الكلام: " + event.error));
   };
   instance.onend = () => { if (listening && !speaking && recognition === instance) { try { instance.start(); } catch (_) {} } };
   recognition = instance; listening = true;
