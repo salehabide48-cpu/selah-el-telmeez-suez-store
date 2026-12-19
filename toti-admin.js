@@ -77,7 +77,7 @@ function startListening() {
   if (!SR) return sayStatus("حدّث Chrome؛ التعرف الصوتي غير متاح.");
   const instance = new SR();
   if (!("processLocally" in instance)) return sayStatus("المتصفح لا يضمن التعرف المحلي؛ لم نشغّل الميكروفون.");
-  instance.lang = "ar-EG"; instance.continuous = true; instance.interimResults = false; instance.processLocally = true;
+  instance.lang = "ar-EG"; instance.continuous = true; instance.interimResults = true; instance.processLocally = true;
   instance.onstart = () => sayStatus("الميكروفون يعمل؛ تحدث بالعربية وسيظهر النص هنا.");
   instance.onresult = event => {
     let latestText = "";
