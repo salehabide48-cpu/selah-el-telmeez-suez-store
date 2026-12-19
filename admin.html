@@ -20,4 +20,21 @@
 <section class="panel"><h2>قائمة الكتب</h2><div class="scroll"><table><thead><tr><th>الكتاب</th><th>السعر الأصلي</th><th>الخصم</th><th>سعر البيع</th><th>التكلفة</th><th>المخزون</th><th>تعديل</th></tr></thead><tbody id="productsTable"></tbody></table></div></section>
 <section class="panel"><h2>العملاء والفواتير والآجل</h2><p class="muted">سيتم تفعيل سجل العملاء والفواتير المتسلسلة والدفعات والاستحقاقات والتنبيهات الدائمة بعد ربط قاعدة بيانات مركزية وصلاحيات المدير. لا تحفظ هذه البيانات الحساسة في نسخة المتصفح التجريبية.</p><div class="stats"><div class="stat">الطلبات المؤكدة<b>—</b></div><div class="stat">الفواتير المتأخرة<b>—</b></div><div class="stat">المديونيات<b>—</b></div></div></section>
 <section class="panel" id="aiAdmin"><h2>المساعد الذكي للإدارة</h2><p class="muted">واجهة تجريبية تعمل محليًا حاليًا. لا تضع مفتاحًا سريًا في هذه الصفحة على موقع عام؛ استخدم لاحقًا الخادم الآمن لربط مزود الذكاء الاصطناعي.</p><div class="grid"><div class="field"><label for="aiApiEndpoint">عنوان API (اختياري)</label><input id="aiApiEndpoint" type="url" placeholder="https://api.example.com/v1/chat/completions"></div><div class="field"><label for="aiApiKey">مفتاح API (يُحفظ للجلسة فقط)</label><input id="aiApiKey" type="password" autocomplete="off" placeholder="لاحقًا"></div></div><div class="admin-actions" style="margin-top:12px"><button class="btn primary" id="saveAiConfig" type="button">حفظ إعداد الجلسة</button><button class="btn secondary" id="createInvoiceDraft" type="button">إنشاء مسودة فاتورة للسلة</button><button class="btn secondary" id="createOverdueReminder" type="button">تجهيز تنبيه مستحقات</button></div><textarea id="aiAdminOutput" rows="8" style="width:100%;margin-top:12px" readonly placeholder="ستظهر مسودة الفاتورة أو التنبيه هنا."></textarea><div class="scroll" style="margin-top:12px"><table><thead><tr><th>الاقتراحات الواردة</th><th>التاريخ</th></tr></thead><tbody id="suggestionsTable"></tbody></table></div></section>
-<div class="admin-actions"><button class="btn secondary" id="exportData">تصدير نسخة بيانات JSON</button><button class="btn secondary" id="resetData">إعادة بيانات الكتب الأصلية</button></div></main><script src="banner-media.js"></script><script src="admin.js?v=20261216-pin"></script></body></html>
+<section class="panel" id="totiAdminPanel">
+<h2>توتي – المساعدة الذكية للإدارة</h2>
+<p class="muted">مساعدة خاصة بالمدير. الصوت يُحوّل إلى نص محليًا على جهازك، ثم يُرسل السؤال النصي إلى Gemini. النسخة الحالية للاستعلام والشرح فقط.</p>
+<button id="aiAssistantToggle" class="btn primary" type="button" aria-controls="aiAssistant" aria-expanded="false">فتح توتي</button>
+<aside id="aiAssistant" class="ai-assistant" aria-hidden="true">
+  <div class="ai-assistant-head"><div><strong>توتي</strong><small>مساعدة المدير – سلاح التلميذ</small></div><button id="aiAssistantClose" class="icon-btn" type="button" aria-label="إغلاق توتي">×</button></div>
+  <div id="aiAssistantMessages" class="ai-assistant-messages" aria-live="polite"></div>
+  <div class="ai-assistant-voice">
+    <button id="aiAssistantMic" type="button">ابدأ الاستماع المحلي</button>
+    <button id="aiAssistantMicStop" type="button" hidden>إيقاف الاستماع</button>
+    <small id="aiAssistantVoiceStatus" role="status">الصوت محلي على الجهاز؛ لن يُرسل التسجيل إلى Gemini.</small>
+  </div>
+  <form id="aiAssistantForm" class="ai-assistant-form">
+    <input id="aiAssistantInput" type="text" autocomplete="off" placeholder="اسأل توتي عن المتجر…">
+    <button class="btn primary" type="submit">إرسال</button>
+  </form>
+</aside>
+</section><div class="admin-actions"><button class="btn secondary" id="exportData">تصدير نسخة بيانات JSON</button><button class="btn secondary" id="resetData">إعادة بيانات الكتب الأصلية</button></div></main><script src="banner-media.js"></script><script src="admin.js?v=20261216-pin"></script><script type="module" src="toti-admin.js?v=1"></script></body></html>
