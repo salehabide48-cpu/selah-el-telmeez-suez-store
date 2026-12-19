@@ -18,7 +18,7 @@
     <p id="totiVoiceStatus" class="muted" role="status" aria-live="polite">توتي متوقفة. لن يعمل الميكروفون قبل الضغط على «ابدأ المحادثة».</p>
     <label for="totiTranscript">آخر كلام سمعته توتي</label>
     <textarea id="totiTranscript" rows="3" readonly style="width:100%;margin-top:8px" placeholder="سيظهر الكلام العربي هنا بعد التعرف عليه."></textarea>
-    <small class="muted">مهم: هذه مرحلة اختبار دورة الصوت فقط؛ لم يتم ربط تنفيذ أوامر المتجر بعد. لا تتحدث عن بيانات العملاء أو كلمات المرور أثناء الاختبار.</small>
+    <small class="muted">تنبيه خصوصية: هذه مرحلة اختبار صوت فقط ولا ترسل الكلام إلى Gemini. لكن واجهة التعرف على الكلام في المتصفح قد تستخدم خدمة النظام أو مزودًا خارجيًا؛ لا تختبر ببيانات عملاء أو كلمات مرور. لم يتم ربط تنفيذ أوامر المتجر بعد.</small>
   `;
   host.insertAdjacentElement("afterend", panel);
 
@@ -105,7 +105,7 @@
       if (!phrase) return;
       transcriptBox.value = phrase;
       try { recognition.stop(); } catch (_) {}
-      speak("سمعتك. تم تسجيل كلامك في شاشة الاختبار. أنا جاهزة أسمعك مرة تانية.", true);
+      speak("سمعتك. ظهر كلامك في شاشة الاختبار. أنا جاهزة أسمعك مرة تانية.", true);
     };
 
     recognition.onerror = event => {
