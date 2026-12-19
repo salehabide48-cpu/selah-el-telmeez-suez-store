@@ -647,8 +647,83 @@ function updatePaymentDetails() {
   if (paymentDetails) paymentDetails.textContent = payment?.details || "";
 }
 
+
 paymentMethod?.addEventListener("change", updatePaymentDetails);
 updatePaymentDetails();
+
+let pendingFeedback = null;
+const feedbackForm = document.querySelector("#storeFeedbackForm");
+const feedbackRating = document.querySelector("#feedbackRating");
+const feedbackContactFields = document.querySelector("#feedbackContactFields");
+const feedbackStatus = document.querySelector("#feedbackStatus");
+
+function updateFeedbackContactFields() {
+  const needsContact = Number(feedbackRating?.value) > 0 && Number(feedbackRating.value) <= 3;
+  if (feedbackContactFields) feedbackContactFields.hidden = !needsContact;
+  document.querySelector("#feedbackName")?.toggleAttribute("required", needsContact);
+  document.querySelector("#feedbackPhone")?.toggleAttribute("required", needsContact);
+}
+feedbackRating?.addEventListener("change", updateFeedbackContactFields);
+
+async function loadStoreFeedbackScore() {
+  const scoreElement = document.querySelector("#reviewScore");
+  if (!scoreElement) return;
+  try {
+    const { storeSupabase } = await import("./store-api.js");
+    const { data, error } = await storeSupabase.rpc("get_store_feedback_public_score");
+    if (error) throw error;
+    scoreElement.textContent = data == null
+      ? "كن أول من يشاركنا رأيه"
+      : `متوسط تقييم العملاء: ★ ${(Number(data) / 2).toFixed(1)} من 5`;
+  } catch (error) {
+    console.error("تعذر تحميل متوسط تقييم المتجر:", error);
+    scoreElement.textContent = "يسعدنا استقبال تقييمك للمتجر";
+  }
+}
+
+feedbackForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const submit = feedbackForm.querySelector('button[type="submit"]');
+  const rating = Number(feedbackRating?.value);
+  const comment = document.querySelector("#feedbackComment")?.value.trim() || "";
+  const teacherName = document.querySelector("#feedbackName")?.value.trim() || "";
+  const teacherPhone = document.querySelector("#feedbackPhone")?.value.trim() || "";
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5 || comment.length < 3) {
+    if (feedbackStatus) feedbackStatus.textContent = "اختر تقييمًا واكتب ملاحظة من 3 أحرف على الأقل.";
+    return;
+  }
+  if (rating <= 3 && (teacherName.length < 2 || teacherPhone.replace(/\\D/g, "").length < 10)) {
+    if (feedbackStatus) feedbackStatus.textContent = "للتقييمات من نجمة إلى ثلاث نجوم، أدخل الاسم ورقم هاتف صحيحًا للمتابعة.";
+    return;
+  }
+  const payload = { teacher_name: teacherName, teacher_phone: teacherPhone, rating, comment };
+  const fingerprint = JSON.stringify(payload);
+  if (!pendingFeedback || pendingFeedback.fingerprint !== fingerprint) {
+    pendingFeedback = { fingerprint, submission_id: crypto.randomUUID() };
+  }
+  submit.disabled = true;
+  if (feedbackStatus) feedbackStatus.textContent = "جارٍ إرسال تقييمك بأمان…";
+  try {
+    const { storeSupabase } = await import("./store-api.js");
+    const { data, error } = await storeSupabase.functions.invoke("store-feedback", {
+      body: { ...payload, submission_id: pendingFeedback.submission_id }
+    });
+    if (error) throw error;
+    if (!data || !data.feedback?.id) throw new Error(data?.error || "لم يصل تأكيد حفظ التقييم.");
+    pendingFeedback = null;
+    feedbackForm.reset();
+    updateFeedbackContactFields();
+    if (feedbackStatus) feedbackStatus.textContent = data.message || "شكرًا لك، وصل تقييمك إلى إدارة المتجر.";
+    await loadStoreFeedbackScore();
+  } catch (error) {
+    console.error("تعذر إرسال تقييم المتجر:", error);
+    if (feedbackStatus) feedbackStatus.textContent = error.message || "تعذر إرسال التقييم. حاول مرة أخرى.";
+  } finally {
+    submit.disabled = false;
+  }
+});
+loadStoreFeedbackScore();
+
 
   function renderCouponBanner() {
     const text = document.querySelector("#couponBannerText");
