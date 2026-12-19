@@ -414,7 +414,7 @@ async function init() {
     console.error("تعذر تحميل بيانات المتجر:", error);
   }
 
-  state.products = Array.isArray(saved?.products)
+  state.products = Array.isArray(saved?.products) && saved.products.length
     ? saved.products
     : Array.isArray(baseProducts) ? baseProducts : [];
   state.coupons = Array.isArray(saved?.coupons)
