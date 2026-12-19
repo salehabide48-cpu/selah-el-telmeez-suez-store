@@ -49,7 +49,7 @@ async function askToti(question, options = {}) {
   const normalizedQuestion = question.toLocaleLowerCase("ar");
   const posterRequest = !options.skipPosterRouting &&
     /(بوستر|بوسترات)/.test(normalizedQuestion) &&
-    /(اعمل|اعملي|عايز|عاوز|محتاج|ممكن|غير|غيّر|تغيير|استبدل|بدل|صمم|صممي|جدد|جددي|جهز)/.test(normalizedQuestion);
+    /(اعمل|اعملي|تعمل|تعملي|عايز|عاوز|محتاج|ممكن|غير|غيّر|تغيير|استبدل|بدل|صمم|صممي|جدد|جددي|جهز)/.test(normalizedQuestion);
   if (posterRequest) {
     if (!await isAuthorizedAdmin()) {
       addMessage("إدارة البوسترات تحتاج إلى تسجيل الدخول والتحقق بالبصمة أولًا.");
