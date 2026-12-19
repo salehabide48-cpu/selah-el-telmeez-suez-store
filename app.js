@@ -200,7 +200,13 @@ function getPrimaryGradeNumber(product) {
     "الخامس": 5, "5": 5, "٥": 5,
     "السادس": 6, "6": 6, "٦": 6
   };
-  return aliases[value] || null;
+  if (aliases[value]) return aliases[value];
+  const name = String(product?.name || "");
+  const match = name.match(/(?:^|\\s)([1-6١-٦])(?:\\s|$)/);
+  if (match) return Number(match[1].replace(/[١-٦]/g, digit => String("١٢٣٤٥٦".indexOf(digit) + 1)));
+  const words = ["الأول","الثاني","الثالث","الرابع","الخامس","السادس"];
+  const found = words.findIndex(word => name.includes(word));
+  return found >= 0 ? found + 1 : null;
 }
 
 function renderAppCoupons() {
@@ -643,10 +649,10 @@ document.querySelector("#appCouponsGrid")?.addEventListener("click", event => {
     if (searchInput) searchInput.value = "";
     if (subjectFilter) subjectFilter.value = "";
     if (stageFilter) {
-      const primaryOption = [...stageFilter.options].find(option =>
-        ["ابتدائي", "ابتدائى", "primary"].includes(String(option.value).trim().toLocaleLowerCase("ar"))
-      );
-      stageFilter.value = primaryOption?.value || "";
+      const primaryStage = state.products.find(product =>
+        ["ابتدائي", "ابتدائى", "primary"].includes(String(product.stage || "").trim().toLocaleLowerCase("ar"))
+      )?.stage;
+      stageFilter.value = primaryStage || "";
     }
     const status = document.querySelector("#couponFilterStatus");
     if (status) status.textContent = `تعرض الآن مواد الصفوف: ${couponGradeFilter.join("، ")}`;
