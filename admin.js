@@ -846,7 +846,6 @@ function showWebAuthnStep(message, mode) {
   $("#adminWebAuthnMessage").textContent = message;
   $("#adminWebAuthnAuthenticate").hidden = mode !== "authenticate";
   $("#adminWebAuthnRegister").hidden = mode !== "register";
-  $("#adminEnrollmentSecretWrap").hidden = mode !== "register";
   $("#adminWebAuthnRetry").hidden = mode !== "retry";
 }
 
@@ -860,7 +859,7 @@ async function prepareWebAuthnStep() {
     await getWebAuthnBrowser();
     const result = await webAuthnRequest("authentication-options");
     if (result.needsEnrollment) {
-      showWebAuthnStep("تم قبول PIN. لأول تسجيل للبصمة، أدخل رمز تفعيل مستقلًا عن PIN أُعدّ في إعدادات الدالة داخل Supabase.", "register");
+      showWebAuthnStep("تم قبول PIN. لم تُسجّل بصمة لهذا الحساب بعد. اضغط تجهيز التسجيل ثم افتح نافذة بصمة الهاتف.", "register");
     } else {
       showWebAuthnStep("تم قبول PIN. اضغط التحقق بالبصمة أو الوجه لإكمال الدخول.", "authenticate");
       $("#adminWebAuthnAuthenticate").dataset.options = JSON.stringify(result.options);
@@ -882,9 +881,7 @@ $("#adminWebAuthnRegister").addEventListener("click", async () => {
   const button = $("#adminWebAuthnRegister");
   button.disabled = true;
   try {
-    const secret = $("#adminEnrollmentSecret").value.trim();
-    if (!secret) throw new Error("أدخل رمز تفعيل البصمة أولًا؛ هذا الرمز مختلف عن PIN.");
-    const result = await webAuthnRequest("registration-options", { enrollmentSecret: secret });
+    const result = await webAuthnRequest("registration-options");
     $("#adminWebAuthnStartRegistration").dataset.options = JSON.stringify(result.options);
     $("#adminWebAuthnStartRegistration").hidden = false;
     button.hidden = true;
@@ -905,7 +902,6 @@ $("#adminWebAuthnStartRegistration").addEventListener("click", async () => {
     const pending = webAuthnBrowser.startRegistration({ optionsJSON: options });
     const attestation = await pending;
     await webAuthnRequest("registration-verify", { response: attestation });
-    $("#adminEnrollmentSecret").value = "";
     button.hidden = true;
     await prepareWebAuthnStep();
     $("#adminWebAuthnMessage").textContent = "تم تسجيل البصمة بنجاح. أكمل التحقق بالبصمة لفتح لوحة الإدارة.";
