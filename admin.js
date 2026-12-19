@@ -781,6 +781,7 @@ function showAdminAuth(message = "") {
   $("#adminAuthBackdrop").classList.add("show");
   $("#adminAuthBackdrop").setAttribute("aria-hidden", "false");
   $("#adminAuthError").textContent = message;
+  $("#adminAuthForm").hidden = false;
   $("#adminWebAuthnStep").hidden = true;
   $("#adminAuthPin")?.focus();
 }
@@ -794,6 +795,7 @@ function lockAdminPanel(message = "سجّل الدخول بحساب المدير
   $("#adminAuthBackdrop").setAttribute("aria-hidden", "false");
   $("#adminAuthError").textContent = message;
   if ($("#adminAuthPin")) $("#adminAuthPin").value = "";
+  $("#adminAuthForm").hidden = false;
   $("#adminWebAuthnStep").hidden = true;
 }
 
@@ -845,10 +847,12 @@ function showWebAuthnStep(message, mode) {
   $("#adminWebAuthnAuthenticate").hidden = mode !== "authenticate";
   $("#adminWebAuthnRegister").hidden = mode !== "register";
   $("#adminEnrollmentSecretWrap").hidden = mode !== "register";
+  $("#adminWebAuthnRetry").hidden = mode !== "retry";
 }
 
 async function prepareWebAuthnStep() {
-  $("#adminWebAuthnStep").hidden = true;
+  $("#adminAuthForm").hidden = true;
+  $("#adminWebAuthnStep").hidden = false;
   $("#adminAuthError").textContent = "";
   try {
     const result = await webAuthnRequest("authentication-options");
@@ -859,9 +863,18 @@ async function prepareWebAuthnStep() {
       $("#adminWebAuthnAuthenticate").dataset.options = JSON.stringify(result.options);
     }
   } catch (error) {
-    showAdminAuth(error.message || "تعذر تجهيز التحقق الحيوي.");
+    console.error("تعذر تجهيز التحقق الحيوي:", error);
+    showWebAuthnStep(`تم قبول PIN، لكن تعذر تجهيز التحقق الحيوي: ${error.message || "خطأ غير معروف"}. احتفظنا بجلسة الدخول؛ أعد المحاولة بعد التأكد من الاتصال.`, "retry");
   }
 }
+
+$("#adminWebAuthnRetry").addEventListener("click", async () => {
+  const button = $("#adminWebAuthnRetry");
+  button.disabled = true;
+  button.textContent = "جارٍ إعادة المحاولة…";
+  try { await prepareWebAuthnStep(); }
+  finally { button.disabled = false; button.textContent = "إعادة محاولة تجهيز التحقق الحيوي"; }
+});
 
 $("#adminWebAuthnRegister").addEventListener("click", async () => {
   const button = $("#adminWebAuthnRegister");
@@ -878,7 +891,7 @@ $("#adminWebAuthnRegister").addEventListener("click", async () => {
     $("#adminWebAuthnMessage").textContent = "تم تسجيل وسيلة التحقق بنجاح. اضغط زر التحقق الحيوي لإكمال الدخول.";
   } catch (error) {
     console.error("فشل تسجيل وسيلة التحقق:", error);
-    $("#adminAuthError").textContent = error.message || "تعذر تسجيل البصمة.";
+    $("#adminWebAuthnMessage").textContent = error.message || "تعذر تسجيل البصمة. حاول مرة أخرى.";
   } finally {
     button.disabled = false;
   }
@@ -903,7 +916,7 @@ $("#adminWebAuthnAuthenticate").addEventListener("click", async () => {
     await openAdminAfterAuthentication();
   } catch (error) {
     console.error("فشل التحقق الحيوي:", error);
-    $("#adminAuthError").textContent = error.message || "لم ينجح التحقق الحيوي. حاول مرة أخرى.";
+    $("#adminWebAuthnMessage").textContent = error.message || "لم ينجح التحقق الحيوي. حاول مرة أخرى.";
     try { await prepareWebAuthnStep(); } catch (_) {}
   } finally {
     button.disabled = false;
