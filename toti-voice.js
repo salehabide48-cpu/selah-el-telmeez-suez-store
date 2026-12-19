@@ -81,7 +81,6 @@
     speaking = false;
     restartAfterSpeech = false;
     if (recognition) {
-      recognition.onend = null;
       try { recognition.stop(); } catch (_) {}
     }
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
