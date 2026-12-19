@@ -202,7 +202,7 @@ function getPrimaryGradeNumber(product) {
   };
   if (aliases[value]) return aliases[value];
   const name = String(product?.name || "");
-  const match = name.match(/(?:^|\\s)([1-6١-٦])(?:\\s|$)/);
+  const match = name.match(/([1-6١-٦])/);
   if (match) return Number(match[1].replace(/[١-٦]/g, digit => String("١٢٣٤٥٦".indexOf(digit) + 1)));
   const words = ["الأول","الثاني","الثالث","الرابع","الخامس","السادس"];
   const found = words.findIndex(word => name.includes(word));
