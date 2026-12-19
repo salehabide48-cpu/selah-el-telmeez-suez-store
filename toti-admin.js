@@ -76,7 +76,7 @@ let pendingArabicInstall = null;
 
 async function startListening() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return sayStatus("حدّث Chrome؛ التعرف الصوتي غير متاح.");
+  if (!SR) return sayStatus("هذا المتصفح لا يوفّر واجهة التعرف الصوتي المطلوبة. لم نفتح الميكروفون.");
 
   // The second tap performs install() immediately, while the user's click
   // still carries transient activation required by Chrome.
@@ -100,34 +100,46 @@ async function startListening() {
     return;
   }
 
-  if (typeof SR.available !== "function" || typeof SR.install !== "function") {
-    return sayStatus("نسخة Chrome الحالية لا تدعم إدارة حزم التعرف المحلي من الصفحة. لم نستخدم أي خدمة خارجية.");
-  }
-
   let language = "ar-EG";
-  let availability;
-  try {
-    availability = await SR.available({ langs: [language], processLocally: true });
-    if (availability === "unavailable") {
-      language = "ar";
+  let localModeVerified = false;
+
+  // Prefer the browser's explicit on-device speech-pack API when available.
+  if (typeof SR.available === "function" && typeof SR.install === "function") {
+    let availability;
+    try {
       availability = await SR.available({ langs: [language], processLocally: true });
+      if (availability === "unavailable") {
+        language = "ar";
+        availability = await SR.available({ langs: [language], processLocally: true });
+      }
+    } catch (error) {
+      return sayStatus("تعذر فحص حزمة التعرف العربية المحلية في هذا المتصفح: " + (error?.message || "خطأ غير معروف"));
     }
-  } catch (error) {
-    return sayStatus("تعذر فحص حزمة العربية المحلية في Chrome: " + (error?.message || "خطأ غير معروف"));
+
+    if (availability === "unavailable") {
+      return sayStatus("هذا المتصفح لا يوفّر حاليًا حزمة تعرف صوتي محلي للعربية على الجهاز. لم نشغّل الميكروفون ولم نرسل صوتك لأي جهة.");
+    }
+    if (availability === "downloadable") {
+      pendingArabicInstall = language;
+      return sayStatus("حزمة العربية المحلية قابلة للتنزيل. اضغط زر الميكروفون مرة ثانية لبدء التنزيل على الجهاز.");
+    }
+    if (availability === "downloading") {
+      return sayStatus("حزمة العربية المحلية قيد التنزيل بالفعل. انتظر قليلًا ثم اضغط الميكروفون مرة أخرى.");
+    }
+    if (availability !== "available") {
+      return sayStatus("حالة حزمة العربية المحلية غير معروفة: " + String(availability));
+    }
+    localModeVerified = true;
+  } else if (SR.prototype && "processLocally" in SR.prototype) {
+    // Some browsers expose processLocally but not the pack-management methods.
+    // Requiring this flag prevents a silent fallback to remote speech recognition.
+    localModeVerified = true;
+  } else {
+    return sayStatus("هذا المتصفح لا يعلن دعم التعرف الصوتي المحلي الإلزامي. لم نفتح الميكروفون ولم نرسل أي صوت.");
   }
 
-  if (availability === "unavailable") {
-    return sayStatus("Chrome لا يوفر حزمة تعرف صوتي محلي للعربية على هذا الجهاز حاليًا. لم نشغّل الميكروفون ولم نرسل صوتك لأي جهة.");
-  }
-  if (availability === "downloadable") {
-    pendingArabicInstall = language;
-    return sayStatus("حزمة العربية قابلة للتنزيل. اضغط زر الميكروفون مرة ثانية لبدء التنزيل المحلي.");
-  }
-  if (availability === "downloading") {
-    return sayStatus("حزمة العربية قيد التنزيل بالفعل في Chrome. انتظر قليلًا ثم اضغط الميكروفون مرة أخرى.");
-  }
-  if (availability !== "available") {
-    return sayStatus("حالة حزمة العربية غير معروفة في Chrome: " + String(availability));
+  if (!localModeVerified) {
+    return sayStatus("تعذر التأكد من أن التعرف الصوتي سيعمل محليًا. لم نفتح الميكروفون.");
   }
 
   const instance = new SR();
@@ -155,8 +167,8 @@ async function startListening() {
   };
   instance.onerror = event => {
     const errors = {
-      "not-allowed": "اسمح للصفحة باستخدام الميكروفون من إعدادات Chrome.",
-      "language-not-supported": "حزمة التعرف العربي المحلي غير متاحة في هذا الإصدار من Chrome.",
+      "not-allowed": "اسمح لهذا المتصفح باستخدام الميكروفون من إعدادات الموقع.",
+      "language-not-supported": "محرك التعرف المحلي في هذا المتصفح لا يدعم حزمة العربية على الجهاز.",
       "no-speech": "لم أسمع كلامًا؛ قرّب الهاتف وتحدث بوضوح.",
       "audio-capture": "تعذر الوصول إلى ميكروفون الهاتف.",
       "network": "حدث خطأ في محرك التعرف المحلي؛ لم نرسل التسجيل إلى خدمة خارجية."
