@@ -396,14 +396,25 @@ async function init() {
   let baseProducts = [];
   let baseCoupons = [];
   let loadError = null;
-  try {
-    [baseProducts, baseCoupons] = await Promise.all([
-      loadJson("data/products.json"),
-      loadJson("data/coupons.json")
-    ]);
-  } catch (error) {
-    loadError = error;
-    console.error("تعذر تحميل بيانات المتجر:", error);
+  const [productsResult, couponsResult] = await Promise.allSettled([
+    loadJson(new URL("./data/products.json", document.baseURI).href),
+    loadJson(new URL("./data/coupons.json", document.baseURI).href)
+  ]);
+
+  if (productsResult.status === "fulfilled" && Array.isArray(productsResult.value)) {
+    baseProducts = productsResult.value;
+  } else {
+    loadError = productsResult.status === "rejected"
+      ? productsResult.reason
+      : new Error("ملف الكتب لا يحتوي على قائمة صحيحة.");
+    console.error("تعذر تحميل قائمة الكتب:", loadError);
+  }
+
+  if (couponsResult.status === "fulfilled" && Array.isArray(couponsResult.value)) {
+    baseCoupons = couponsResult.value;
+  } else {
+    console.warn("تعذر تحميل الكوبونات؛ سيستمر عرض الكتب دونها.",
+      couponsResult.status === "rejected" ? couponsResult.reason : "صيغة ملف الكوبونات غير صحيحة.");
   }
 
   state.products = Array.isArray(saved?.products) && saved.products.length
