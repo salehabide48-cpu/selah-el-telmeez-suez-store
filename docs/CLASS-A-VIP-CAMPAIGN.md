@@ -12,9 +12,9 @@ This file is the canonical product/UX contract for the Class A VIP campaign. Kee
 - Follow-up: collect an evaluation of the trip and gifts after the experience.
 
 ## Storefront placement
-- Show the campaign immediately before the first preparatory-stage (إعدادي) book in the public catalog.
-- When the preparatory stage filter is selected, show the campaign at the top of that filtered catalog.
-- Do not show it as a generic after-hero/after-catalog banner.
+- Show the campaign immediately after the last preparatory-stage (إعدادي) book in the public catalog.
+- When the preparatory stage filter is selected, show the campaign after the filtered preparatory books.
+- Do not show it as a generic after-hero/after-catalog banner; keep it attached to the end of the preparatory-stage catalog section.
 - Keep the campaign independent from ordinary voucher/bullion rewards and from product-review feedback.
 
 ## Source of truth
