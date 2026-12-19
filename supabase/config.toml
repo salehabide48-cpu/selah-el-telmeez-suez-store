@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.admin-pin-auth]
 verify_jwt = false
+
+[functions.toti-chat]
+verify_jwt = true
