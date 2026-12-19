@@ -55,7 +55,14 @@ async function askToti(question) {
     if (!data?.reply || typeof data.reply !== "string") throw new Error(data?.error || "لم يصل رد من توتي.");
     pending.remove(); addMessage(data.reply); speak(data.reply);
   } catch (error) {
-    pending.remove(); addMessage(error.message || "تعذر الاتصال بتوتي.");
+    let message = error?.message || "تعذر الاتصال بتوتي.";
+    try {
+      if (error?.context && typeof error.context.clone === "function") {
+        const payload = await error.context.clone().json();
+        if (typeof payload?.error === "string") message = payload.error;
+      }
+    } catch (_) {}
+    pending.remove(); addMessage(message);
   } finally { busy = false; }
 }
 function stopListening() {
