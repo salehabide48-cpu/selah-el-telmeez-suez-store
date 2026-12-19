@@ -131,3 +131,42 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .survey-status{min-height:24px;margin:10px 0 0;color:var(--blue);font-weight:700}
 .stage-poster-slot:empty{display:none}
 @media(max-width:650px){.store-survey{padding:16px}.survey-teacher-details{grid-template-columns:1fr}.survey-rating-options{gap:7px}}
+
+
+/* Application coupon campaign — bold promotional typography and vivid colors. */
+.app-coupons{margin:22px 0 28px;padding:clamp(18px,3vw,30px);border-radius:22px;background:linear-gradient(135deg,#fff2c7 0%,#ffe2ea 48%,#dff5ff 100%);border:2px solid #f4c85c;box-shadow:0 12px 30px #17324d18;overflow:hidden}
+.app-coupons-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.app-coupons-heading h2{margin:4px 0;color:#9c1745;font-size:clamp(27px,4vw,38px);font-weight:950;letter-spacing:-.4px}
+.app-coupon-stamp{display:inline-block;padding:9px 15px;border-radius:999px;background:#9c1745;color:#fff;font-weight:900;font-size:16px;box-shadow:0 5px 14px #9c174544}
+.coupon-marquee{margin:18px -6px 12px;padding:13px 0;border-radius:13px;overflow:hidden;background:linear-gradient(90deg,#9c1745,#e34d36,#d68a00,#9c1745);color:#fff}
+.coupon-marquee-track{display:flex;width:max-content;align-items:center;gap:46px;white-space:nowrap;direction:rtl;animation:app-coupon-marquee 36s linear infinite}
+.coupon-marquee-track span{font-size:clamp(18px,2.5vw,24px);font-weight:950;text-shadow:0 1px 2px #0005}
+.coupon-marquee:hover .coupon-marquee-track{animation-play-state:paused}
+@keyframes app-coupon-marquee{from{transform:translateX(0)}to{transform:translateX(50%)}}
+.app-coupons-intro{font-size:18px;font-weight:800;color:#303c58;margin:12px 0 16px}
+.app-coupons-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+.app-coupon-card{overflow:hidden;border:2px solid #fff;border-radius:18px;background:#fff;box-shadow:0 8px 20px #3b42601a;display:flex;flex-direction:column}
+.app-coupon-art{min-height:132px;display:grid;place-items:center;background:linear-gradient(135deg,#ffcb52,#ff6f61 55%,#a52a75);color:#fff;font-size:25px;font-weight:950;text-align:center;padding:14px}
+.app-coupon-art img{width:100%;height:180px;object-fit:cover}
+.app-coupon-body{padding:17px;display:flex;flex-direction:column;gap:10px;flex:1}
+.app-coupon-body h3{font-size:22px;font-weight:950;color:#9c1745;margin:0}
+.app-coupon-body p{font-size:17px;font-weight:750;line-height:1.7;margin:0;color:#343b50}
+.app-coupon-meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:18px;font-weight:900;color:#136b53}
+.app-coupon-meta span{background:#fff0b8;color:#9b3d00;padding:5px 9px;border-radius:8px}
+.app-coupon-stock{font-size:15px;font-weight:800;color:#586174}
+.app-coupon-body .btn{margin-top:auto;font-size:17px;font-weight:900}
+.app-coupon-body .btn:disabled{opacity:.58;cursor:not-allowed}
+.coupon-filter-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;font-weight:800;color:#8c1742}
+.app-coupon-admin-list{display:grid;gap:14px;margin-top:14px}
+.app-coupon-admin-card{display:grid;grid-template-columns:minmax(110px,180px) 1fr;gap:16px;padding:15px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.app-coupon-admin-preview{width:100%;height:150px;object-fit:contain;background:#f4f6f8;border-radius:10px}
+.app-coupon-admin-preview[hidden]{display:none}
+.app-coupon-admin-fields{display:grid;gap:10px}
+.app-coupon-admin-fields h4{margin:0;color:var(--navy);font-size:18px}
+.app-coupon-admin-fields label{display:grid;gap:5px;font-weight:800}
+.app-coupon-admin-fields input:not([type=checkbox]),.app-coupon-admin-fields textarea{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit}
+.app-coupon-admin-fields input[type=file]{font-size:14px}
+.app-coupon-admin-numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.app-coupon-active{display:flex!important;align-items:center;gap:8px}
+@media(max-width:650px){.app-coupon-admin-card{grid-template-columns:1fr}.app-coupon-admin-preview{height:120px}.app-coupon-admin-numbers{grid-template-columns:1fr 1fr}}
+@media(prefers-reduced-motion:reduce){.coupon-marquee-track{animation:none}}
