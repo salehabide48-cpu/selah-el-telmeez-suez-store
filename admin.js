@@ -389,11 +389,12 @@ function calculateSalePrice() {
   }
 }
 
-async function imageAsDataUrl(file) {
-  if (!file) return "";
-  if (!file.type.startsWith("image/")) throw new Error("يرجى اختيار ملف صورة صالح.");
+async function prepareBookCover(file) {
+  if (!file) return null;
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    throw new Error("يرجى اختيار صورة JPG أو PNG أو WebP.");
+  }
   if (file.size > 5 * 1024 * 1024) throw new Error("حجم الصورة أكبر من 5 ميجابايت.");
-
   const source = await new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
@@ -406,12 +407,41 @@ async function imageAsDataUrl(file) {
     element.onerror = () => reject(new Error("ملف الصورة غير صالح."));
     element.src = source;
   });
-  const scale = Math.min(1, 700 / Math.max(image.width, image.height));
+  const scale = Math.min(1, 900 / Math.max(image.width, image.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(image.width * scale));
   canvas.height = Math.max(1, Math.round(image.height * scale));
-  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.82);
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("تعذر تجهيز صورة الغلاف.");
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.84));
+  if (!blob) throw new Error("تعذر ضغط صورة الغلاف.");
+  return new File([blob], "cover.jpg", { type: "image/jpeg" });
+}
+
+async function uploadBookCover(productId, file) {
+  if (!remoteAdminReady || !storeSupabase) {
+    throw new Error("يلزم إكمال التحقق الإداري قبل رفع أغلفة الكتب.");
+  }
+  const cover = await prepareBookCover(file);
+  if (!cover) return "";
+  const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (!session?.user) throw new Error("انتهت جلسة المدير؛ سجّل الدخول مجددًا.");
+  const path = `${session.user.id}/${crypto.randomUUID()}.jpg`;
+  const { error: uploadError } = await storeSupabase.storage
+    .from("store-book-covers")
+    .upload(path, cover, { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
+  if (uploadError) throw uploadError;
+  const { error: saveError } = await storeSupabase.rpc("admin_set_store_product_cover", {
+    p_product_id: String(productId),
+    p_image_path: path
+  });
+  if (saveError) {
+    await storeSupabase.storage.from("store-book-covers").remove([path]).catch(() => {});
+    throw saveError;
+  }
+  return storeSupabase.storage.from("store-book-covers").getPublicUrl(path).data.publicUrl;
 }
 
 $("#bookSelect").addEventListener("change", () => {
@@ -701,7 +731,7 @@ form.addEventListener("submit", async event => {
 
   try {
     const imageFile = $("#image").files[0];
-    const image = imageFile ? await imageAsDataUrl(imageFile) : product.image;
+    const image = imageFile ? await uploadBookCover(product.id, imageFile) : product.image;
     const discountedPrice = Number((originalPrice * (1 - discount / 100)).toFixed(2));
     Object.assign(product, {
       stage: $("#stage").value,
@@ -718,7 +748,7 @@ form.addEventListener("submit", async event => {
     if (saveState()) {
       renderProducts();
       resetForm();
-      alert("تم حفظ بيانات الكتاب في هذا المتصفح.");
+      alert(imageFile ? "تم حفظ بيانات الكتاب ورفع غلافه إلى التخزين السحابي." : "تم حفظ بيانات الكتاب في هذا المتصفح.");
     }
   } catch (error) {
     console.error("تعذر حفظ صورة الكتاب:", error);

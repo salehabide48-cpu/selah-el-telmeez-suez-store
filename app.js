@@ -30,6 +30,7 @@ const productGrid = document.querySelector("#productsGrid");
 const searchInput = document.querySelector("#searchInput");
 const stageFilter = document.querySelector("#stageFilter");
 const subjectFilter = document.querySelector("#subjectFilter");
+const gradeFilter = document.querySelector("#gradeFilter");
 const cartDrawer = document.querySelector("#cartDrawer");
 const backdrop = document.querySelector("#backdrop");
 const paymentMethod = document.querySelector("#paymentMethod");
@@ -107,8 +108,13 @@ function createProductCard(product) {
     card.append(image);
   } else {
     const cover = document.createElement("div");
-    cover.className = "product-cover";
-    cover.textContent = product.name;
+    cover.className = "product-cover product-cover-empty";
+    cover.setAttribute("aria-label", `مكان غلاف ${product.name}`);
+    const hint = document.createElement("span");
+    hint.textContent = "مساحة الغلاف";
+    const note = document.createElement("small");
+    note.textContent = "يُضاف من لوحة الإدارة";
+    cover.append(hint, note);
     card.append(cover);
   }
 
@@ -135,7 +141,7 @@ function createProductCard(product) {
 
   const stock = document.createElement("small");
   stock.className = "muted";
-  stock.textContent = `المتاح: ${Number(product.stock)} نسخة`;
+  stock.textContent = "متاح";
 
   const addButton = document.createElement("button");
   addButton.type = "button";
@@ -190,12 +196,14 @@ function renderProducts() {
   const query = (searchInput?.value || "").trim().toLocaleLowerCase("ar");
   const stage = stageFilter?.value || "";
   const subject = subjectFilter?.value || "";
+  const grade = gradeFilter?.value || "";
   const available = getAvailableProducts();
   const filtered = available.filter(product =>
     (!query || `${product.name || ""} ${product.subject || ""} ${product.grade || ""}`.toLocaleLowerCase("ar").includes(query)) &&
     (!stage || product.stage === stage) &&
-    (!subject || product.subject === subject)
-  );
+    (!subject || product.subject === subject) &&
+    (!grade || product.grade === grade)
+  ).sort((a, b) => String(a.subject).localeCompare(String(b.subject), "ar") || String(a.grade).localeCompare(String(b.grade), "ar"));
 
   const counter = document.querySelector("#booksCounter");
   if (counter) counter.textContent = `${filtered.length} كتاب متاح`;
@@ -428,13 +436,24 @@ async function init() {
   };
   try {
     const { storeSupabase } = await import("./store-api.js");
+    const { data: covers, error: coversError } = await storeSupabase
+      .from("store_product_covers").select("product_id,image_path");
+    if (coversError) throw coversError;
+    const coverByProduct = new Map((covers || []).map(item => [
+      String(item.product_id),
+      storeSupabase.storage.from("store-book-covers").getPublicUrl(item.image_path).data.publicUrl
+    ]));
+    state.products = state.products.map(product => ({
+      ...product,
+      ...(coverByProduct.has(String(product.id)) ? { image: coverByProduct.get(String(product.id)) } : {})
+    }));
     const { data, error } = await storeSupabase.rpc("storefront_orders_enabled");
     if (error) throw error;
     state.ordersEnabled = data === true;
     state.orderSystemAvailable = true;
   } catch (error) {
     console.error("تعذر التحقق من حالة استقبال الطلبات:", error);
-    state.ordersEnabled = true;
+    state.ordersEnabled = false;
     state.orderSystemAvailable = false;
   }
   const heroImage = document.querySelector("#heroBannerImage");
@@ -470,6 +489,7 @@ async function init() {
 
   fillFilter(stageFilter, state.products.map(product => product.stage));
   fillFilter(subjectFilter, state.products.map(product => product.subject));
+  fillFilter(gradeFilter, state.products.map(product => product.grade));
   renderStorefrontSections();
   renderCouponBanner();
   renderProducts();
@@ -482,6 +502,7 @@ async function init() {
 searchInput?.addEventListener("input", renderProducts);
 stageFilter?.addEventListener("change", renderProducts);
 subjectFilter?.addEventListener("change", renderProducts);
+gradeFilter?.addEventListener("change", renderProducts);
 productGrid?.addEventListener("click", event => {
   const button = event.target.closest("[data-add]");
   if (button) addToCart(button.dataset.add);
@@ -637,15 +658,90 @@ function updatePaymentDetails() {
   if (paymentDetails) paymentDetails.textContent = payment?.details || "";
 }
 
+
 paymentMethod?.addEventListener("change", updatePaymentDetails);
 updatePaymentDetails();
+
+let pendingFeedback = null;
+const feedbackForm = document.querySelector("#storeFeedbackForm");
+const feedbackRating = document.querySelector("#feedbackRating");
+const feedbackContactFields = document.querySelector("#feedbackContactFields");
+const feedbackStatus = document.querySelector("#feedbackStatus");
+
+function updateFeedbackContactFields() {
+  const needsContact = Number(feedbackRating?.value) > 0 && Number(feedbackRating.value) <= 3;
+  if (feedbackContactFields) feedbackContactFields.hidden = !needsContact;
+  document.querySelector("#feedbackName")?.toggleAttribute("required", needsContact);
+  document.querySelector("#feedbackPhone")?.toggleAttribute("required", needsContact);
+}
+feedbackRating?.addEventListener("change", updateFeedbackContactFields);
+
+async function loadStoreFeedbackScore() {
+  const scoreElement = document.querySelector("#reviewScore");
+  if (!scoreElement) return;
+  try {
+    const { storeSupabase } = await import("./store-api.js");
+    const { data, error } = await storeSupabase.rpc("get_store_feedback_public_score");
+    if (error) throw error;
+    scoreElement.textContent = data == null
+      ? "كن أول من يشاركنا رأيه"
+      : `متوسط تقييم العملاء: ★ ${(Number(data) / 2).toFixed(1)} من 5`;
+  } catch (error) {
+    console.error("تعذر تحميل متوسط تقييم المتجر:", error);
+    scoreElement.textContent = "يسعدنا استقبال تقييمك للمتجر";
+  }
+}
+
+feedbackForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const submit = feedbackForm.querySelector('button[type="submit"]');
+  const rating = Number(feedbackRating?.value);
+  const comment = document.querySelector("#feedbackComment")?.value.trim() || "";
+  const teacherName = document.querySelector("#feedbackName")?.value.trim() || "";
+  const teacherPhone = document.querySelector("#feedbackPhone")?.value.trim() || "";
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5 || comment.length < 3) {
+    if (feedbackStatus) feedbackStatus.textContent = "اختر تقييمًا واكتب ملاحظة من 3 أحرف على الأقل.";
+    return;
+  }
+  if (rating <= 3 && (teacherName.length < 2 || teacherPhone.replace(/\D/g, "").length < 10)) {
+    if (feedbackStatus) feedbackStatus.textContent = "للتقييمات من نجمة إلى ثلاث نجوم، أدخل الاسم ورقم هاتف صحيحًا للمتابعة.";
+    return;
+  }
+  const payload = { teacher_name: teacherName, teacher_phone: teacherPhone, rating, comment };
+  const fingerprint = JSON.stringify(payload);
+  if (!pendingFeedback || pendingFeedback.fingerprint !== fingerprint) {
+    pendingFeedback = { fingerprint, submission_id: crypto.randomUUID() };
+  }
+  submit.disabled = true;
+  if (feedbackStatus) feedbackStatus.textContent = "جارٍ إرسال تقييمك بأمان…";
+  try {
+    const { storeSupabase } = await import("./store-api.js");
+    const { data, error } = await storeSupabase.functions.invoke("store-feedback", {
+      body: { ...payload, submission_id: pendingFeedback.submission_id }
+    });
+    if (error) throw error;
+    if (!data || !data.feedback?.id) throw new Error(data?.error || "لم يصل تأكيد حفظ التقييم.");
+    pendingFeedback = null;
+    feedbackForm.reset();
+    updateFeedbackContactFields();
+    if (feedbackStatus) feedbackStatus.textContent = data.message || "شكرًا لك، وصل تقييمك إلى إدارة المتجر.";
+    await loadStoreFeedbackScore();
+  } catch (error) {
+    console.error("تعذر إرسال تقييم المتجر:", error);
+    if (feedbackStatus) feedbackStatus.textContent = error.message || "تعذر إرسال التقييم. حاول مرة أخرى.";
+  } finally {
+    submit.disabled = false;
+  }
+});
+loadStoreFeedbackScore();
+
 
   function renderCouponBanner() {
     const text = document.querySelector("#couponBannerText");
     if (!text) return;
-    const available = state.coupons.filter(coupon => (Number(coupon.quantity) || 0) > 0);
+    const available = state.coupons;
     if (!available.length) {
-      text.textContent = "استفسر عن العروض والكوبونات المتاحة حاليًا.";
+      text.textContent = "كوبون الطالب يفتح مواد الصف بالكامل: التمهيدية (الأول والثاني والثالث)، والعليا (الرابع والخامس والسادس).";
       return;
     }
     text.textContent = available.map(coupon =>
@@ -847,7 +943,7 @@ updatePaymentDetails();
     }
   }
 
-  function handleAssistantText(text) {
+  async function handleAssistantText(text) {
     addAssistantMessage(text, true);
     if (awaitingSuggestion) {
       awaitingSuggestion = false;
