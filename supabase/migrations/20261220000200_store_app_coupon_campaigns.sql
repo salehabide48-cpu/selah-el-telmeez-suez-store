@@ -13,6 +13,21 @@ create table if not exists public.store_app_coupons (
   updated_at timestamptz not null default now()
 );
 
+
+-- Dedicated public image bucket for customer-visible coupon artwork.
+insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
+values ('store-book-covers','store-book-covers',true,5242880,array['image/png','image/jpeg','image/webp'])
+on conflict (id) do nothing;
+
+drop policy if exists "Verified admins can upload coupon images" on storage.objects;
+create policy "Verified admins can upload coupon images"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'store-book-covers'
+    and public.has_store_admin_mfa()
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
 alter table public.store_app_coupons enable row level security;
 grant select on public.store_app_coupons to anon, authenticated;
 grant insert, update, delete on public.store_app_coupons to authenticated;
@@ -25,23 +40,23 @@ create policy "Anyone can read active app coupons"
 drop policy if exists "Verified admins can read all app coupons" on public.store_app_coupons;
 create policy "Verified admins can read all app coupons"
   on public.store_app_coupons for select to authenticated
-  using (public.has_store_admin_access());
+  using (public.has_store_admin_mfa());
 
 drop policy if exists "Verified admins can insert app coupons" on public.store_app_coupons;
 create policy "Verified admins can insert app coupons"
   on public.store_app_coupons for insert to authenticated
-  with check (public.has_store_admin_access());
+  with check (public.has_store_admin_mfa());
 
 drop policy if exists "Verified admins can update app coupons" on public.store_app_coupons;
 create policy "Verified admins can update app coupons"
   on public.store_app_coupons for update to authenticated
-  using (public.has_store_admin_access())
-  with check (public.has_store_admin_access());
+  using (public.has_store_admin_mfa())
+  with check (public.has_store_admin_mfa());
 
 drop policy if exists "Verified admins can delete app coupons" on public.store_app_coupons;
 create policy "Verified admins can delete app coupons"
   on public.store_app_coupons for delete to authenticated
-  using (public.has_store_admin_access());
+  using (public.has_store_admin_mfa());
 
 insert into public.store_app_coupons
   (id,title,description,grade_scope,price,discount_percent,stock,active,sort_order)
