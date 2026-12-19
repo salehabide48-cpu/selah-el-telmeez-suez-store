@@ -185,6 +185,8 @@ function fillFilter(select, values) {
     });
 }
 
+// Class A VIP campaign renderer is maintained in class-a-vip.js; keep this call in the preparatory catalog renderer.
+
 function renderProducts() {
   if (!productGrid) return;
   const query = (searchInput?.value || "").trim().toLocaleLowerCase("ar");
@@ -201,7 +203,12 @@ function renderProducts() {
   if (counter) counter.textContent = `${filtered.length} كتاب متاح`;
   productGrid.replaceChildren();
 
+  const isPreparatory = product => ["إعدادي", "اعدادي", "preparatory"].includes(String(product.stage || "").trim().toLocaleLowerCase("ar"));
+  const preparatorySelected = isPreparatory({ stage });
+  const shouldShowClassAVip = !query && (preparatorySelected || filtered.some(isPreparatory));
+
   if (!filtered.length) {
+    if (shouldShowClassAVip) productGrid.append(createClassAVipCard());
     const empty = document.createElement("p");
     empty.className = "empty";
     empty.textContent = available.length
@@ -211,7 +218,15 @@ function renderProducts() {
     return;
   }
 
-  filtered.forEach(product => productGrid.append(createProductCard(product)));
+  let classAVipInserted = false;
+  filtered.forEach(product => {
+    if (shouldShowClassAVip && !classAVipInserted && isPreparatory(product)) {
+      productGrid.append(createClassAVipCard());
+      classAVipInserted = true;
+    }
+    productGrid.append(createProductCard(product));
+  });
+  if (shouldShowClassAVip && !classAVipInserted) productGrid.prepend(createClassAVipCard());
 }
 
 function renderGiftProducts() {
