@@ -904,6 +904,7 @@ updatePaymentDetails();
 
   let totiRecognition = null;
   let totiListeningRequested = false;
+  let totiSpeaking = false;
 
   function setTotiVoiceStatus(message) {
     const status = document.querySelector("#aiAssistantVoiceStatus");
@@ -956,7 +957,7 @@ updatePaymentDetails();
         }
       };
       recognition.onend = () => {
-        if (totiListeningRequested && totiRecognition === recognition) {
+        if (totiListeningRequested && !totiSpeaking && totiRecognition === recognition) {
           try { recognition.start(); } catch (_) {}
         }
       };
@@ -976,6 +977,7 @@ updatePaymentDetails();
     if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return;
     try {
       if (totiListeningRequested) {
+        totiSpeaking = true;
         try { totiRecognition?.stop(); } catch (_) {}
       }
       window.speechSynthesis.cancel();
@@ -988,6 +990,7 @@ updatePaymentDetails();
         voices.find(voice => /^ar([_-]|$)/i.test(voice.lang));
       if (arabicVoice) utterance.voice = arabicVoice;
       utterance.onend = () => {
+        totiSpeaking = false;
         if (totiListeningRequested && totiRecognition) {
           try { totiRecognition.start(); } catch (_) {}
         }
