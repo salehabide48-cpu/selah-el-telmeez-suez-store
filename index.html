@@ -28,6 +28,9 @@
 <div class="filters"><input id="searchInput" type="search" placeholder="ابحث باسم الكتاب…"><select id="stageFilter"><option value="">كل المراحل</option><option>ابتدائي</option><option>إعدادي</option></select><select id="subjectFilter"><option value="">كل المواد</option><option>عربي</option><option>رياضيات</option><option>علوم</option><option>دراسات</option><option>إنجليزي</option></select></div>
 <div id="productsGrid" class="products-grid"><p class="muted">جارٍ تحميل الكتب…</p></div></section>
 
+
+<div id="slot-after-catalog"></div>
+<section id="giftSection" class="gift-section" aria-labelledby="giftTitle" hidden><div class="section-head"><div><span class="eyebrow dark">اختيارات مميزة</span><h2 id="giftTitle">قسم الهدايا</h2></div></div><div id="giftProductsGrid" class="products-grid"></div></section>
 <section id="storeDevelopmentSurvey" class="store-survey" aria-labelledby="storeSurveyTitle">
   <div class="store-survey-heading"><h2 id="storeSurveyTitle">شارك في تطوير منتجات سلاح التلميذ</h2><span id="positiveSurveyCount" class="survey-positive-count" aria-label="إجمالي التقييمات الإيجابية">4</span></div>
   <form id="storeSurveyForm">
@@ -42,8 +45,6 @@
     <button id="storeSurveySubmit" class="btn primary" type="submit">إرسال</button><p id="storeSurveyStatus" class="survey-status" role="status" aria-live="polite"></p>
   </form>
 </section>
-<div id="slot-after-catalog"></div>
-<section id="giftSection" class="gift-section" aria-labelledby="giftTitle" hidden><div class="section-head"><div><span class="eyebrow dark">اختيارات مميزة</span><h2 id="giftTitle">قسم الهدايا</h2></div></div><div id="giftProductsGrid" class="products-grid"></div></section>
 </main>
 <footer><b>سلاح التلميذ – سوبر ستور السويس</b><p>يتم تأكيد الطلب والسعر والتوصيل معك عبر واتساب.</p></footer>
 <div id="backdrop" class="backdrop"></div><aside id="cartDrawer" class="drawer" aria-hidden="true"><div class="drawer-head"><h3>سلة المشتريات</h3><button class="icon-btn" id="cartClose" type="button" aria-label="إغلاق السلة">×</button></div><div id="cartItems" class="cart-items"></div><div class="cart-foot"><b>الإجمالي: <span id="cartTotal">0 ج.م</span></b><label>الاسم<input id="buyerName" autocomplete="name" placeholder="اسم العميل"></label><label>رقم الهاتف<input id="buyerPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx"></label><label>العنوان<input id="buyerAddress" autocomplete="street-address" placeholder="المنطقة والعنوان"></label><label for="paymentMethod">طريقة الدفع<select id="paymentMethod"><option value="cod">الدفع عند الاستلام</option><option value="instapay">إنستاباي</option><option value="vodafone">فودافون كاش</option></select></label><p id="paymentDetails" class="payment-details" aria-live="polite"></p><div id="giftRewardsSummary" class="gift-rewards" hidden></div><button id="checkout" class="btn primary full" type="button">تأكيد الطلب</button><small class="muted">إرسال الطلب لا يعني تأكيد البيع أو الدفع؛ لا تحوّل قبل تأكيد الطلب.</small></div></aside>
