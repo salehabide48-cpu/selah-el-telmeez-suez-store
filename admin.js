@@ -934,7 +934,8 @@ $("#adminAuthForm").addEventListener("submit", async event => {
   button.textContent = "جارٍ التحقق…";
   $("#adminAuthError").textContent = "";
   try {
-    if (!/^\d{4,12}$/.test(pin)) throw new Error("أدخل رمز PIN صحيحًا.");
+    const normalizedPin = pin.replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
+    if (!/^\d{10}$/.test(normalizedPin)) throw new Error("أدخل رمز PIN مكوّنًا من 10 أرقام.");
     const response = await fetch(ADMIN_PIN_FUNCTION_URL, {
       method: "POST",
       cache: "no-store",
@@ -943,18 +944,17 @@ $("#adminAuthForm").addEventListener("submit", async event => {
         "Accept": "application/json",
         "apikey": supabasePublishableKey
       },
-      body: JSON.stringify({ pin })
+      body: JSON.stringify({ pin: normalizedPin })
     });
     const responseText = await response.text();
     let result = {};
     try { result = responseText ? JSON.parse(responseText) : {}; }
     catch { result = { error: responseText.slice(0, 300) }; }
-    if (!response.ok || !result.token_hash || !result.email) {
+    if (!response.ok || !result.token_hash) {
       const detail = result.error || "تعذر التحقق من رمز PIN.";
       throw new Error(`${detail} (HTTP ${response.status})`);
     }
     const { error } = await storeSupabase.auth.verifyOtp({
-      email: result.email,
       token_hash: result.token_hash,
       type: "magiclink"
     });
