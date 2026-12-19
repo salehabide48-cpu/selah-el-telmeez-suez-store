@@ -30,6 +30,8 @@ const productGrid = document.querySelector("#productsGrid");
 const searchInput = document.querySelector("#searchInput");
 const stageFilter = document.querySelector("#stageFilter");
 const subjectFilter = document.querySelector("#subjectFilter");
+const quickOrderForm = document.querySelector("#quickOrderForm");
+const quickOrderItems = document.querySelector("#quickOrderItems");
 const cartDrawer = document.querySelector("#cartDrawer");
 const backdrop = document.querySelector("#backdrop");
 const paymentMethod = document.querySelector("#paymentMethod");
@@ -199,6 +201,7 @@ function renderProducts() {
 
   const counter = document.querySelector("#booksCounter");
   if (counter) counter.textContent = `${filtered.length} كتاب متاح`;
+  renderQuickOrder(available);
   productGrid.replaceChildren();
 
   if (!filtered.length) {
@@ -224,6 +227,49 @@ function renderGiftProducts() {
   section.hidden = gifts.length === 0;
   grid.replaceChildren();
   gifts.forEach(product => grid.append(createProductCard(product)));
+}
+
+function renderQuickOrder(products) {
+  if (!quickOrderItems) return;
+  quickOrderItems.replaceChildren();
+
+  if (!products.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "لا توجد كتب متاحة للطلب حاليًا.";
+    quickOrderItems.append(empty);
+    return;
+  }
+
+  products.forEach(product => {
+    const row = document.createElement("div");
+    row.className = "quick-order-row";
+
+    const details = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = product.name || "كتاب";
+    const meta = document.createElement("small");
+    meta.className = "muted";
+    details.append(name, meta);
+
+    const label = document.createElement("label");
+    label.textContent = "الكمية";
+    const quantity = document.createElement("input");
+    quantity.type = "number";
+    quantity.min = "0";
+    const inCart = state.cart.find(item => String(item.id) === String(product.id));
+    const remaining = Math.max(0, Number(product.stock) - (Number(inCart?.quantity) || 0));
+    quantity.max = String(remaining);
+    quantity.step = "1";
+    quantity.value = "0";
+    quantity.dataset.quickQuantity = String(product.id);
+    quantity.setAttribute("aria-label", `كمية ${product.name || "الكتاب"}`);
+    meta.textContent = `${formatPrice(getItemPrice(product))} · متاح للإضافة ${remaining} نسخة`;
+    label.append(quantity);
+
+    row.append(details, label);
+    quickOrderItems.append(row);
+  });
 }
 
 function getCartLines() {
@@ -303,6 +349,7 @@ function renderCart() {
   if (cartTotal) cartTotal.textContent = formatPrice(total);
   if (!cartItems) return;
   cartItems.replaceChildren();
+  renderQuickOrder(getAvailableProducts());
 
   if (!lines.length) {
     const empty = document.createElement("p");
@@ -344,18 +391,57 @@ function renderCart() {
   renderGiftRewards();
 }
 
-function addToCart(id) {
+function addToCart(id, quantity = 1) {
   const product = state.products.find(item => String(item.id) === String(id));
   if (!product || Number(product.stock) <= 0) return;
   const existing = state.cart.find(item => String(item.id) === String(id));
-  if (existing && Number(existing.quantity) >= Number(product.stock)) {
+  if ((Number(existing?.quantity) || 0) + quantity > Number(product.stock)) {
     alert("الكمية المطلوبة أكبر من المتاح في المخزون.");
     return;
   }
-  if (existing) existing.quantity += 1;
-  else state.cart.push({ id: product.id, quantity: 1 });
+  if (existing) existing.quantity += quantity;
+  else state.cart.push({ id: product.id, quantity });
   saveState();
   renderCart();
+}
+
+function addQuickOrderToCart() {
+  const selections = [...(quickOrderItems?.querySelectorAll("[data-quick-quantity]") || [])]
+    .map(input => ({
+      id: input.dataset.quickQuantity,
+      quantity: Number(input.value)
+    }))
+    .filter(item => item.quantity > 0);
+
+  if (!selections.length) {
+    alert("أدخل كمية كتاب واحد على الأقل.");
+    return;
+  }
+
+  const validSelections = selections.every(({ id, quantity }) => {
+    const product = state.products.find(item => String(item.id) === String(id));
+    const existing = state.cart.find(item => String(item.id) === String(id));
+    return Number.isInteger(quantity) &&
+      product &&
+      quantity <= Number(product.stock) - (Number(existing?.quantity) || 0);
+  });
+  if (!validSelections) {
+    alert("تحقق من الكميات؛ بعضها يتجاوز المخزون المتاح بعد احتساب ما في السلة.");
+    return;
+  }
+
+  selections.forEach(({ id, quantity }) => {
+    const existing = state.cart.find(item => String(item.id) === String(id));
+    if (existing) existing.quantity += quantity;
+    else {
+      const product = state.products.find(item => String(item.id) === String(id));
+      state.cart.push({ id: product.id, quantity });
+    }
+  });
+
+  saveState();
+  renderCart();
+  openCart();
 }
 
 function changeQuantity(id, amount) {
@@ -486,9 +572,9 @@ productGrid?.addEventListener("click", event => {
   const button = event.target.closest("[data-add]");
   if (button) addToCart(button.dataset.add);
 });
-document.querySelector("#giftProductsGrid")?.addEventListener("click", event => {
-  const button = event.target.closest("[data-add]");
-  if (button) addToCart(button.dataset.add);
+quickOrderForm?.addEventListener("submit", event => {
+  event.preventDefault();
+  addQuickOrderToCart();
 });
 document.querySelector("#cartItems")?.addEventListener("click", event => {
   const button = event.target.closest("button");
