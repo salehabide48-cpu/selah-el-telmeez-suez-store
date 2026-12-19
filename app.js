@@ -426,6 +426,16 @@ async function init() {
     giftPlacement: placements.includes(savedLayout?.giftPlacement) ? savedLayout.giftPlacement : "after-catalog",
     giftProductIds: Array.isArray(savedLayout?.giftProductIds) ? savedLayout.giftProductIds : []
   };
+  fillFilter(stageFilter, state.products.map(product => product.stage));
+  fillFilter(subjectFilter, state.products.map(product => product.subject));
+  renderStorefrontSections();
+  renderCouponBanner();
+  renderProducts();
+  renderGiftProducts();
+  renderCart();
+  updateCheckoutAvailability();
+  storeReady = true;
+
   try {
     const { storeSupabase } = await import("./store-api.js");
     const { data, error } = await storeSupabase.rpc("storefront_orders_enabled");
@@ -468,15 +478,7 @@ async function init() {
     productGrid.textContent = "تعذر تحميل الكتب. افتح الموقع عبر الاستضافة أو خادم محلي بدل فتح الملف مباشرة.";
   }
 
-  fillFilter(stageFilter, state.products.map(product => product.stage));
-  fillFilter(subjectFilter, state.products.map(product => product.subject));
-  renderStorefrontSections();
-  renderCouponBanner();
-  renderProducts();
-  renderGiftProducts();
-  renderCart();
-  updateCheckoutAvailability();
-  storeReady = true;
+
 }
 
 searchInput?.addEventListener("input", renderProducts);
