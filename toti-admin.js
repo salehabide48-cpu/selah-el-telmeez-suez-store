@@ -44,9 +44,25 @@ function speak(text) {
   utterance.onerror = () => { speaking = false; };
   window.speechSynthesis.speak(utterance);
 }
-async function askToti(question) {
+async function askToti(question, options = {}) {
   if (busy || !question.trim()) return;
-  busy = true; addMessage(question, true);
+  const normalizedQuestion = question.toLocaleLowerCase("ar");
+  const posterRequest = !options.skipPosterRouting &&
+    /(بوستر|بوسترات)/.test(normalizedQuestion) &&
+    /(اعمل|اعملي|غير|غيّر|تغيير|استبدل|بدل|صمم|صممي|جدد|جددي|جهز)/.test(normalizedQuestion);
+  if (posterRequest) {
+    if (!await isAuthorizedAdmin()) {
+      addMessage("إدارة البوسترات تحتاج إلى تسجيل الدخول والتحقق بالبصمة أولًا.");
+      return;
+    }
+    addMessage(question, true);
+    document.querySelector("#stagePosterManagerPanel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    window.dispatchEvent(new Event("stage-posters:open"));
+    question = "أنت مصمم إعلانات تعليمية محترف. أعد وصفًا بصريًا تفصيليًا جاهزًا لاستخدامه في أداة توليد الصور، دون الادعاء أنك أنشأت الصورة. طلب المدير: " + question + ". اكتب وصفًا عربيًا واضحًا يراعي هوية سلاح التلميذ، مع توزيع العناصر والألوان والنصوص المقترحة، واطلب مراجعة النصوص قبل اعتماد الصورة.";
+  } else if (options.displayUser !== false) {
+    addMessage(question, true);
+  }
+  busy = true;
   const pending = document.createElement("div"); pending.className = "ai-message"; pending.textContent = "توتي بتفكر…"; messages?.append(pending);
   try {
     if (!await isAuthorizedAdmin()) throw new Error("الدخول لتوتي يتطلب إكمال PIN والتحقق بالبصمة من لوحة الإدارة.");
@@ -187,3 +203,17 @@ form?.addEventListener("submit", event => {
 });
 micStart?.addEventListener("click", startListening);
 micStop?.addEventListener("click", stopListening);
+
+window.addEventListener("toti:poster-brief", async (event) => {
+  if (!await isAuthorizedAdmin()) {
+    addMessage("يلزم التحقق من دخول المدير والبصمة قبل تجهيز وصف التصميم.");
+    return;
+  }
+  const detail = event.detail || {};
+  const stageLabel = ({ primary: "ابتدائي", preparatory: "إعدادي", secondary: "ثانوي" })[detail.stage] || "ابتدائي";
+  const subject = String(detail.subject || "إنجليزي").slice(0, 60);
+  const altText = String(detail.altText || "").slice(0, 240);
+  addMessage("توتي هتجهز وصفًا احترافيًا لتصميم " + subject + " — " + stageLabel + ".");
+  const prompt = "اكتب وصفًا بصريًا تفصيليًا جاهزًا لأداة توليد الصور لبوستر إعلاني عمودي لمادة " + subject + " للمرحلة " + stageLabel + " لصالح شركة سلاح التلميذ في السويس. وصف الصورة: " + altText + ". اقترح عنوانًا عربيًا قصيرًا، ترتيب العناصر، ألوانًا تعليمية جذابة، وموضعًا واضحًا للكتب. لا تخترع أسعارًا أو نسب خصم أو عروضًا غير مذكورة. أعطني Prompt نهائيًا واضحًا لتوليد صورة PNG، واذكر النصوص العربية حرفيًا.";
+  await askToti(prompt, { skipPosterRouting: true, displayUser: false });
+});
