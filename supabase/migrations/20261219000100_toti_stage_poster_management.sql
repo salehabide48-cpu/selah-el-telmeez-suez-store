@@ -148,6 +148,10 @@ create policy "Verified admins can upload own stage poster draft files"
     and name ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.png$'
   );
 
+-- Never allow deleting published poster objects; replacement is archive-only.
+drop policy if exists "Verified admins can remove own stage poster files" on storage.objects;
+drop policy if exists "Verified admins can delete own stage poster files" on storage.objects;
+
 drop policy if exists "Verified admins can publish own stage poster files" on storage.objects;
 create policy "Verified admins can publish own stage poster files"
   on storage.objects for insert to authenticated
