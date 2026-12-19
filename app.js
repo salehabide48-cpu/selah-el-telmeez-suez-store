@@ -30,6 +30,7 @@ const productGrid = document.querySelector("#productsGrid");
 const searchInput = document.querySelector("#searchInput");
 const stageFilter = document.querySelector("#stageFilter");
 const subjectFilter = document.querySelector("#subjectFilter");
+const gradeFilter = document.querySelector("#gradeFilter");
 const cartDrawer = document.querySelector("#cartDrawer");
 const backdrop = document.querySelector("#backdrop");
 const paymentMethod = document.querySelector("#paymentMethod");
@@ -107,8 +108,13 @@ function createProductCard(product) {
     card.append(image);
   } else {
     const cover = document.createElement("div");
-    cover.className = "product-cover";
-    cover.textContent = product.name;
+    cover.className = "product-cover product-cover-empty";
+    cover.setAttribute("aria-label", `مكان غلاف ${product.name}`);
+    const hint = document.createElement("span");
+    hint.textContent = "مساحة الغلاف";
+    const note = document.createElement("small");
+    note.textContent = "يُضاف من لوحة الإدارة";
+    cover.append(hint, note);
     card.append(cover);
   }
 
@@ -135,7 +141,7 @@ function createProductCard(product) {
 
   const stock = document.createElement("small");
   stock.className = "muted";
-  stock.textContent = `المتاح: ${Number(product.stock)} نسخة`;
+  stock.textContent = "متاح";
 
   const addButton = document.createElement("button");
   addButton.type = "button";
@@ -190,12 +196,14 @@ function renderProducts() {
   const query = (searchInput?.value || "").trim().toLocaleLowerCase("ar");
   const stage = stageFilter?.value || "";
   const subject = subjectFilter?.value || "";
+  const grade = gradeFilter?.value || "";
   const available = getAvailableProducts();
   const filtered = available.filter(product =>
     (!query || `${product.name || ""} ${product.subject || ""} ${product.grade || ""}`.toLocaleLowerCase("ar").includes(query)) &&
     (!stage || product.stage === stage) &&
-    (!subject || product.subject === subject)
-  );
+    (!subject || product.subject === subject) &&
+    (!grade || product.grade === grade)
+  ).sort((a, b) => String(a.subject).localeCompare(String(b.subject), "ar") || String(a.grade).localeCompare(String(b.grade), "ar"));
 
   const counter = document.querySelector("#booksCounter");
   if (counter) counter.textContent = `${filtered.length} كتاب متاح`;
@@ -470,6 +478,7 @@ async function init() {
 
   fillFilter(stageFilter, state.products.map(product => product.stage));
   fillFilter(subjectFilter, state.products.map(product => product.subject));
+  fillFilter(gradeFilter, state.products.map(product => product.grade));
   renderStorefrontSections();
   renderCouponBanner();
   renderProducts();
@@ -482,6 +491,7 @@ async function init() {
 searchInput?.addEventListener("input", renderProducts);
 stageFilter?.addEventListener("change", renderProducts);
 subjectFilter?.addEventListener("change", renderProducts);
+gradeFilter?.addEventListener("change", renderProducts);
 productGrid?.addEventListener("click", event => {
   const button = event.target.closest("[data-add]");
   if (button) addToCart(button.dataset.add);
@@ -643,9 +653,9 @@ updatePaymentDetails();
   function renderCouponBanner() {
     const text = document.querySelector("#couponBannerText");
     if (!text) return;
-    const available = state.coupons.filter(coupon => (Number(coupon.quantity) || 0) > 0);
+    const available = state.coupons;
     if (!available.length) {
-      text.textContent = "استفسر عن العروض والكوبونات المتاحة حاليًا.";
+      text.textContent = "كوبون الطالب يفتح مواد الصف بالكامل: التمهيدية (الأول والثاني والثالث)، والعليا (الرابع والخامس والسادس).";
       return;
     }
     text.textContent = available.map(coupon =>
