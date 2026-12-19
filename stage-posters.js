@@ -52,8 +52,9 @@ function renderPosterCards(rows) {
     image.className = "stage-poster-admin-image";
     image.alt = row.alt_text || "بوستر المتجر";
     const signed = row.signedUrl || "";
-    image.src = posterImageUrl(row, signed);
-    image.hidden = !image.src;
+    const imageUrl = posterImageUrl(row, signed);
+    if (imageUrl) image.src = imageUrl;
+    else image.hidden = true;
     const details = document.createElement("div");
     details.className = "stage-poster-admin-details";
     const title = document.createElement("strong");
