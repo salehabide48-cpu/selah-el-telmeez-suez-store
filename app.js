@@ -453,7 +453,7 @@ async function init() {
     state.orderSystemAvailable = true;
   } catch (error) {
     console.error("تعذر التحقق من حالة استقبال الطلبات:", error);
-    state.ordersEnabled = true;
+    state.ordersEnabled = false;
     state.orderSystemAvailable = false;
   }
   const heroImage = document.querySelector("#heroBannerImage");
@@ -703,7 +703,7 @@ feedbackForm?.addEventListener("submit", async event => {
     if (feedbackStatus) feedbackStatus.textContent = "اختر تقييمًا واكتب ملاحظة من 3 أحرف على الأقل.";
     return;
   }
-  if (rating <= 3 && (teacherName.length < 2 || teacherPhone.replace(/\\D/g, "").length < 10)) {
+  if (rating <= 3 && (teacherName.length < 2 || teacherPhone.replace(/\D/g, "").length < 10)) {
     if (feedbackStatus) feedbackStatus.textContent = "للتقييمات من نجمة إلى ثلاث نجوم، أدخل الاسم ورقم هاتف صحيحًا للمتابعة.";
     return;
   }
