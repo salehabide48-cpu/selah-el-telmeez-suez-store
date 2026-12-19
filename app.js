@@ -434,6 +434,17 @@ async function init() {
     giftPlacement: placements.includes(savedLayout?.giftPlacement) ? savedLayout.giftPlacement : "after-catalog",
     giftProductIds: Array.isArray(savedLayout?.giftProductIds) ? savedLayout.giftProductIds : []
   };
+  fillFilter(stageFilter, state.products.map(product => product.stage));
+  fillFilter(subjectFilter, state.products.map(product => product.subject));
+  fillFilter(gradeFilter, state.products.map(product => product.grade));
+  renderStorefrontSections();
+  renderCouponBanner();
+  renderProducts();
+  renderGiftProducts();
+  renderCart();
+  updateCheckoutAvailability();
+  storeReady = true;
+
   try {
     const { storeSupabase } = await import("./store-api.js");
     const { data: covers, error: coversError } = await storeSupabase
@@ -447,6 +458,8 @@ async function init() {
       ...product,
       ...(coverByProduct.has(String(product.id)) ? { image: coverByProduct.get(String(product.id)) } : {})
     }));
+    renderProducts();
+    renderGiftProducts();
     const { data, error } = await storeSupabase.rpc("storefront_orders_enabled");
     if (error) throw error;
     state.ordersEnabled = data === true;
@@ -487,16 +500,7 @@ async function init() {
     productGrid.textContent = "تعذر تحميل الكتب. افتح الموقع عبر الاستضافة أو خادم محلي بدل فتح الملف مباشرة.";
   }
 
-  fillFilter(stageFilter, state.products.map(product => product.stage));
-  fillFilter(subjectFilter, state.products.map(product => product.subject));
-  fillFilter(gradeFilter, state.products.map(product => product.grade));
-  renderStorefrontSections();
-  renderCouponBanner();
-  renderProducts();
-  renderGiftProducts();
-  renderCart();
-  updateCheckoutAvailability();
-  storeReady = true;
+
 }
 
 searchInput?.addEventListener("input", renderProducts);
