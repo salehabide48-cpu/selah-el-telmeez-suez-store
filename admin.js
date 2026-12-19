@@ -117,6 +117,12 @@ function addRemoteManagementPanel() {
     <h3 id="ordersHeading">الطلبات المسجلة (${state.ordersEnabled ? "الاستقبال مفعّل" : "الاستقبال متوقف"})</h3>
     <div class="scroll"><table><thead><tr><th>التاريخ</th><th>العميل</th><th>الهاتف</th><th>الكتب والكميات</th><th>الإجمالي</th></tr></thead><tbody id="remoteOrdersTable"></tbody></table></div>
     <section class="panel" id="storeSurveyComplaintsPanel"><div class="admin-actions" style="align-items:center;justify-content:space-between"><h3>الشكاوى — استبيان تطوير المنتجات</h3><button class="btn secondary" id="refreshSurveyComplaints" type="button">تحديث الشكاوى</button></div><p id="surveyComplaintsStatus" class="muted" role="status">جارٍ تحميل الشكاوى…</p><div class="scroll"><table><thead><tr><th>التاريخ</th><th>التقييم</th><th>اسم المدرس</th><th>رقم التليفون</th><th>الملاحظة</th></tr></thead><tbody id="surveyComplaintsTable"></tbody></table></div></section>
+    <section class="panel" id="storeAppCouponsAdmin">
+      <h3>إدارة كوبونات تطبيق سلاح التلميذ</h3>
+      <p class="muted">عدّل صورة كل كوبون ومخزونه وسعره وبيانات عرضه. الحفظ يتم على قاعدة البيانات المشتركة ويظهر للزوار.</p>
+      <p id="appCouponsAdminStatus" class="muted" role="status">جارٍ تحميل الكوبونات…</p>
+      <div id="appCouponsAdminList" class="app-coupon-admin-list"></div>
+    </section>
     <h3>أدوات النصوص الترويجية</h3>
     <p class="muted">أنشئ نصًا جاهزًا للنشر عن الطلبات أو الهدايا أو الكوبونات. راجعي التفاصيل قبل النشر.</p>
     <div class="admin-actions">
@@ -131,6 +137,10 @@ function addRemoteManagementPanel() {
   main?.insertBefore(panel, main.children[1] || null);
 
   $("#refreshSurveyComplaints")?.addEventListener("click", () => loadSurveyComplaints(true));
+  $("#appCouponsAdminList")?.addEventListener("click", event => {
+    const button = event.target.closest("[data-save-app-coupon]");
+    if (button) saveAppCoupon(button);
+  });
 
   $("#refreshOrders").addEventListener("click", async () => {
     try {
@@ -193,6 +203,118 @@ function addRemoteManagementPanel() {
       alert("تعذر النسخ تلقائيًا. تم تحديد النص؛ انسخيه يدويًا.");
     }
   });
+}
+
+
+let remoteAppCoupons = [];
+
+function escapeCouponAdminText(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[character]);
+}
+
+function renderAppCouponsAdmin() {
+  const list = $("#appCouponsAdminList");
+  if (!list) return;
+  list.replaceChildren();
+  remoteAppCoupons.forEach(coupon => {
+    const card = document.createElement("article");
+    card.className = "app-coupon-admin-card";
+    card.dataset.couponId = coupon.id;
+    const image = document.createElement("img");
+    image.className = "app-coupon-admin-preview";
+    image.alt = "صورة الكوبون";
+    image.src = coupon.image_url || "";
+    image.hidden = !coupon.image_url;
+    const form = document.createElement("div");
+    form.className = "app-coupon-admin-fields";
+    form.innerHTML = `
+      <h4>${escapeCouponAdminText(coupon.title)}</h4>
+      <label>اسم الكوبون<input data-field="title" maxlength="120" value="${escapeCouponAdminText(coupon.title)}"></label>
+      <label>النص الترويجي<textarea data-field="description" rows="3" maxlength="500">${escapeCouponAdminText(coupon.description)}</textarea></label>
+      <div class="app-coupon-admin-numbers">
+        <label>السعر بالجنيه<input data-field="price" type="number" min="0" step="0.01" value="${coupon.price ?? ""}"></label>
+        <label>نسبة الخصم %<input data-field="discount_percent" type="number" min="0" max="100" step="1" value="${coupon.discount_percent ?? ""}"></label>
+        <label>المخزون<input data-field="stock" type="number" min="0" step="1" value="${Number(coupon.stock) || 0}"></label>
+      </div>
+      <label>صورة الكوبون<input data-coupon-image type="file" accept="image/png,image/jpeg,image/webp"></label>
+      <label class="app-coupon-active"><input data-field="active" type="checkbox" ${coupon.active ? "checked" : ""}> إظهار الكوبون للعملاء</label>
+      <button class="btn primary" type="button" data-save-app-coupon="${escapeCouponAdminText(coupon.id)}">حفظ بيانات الكوبون</button>
+    `;
+    card.append(image, form);
+    list.append(card);
+  });
+}
+
+async function loadAppCouponsAdmin() {
+  const status = $("#appCouponsAdminStatus");
+  if (!storeSupabase) return;
+  try {
+    const { data, error } = await storeSupabase.from("store_app_coupons")
+      .select("id,title,description,price,discount_percent,stock,image_url,active,sort_order")
+      .order("sort_order", { ascending: true });
+    if (error) throw error;
+    remoteAppCoupons = Array.isArray(data) ? data : [];
+    renderAppCouponsAdmin();
+    if (status) status.textContent = `تم تحميل ${remoteAppCoupons.length} كوبونات.`;
+  } catch (error) {
+    console.error("تعذر تحميل إعدادات كوبونات التطبيق:", error);
+    if (status) status.textContent = "تعذر تحميل الكوبونات. تأكد من صلاحيات المدير وترحيل قاعدة البيانات.";
+  }
+}
+
+async function saveAppCoupon(button) {
+  const id = button.dataset.saveAppCoupon;
+  const card = button.closest("[data-coupon-id]");
+  const coupon = remoteAppCoupons.find(item => item.id === id);
+  if (!card || !coupon) return;
+  const read = name => card.querySelector(`[data-field="${name}"]`);
+  const title = read("title")?.value.trim() || "";
+  const description = read("description")?.value.trim() || "";
+  const price = Number(read("price")?.value);
+  const discountRaw = read("discount_percent")?.value;
+  const discount = discountRaw === "" ? null : Number(discountRaw);
+  const stock = Number(read("stock")?.value);
+  const active = read("active")?.checked === true;
+  if (title.length < 2 || description.length < 3 || !Number.isFinite(price) || price < 0 ||
+      (discount !== null && (!Number.isFinite(discount) || discount < 0 || discount > 100)) ||
+      !Number.isInteger(stock) || stock < 0) {
+    alert("راجع الاسم والوصف والسعر والخصم والمخزون قبل الحفظ.");
+    return;
+  }
+  button.disabled = true;
+  const status = $("#appCouponsAdminStatus");
+  if (status) status.textContent = "جارٍ حفظ بيانات الكوبون…";
+  try {
+    let imageUrl = coupon.image_url || null;
+    const file = card.querySelector("[data-coupon-image]")?.files?.[0];
+    if (file) {
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+        throw new Error("اختر صورة PNG أو JPG أو WebP لا تتجاوز 5 ميجابايت.");
+      }
+      const { data: { user }, error: userError } = await storeSupabase.auth.getUser();
+      if (userError || !user?.id) throw new Error("تعذر التحقق من جلسة المدير.");
+      const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+      const path = `${user.id}/${crypto.randomUUID()}.${extension}`;
+      const { error: uploadError } = await storeSupabase.storage.from("store-book-covers")
+        .upload(path, file, { contentType: file.type, upsert: false });
+      if (uploadError) throw uploadError;
+      imageUrl = storeSupabase.storage.from("store-book-covers").getPublicUrl(path).data.publicUrl;
+    }
+    const { error } = await storeSupabase.from("store_app_coupons").update({
+      title, description, price, discount_percent: discount, stock, image_url: imageUrl,
+      active, updated_at: new Date().toISOString()
+    }).eq("id", id);
+    if (error) throw error;
+    if (status) status.textContent = "تم حفظ الكوبون على قاعدة البيانات المشتركة.";
+    await loadAppCouponsAdmin();
+  } catch (error) {
+    console.error("تعذر حفظ كوبون التطبيق:", error);
+    if (status) status.textContent = error.message || "تعذر حفظ الكوبون.";
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function loadSurveyComplaints(notifyNew = false) {
@@ -337,6 +459,7 @@ async function initializeRemoteManagement() {
     if (error) throw error;
     if (session) {
       await loadRemoteStoreData();
+      await loadAppCouponsAdmin();
       await loadSurveyComplaints(false);
       if (!surveyComplaintPollTimer) surveyComplaintPollTimer = window.setInterval(() => loadSurveyComplaints(true), 45000);
     }
