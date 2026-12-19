@@ -50,6 +50,9 @@ create index if not exists store_stage_posters_public_idx
   where status = 'published';
 create index if not exists store_stage_posters_admin_idx
   on public.store_stage_posters (created_at desc);
+create unique index if not exists store_stage_posters_one_published_per_subject_idx
+  on public.store_stage_posters (stage, subject)
+  where status = 'published';
 
 alter table public.store_stage_posters enable row level security;
 grant select on public.store_stage_posters to anon, authenticated;
