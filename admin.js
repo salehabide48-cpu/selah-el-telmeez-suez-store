@@ -854,47 +854,65 @@ async function prepareWebAuthnStep() {
   $("#adminAuthForm").hidden = true;
   $("#adminWebAuthnStep").hidden = false;
   $("#adminAuthError").textContent = "";
+  $("#adminWebAuthnStartRegistration").hidden = true;
   try {
+    // Preload browser API before the user taps a native credential button.
+    await getWebAuthnBrowser();
     const result = await webAuthnRequest("authentication-options");
     if (result.needsEnrollment) {
-      showWebAuthnStep("هذه أول مرة تستخدم فيها التحقق الحيوي. أدخل رمز التفعيل الذي أعددته في Supabase، ثم سجّل بصمة هذا الجهاز أو ميزة التعرف على الوجه.", "register");
+      showWebAuthnStep("تم قبول PIN. لأول تسجيل للبصمة، أدخل رمز تفعيل مستقلًا عن PIN أُعدّ في إعدادات الدالة داخل Supabase.", "register");
     } else {
-      showWebAuthnStep("تم التحقق من كلمة المرور. أكمل الخطوة الثانية بالبصمة أو التعرف على الوجه.", "authenticate");
+      showWebAuthnStep("تم قبول PIN. اضغط التحقق بالبصمة أو الوجه لإكمال الدخول.", "authenticate");
       $("#adminWebAuthnAuthenticate").dataset.options = JSON.stringify(result.options);
     }
   } catch (error) {
     console.error("تعذر تجهيز التحقق الحيوي:", error);
-    showWebAuthnStep(`تم قبول PIN، لكن تعذر تجهيز التحقق الحيوي: ${error.message || "خطأ غير معروف"}. احتفظنا بجلسة الدخول؛ أعد المحاولة بعد التأكد من الاتصال.`, "retry");
+    showWebAuthnStep("تم قبول PIN، لكن تعذر تجهيز التحقق الحيوي: " + (error.message || "خطأ غير معروف") + ". احتفظنا بجلسة الدخول؛ أعد المحاولة.", "retry");
   }
 }
 
 $("#adminWebAuthnRetry").addEventListener("click", async () => {
   const button = $("#adminWebAuthnRetry");
   button.disabled = true;
-  button.textContent = "جارٍ إعادة المحاولة…";
   try { await prepareWebAuthnStep(); }
-  finally { button.disabled = false; button.textContent = "إعادة محاولة تجهيز التحقق الحيوي"; }
+  finally { button.disabled = false; }
 });
 
 $("#adminWebAuthnRegister").addEventListener("click", async () => {
   const button = $("#adminWebAuthnRegister");
   button.disabled = true;
   try {
-    const secret = $("#adminEnrollmentSecret").value;
-    if (!secret) throw new Error("أدخل رمز التفعيل أولًا.");
-    const { options } = await webAuthnRequest("registration-options", { enrollmentSecret: secret });
-    const browser = await getWebAuthnBrowser();
-    const attestation = await browser.startRegistration({ optionsJSON: options });
+    const secret = $("#adminEnrollmentSecret").value.trim();
+    if (!secret) throw new Error("أدخل رمز تفعيل البصمة أولًا؛ هذا الرمز مختلف عن PIN.");
+    const result = await webAuthnRequest("registration-options", { enrollmentSecret: secret });
+    $("#adminWebAuthnStartRegistration").dataset.options = JSON.stringify(result.options);
+    $("#adminWebAuthnStartRegistration").hidden = false;
+    button.hidden = true;
+    $("#adminWebAuthnMessage").textContent = "تم تجهيز التسجيل. اضغط الزر التالي لفتح نافذة بصمة الهاتف.";
+  } catch (error) {
+    console.error("تعذر تجهيز تسجيل البصمة:", error);
+    $("#adminWebAuthnMessage").textContent = error.message || "تعذر تجهيز تسجيل البصمة.";
+  } finally { button.disabled = false; }
+});
+
+$("#adminWebAuthnStartRegistration").addEventListener("click", async () => {
+  const button = $("#adminWebAuthnStartRegistration");
+  button.disabled = true;
+  try {
+    const options = JSON.parse(button.dataset.options || "null");
+    if (!options || !webAuthnBrowser) throw new Error("انتهى طلب التسجيل؛ أعد تجهيز التسجيل.");
+    // Start native Android biometric prompt directly from this tap.
+    const pending = webAuthnBrowser.startRegistration({ optionsJSON: options });
+    const attestation = await pending;
     await webAuthnRequest("registration-verify", { response: attestation });
     $("#adminEnrollmentSecret").value = "";
+    button.hidden = true;
     await prepareWebAuthnStep();
-    $("#adminWebAuthnMessage").textContent = "تم تسجيل وسيلة التحقق بنجاح. اضغط زر التحقق الحيوي لإكمال الدخول.";
+    $("#adminWebAuthnMessage").textContent = "تم تسجيل البصمة بنجاح. أكمل التحقق بالبصمة لفتح لوحة الإدارة.";
   } catch (error) {
-    console.error("فشل تسجيل وسيلة التحقق:", error);
-    $("#adminWebAuthnMessage").textContent = error.message || "تعذر تسجيل البصمة. حاول مرة أخرى.";
-  } finally {
-    button.disabled = false;
-  }
+    console.error("فشل تسجيل البصمة:", error);
+    $("#adminWebAuthnMessage").textContent = error.message || "تعذر تسجيل البصمة.";
+  } finally { button.disabled = false; }
 });
 
 $("#adminWebAuthnAuthenticate").addEventListener("click", async () => {
@@ -903,8 +921,9 @@ $("#adminWebAuthnAuthenticate").addEventListener("click", async () => {
   try {
     const options = JSON.parse(button.dataset.options || "null");
     if (!options) throw new Error("انتهت صلاحية طلب التحقق. أعد المحاولة.");
-    const browser = await getWebAuthnBrowser();
-    const assertion = await browser.startAuthentication({ optionsJSON: options });
+    if (!webAuthnBrowser) throw new Error("مكتبة البصمة غير جاهزة. اضغط إعادة المحاولة.");
+    const pending = webAuthnBrowser.startAuthentication({ optionsJSON: options });
+    const assertion = await pending;
     const verified = await webAuthnRequest("authentication-verify", { response: assertion });
     if (adminMfaExpiryTimer) clearTimeout(adminMfaExpiryTimer);
     const remaining = Math.max(0, Date.parse(verified.expiresAt) - Date.now());
