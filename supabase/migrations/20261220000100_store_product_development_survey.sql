@@ -13,7 +13,7 @@ revoke all on table public.store_product_surveys from anon, authenticated;
 grant select on table public.store_product_surveys to authenticated;
 drop policy if exists "Verified admins can read product survey complaints" on public.store_product_surveys;
 create policy "Verified admins can read product survey complaints" on public.store_product_surveys
- for select to authenticated using (public.has_store_admin_access() and rating <= 3);
+ for select to authenticated using (public.has_store_admin_mfa() and rating <= 3);
 
 create or replace function public.get_store_product_survey_positive_count()
 returns integer language sql stable security definer set search_path=''
@@ -46,16 +46,3 @@ begin
 end; $function$;
 revoke all on function public.submit_store_product_survey(uuid,integer,text,text,text) from public;
 grant execute on function public.submit_store_product_survey(uuid,integer,text,text,text) to anon, authenticated;
-
-create or replace function public.enqueue_store_product_survey_complaint()
-returns trigger language plpgsql security definer set search_path=''
-as $function$
-begin
- if new.rating<=3 then perform public.store_push_enqueue_event('product_survey_complaint','store_product_surveys',new.id,pg_catalog.jsonb_build_object('complaint_id',new.id,'rating',new.rating)); end if;
- return new;
-end; $function$;
-revoke all on function public.enqueue_store_product_survey_complaint() from public, anon, authenticated;
-
-drop trigger if exists store_product_survey_complaint_push on public.store_product_surveys;
-create trigger store_product_survey_complaint_push after insert on public.store_product_surveys
- for each row execute function public.enqueue_store_product_survey_complaint();
