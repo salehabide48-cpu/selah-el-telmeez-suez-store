@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10243a">
+<title>اختبار توتي المحلي – فحص الجهاز</title>
+<style>
+:root{color-scheme:light;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f3f6fa;color:#17283b}
+body{margin:0;padding:18px;max-width:760px;margin-inline:auto}
+header,.card{background:#fff;border:1px solid #dce4ed;border-radius:16px;padding:18px;margin:12px 0}
+h1{font-size:1.35rem;margin:0 0 8px}h2{font-size:1.05rem;margin:0 0 12px}
+p{line-height:1.7}.muted{color:#5c6b7b;font-size:.92rem}
+.item{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #edf1f5}
+.item:last-child{border:0}.value{font-weight:700;text-align:left}
+button{border:0;border-radius:10px;padding:12px 16px;background:#145da0;color:white;font-weight:700;margin:4px;cursor:pointer}
+button.secondary{background:#e8eef5;color:#17334d}
+#transcript{min-height:54px;background:#f6f8fb;padding:12px;border-radius:10px;white-space:pre-wrap}
+.status{padding:10px;border-radius:10px;background:#f6f8fb;margin-top:10px}
+.good{color:#087443}.warn{color:#956000}.bad{color:#a32626}
+small{display:block;color:#64748b;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+<h1>اختبار توتي المحلي على الهاتف</h1>
+<p class="muted">فحص توافق المتصفح فقط. لا يتم إرسال صوتك أو نصك إلى أي خادم، ولا يتم تنزيل نموذج ذكاء اصطناعي في هذه الصفحة.</p>
+</header>
+<section class="card">
+<h2>قدرات المتصفح</h2>
+<div id="checks"><div class="item"><span>جارٍ الفحص…</span></div></div>
+</section>
+<section class="card">
+<h2>اختبار التعرف على الكلام العربي محليًا</h2>
+<p class="muted">اضغط بدء، واسمح للميكروفون عند الطلب، ثم قل: «اختبار توتي». لن يبدأ الميكروفون تلقائيًا.</p>
+<button id="start">بدء الاختبار المحلي</button><button id="stop" class="secondary" disabled>إيقاف</button>
+<div id="transcript" aria-live="polite">النص الذي يتعرف عليه الهاتف سيظهر هنا.</div>
+<div id="asrStatus" class="status">لم يبدأ الاختبار.</div>
+</section>
+<section class="card">
+<h2>اختبار النطق العربي</h2>
+<p class="muted">اضغط لسماع جملة اختبار باستخدام أصوات الجهاز المثبتة.</p>
+<button id="speak">اختبار الصوت العربي</button><button id="cancel" class="secondary">إيقاف الصوت</button>
+<div id="ttsStatus" class="status">لم يبدأ اختبار النطق.</div>
+</section>
+<section class="card">
+<h2>ما الذي تعنيه النتيجة؟</h2>
+<p class="muted">نجاح WebGPU أو WebAssembly لا يثبت وحده أن نموذجًا لغويًا سيعمل بسرعة مناسبة. بعد هذا الفحص نختار طريقة تشغيل النموذج بناءً على دعم الجهاز الفعلي، ثم نختبر نموذجًا عربيًا صغيرًا قبل أي ربط بلوحة الإدارة.</p>
+</section>
+<script>
+const $=s=>document.querySelector(s);
+const checks=[];
+const add=(name,value,detail,cls="")=>checks.push({name,value,detail,cls});
+add("WebAssembly",typeof WebAssembly!=="undefined"?"متاح":"غير متاح","أساس تشغيل نماذج WebAssembly");
+add("WebAssembly SIMD",(()=>{try{return WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123]))}catch{return false}})()?"مدعوم":"غير مؤكد","قد يحسن سرعة التنفيذ على المعالج");
+add("SharedArrayBuffer",typeof SharedArrayBuffer!=="undefined"?"متاح":"غير متاح","قد يلزم لتعدد الخيوط في بعض محركات WASM");
+add("WebGPU",navigator.gpu?"واجهة WebGPU موجودة":"غير ظاهرة","سيتم طلب محول رسومي عند الضغط على الفحص");
+add("ذاكرة الجهاز التي يكشفها المتصفح",navigator.deviceMemory?("نحو "+navigator.deviceMemory+" GB"):"المتصفح لا يكشفها","قيمة تقريبية وليست قراءة مؤكدة لذاكرة الهاتف");
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+add("واجهة التعرف على الكلام",SR?"متاحة":"غير متاحة","تعتمد على إصدار Chrome ومحرك التعرف");
+add("تحويل النص إلى كلام",("speechSynthesis" in window)?"متاح":"غير متاح","يعتمد على الأصوات المثبتة في أندرويد");
+function render(){ $("#checks").innerHTML=checks.map(x=>'<div class="item"><span><b>'+x.name+'</b><small>'+x.detail+'</small></span><span class="value">'+x.value+'</span></div>').join("");}
+render();
+(async()=>{
+ if(navigator.gpu){try{const a=await navigator.gpu.requestAdapter();add("محول WebGPU",a?"تم العثور على محول":"لم يُعثر على محول",a?"يمكن الانتقال لاختبار نموذج متوافق":"وجود الواجهة وحده لا يكفي");}catch(e){add("محول WebGPU","تعذر الحصول عليه",String(e).slice(0,120));}}
+ if(SR && "available" in SR){try{const v=await SR.available({langs:["ar-EG"],processLocally:true});add("حزمة التعرف العربي المحلي",v===true?"متاحة":String(v),"فحص التوفر دون تشغيل الميكروفون");}catch(e){add("حزمة التعرف العربي المحلي","تعذر التأكد",String(e).slice(0,120));}}
+ render();
+})();
+let recognition=null;
+$("#start").onclick=()=>{
+ if(!SR){$("#asrStatus").textContent="هذا المتصفح لا يوفر واجهة التعرف على الكلام.";return;}
+ try{
+  recognition=new SR();
+  if(!("processLocally" in recognition)){ $("#asrStatus").textContent="المتصفح لا يتيح ضمان المعالجة المحلية؛ لم يتم تشغيل الميكروفون.";return;}
+  recognition.lang="ar-EG";recognition.continuous=false;recognition.interimResults=true;recognition.processLocally=true;
+  recognition.onstart=()=>{$("#asrStatus").textContent="الميكروفون يعمل للاختبار المحلي." ;$("#start").disabled=true;$("#stop").disabled=false;};
+  recognition.onresult=e=>{let s="";for(let i=e.resultIndex;i<e.results.length;i++)s+=e.results[i][0].transcript;$("#transcript").textContent=s||"لم يتم التعرف على كلام بعد.";};
+  recognition.onerror=e=>{$("#asrStatus").textContent="خطأ التعرف: "+e.error;};
+  recognition.onend=()=>{$("#start").disabled=false;$("#stop").disabled=true;if($("#asrStatus").textContent.includes("يعمل"))$("#asrStatus").textContent="انتهى الاختبار.";};
+  recognition.start();
+ }catch(e){$("#asrStatus").textContent="تعذر بدء الاختبار: "+e.message;}
+};
+$("#stop").onclick=()=>{try{recognition?.stop()}catch{}};
+$("#speak").onclick=()=>{
+ if(!("speechSynthesis" in window)){ $("#ttsStatus").textContent="النطق غير متاح في هذا المتصفح.";return;}
+ speechSynthesis.cancel();const u=new SpeechSynthesisUtterance("أهلًا، أنا توتي. هذا اختبار للصوت العربي على هاتفك.");
+ u.lang="ar-EG";u.rate=.92;const voices=speechSynthesis.getVoices();u.voice=voices.find(v=>/^ar-EG$/i.test(v.lang))||voices.find(v=>/^ar([_-]|$)/i.test(v.lang))||null;
+ u.onstart=()=>$("#ttsStatus").textContent="بدأ النطق. الصوت المختار: "+(u.voice?.name||"الصوت الافتراضي");u.onend=()=>$("#ttsStatus").textContent="انتهى اختبار النطق.";u.onerror=e=>$("#ttsStatus").textContent="تعذر النطق: "+e.error;speechSynthesis.speak(u);
+};
+$("#cancel").onclick=()=>{speechSynthesis?.cancel();$("#ttsStatus").textContent="تم إيقاف النطق.";};
+</script>
+</body></html>
