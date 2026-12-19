@@ -330,6 +330,98 @@ function fillForm(product) {
   form.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+
+let activeCoverCategory = "primary";
+const coverCategoryLabels = {
+  primary: "أغلفة المرحلة الابتدائية",
+  preparatory: "أغلفة المرحلة الإعدادية",
+  english: "أغلفة اللغة الإنجليزية"
+};
+function coverCategoryFor(product) {
+  const subject = String(product.subject || "");
+  const name = String(product.name || "");
+  if (/(إنجليزي|انجليزي|لغة إنجليزية|لغة انجليزية|english)/i.test(subject + " " + name)) return "english";
+  return product.stage === "إعدادي" ? "preparatory" : "primary";
+}
+function escapeCoverText(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[character]);
+}
+function renderCoverManager() {
+  const grid = $("#coverManagerGrid");
+  if (!grid) return;
+  const products = state.products.filter(product => coverCategoryFor(product) === activeCoverCategory);
+  $("#coverManagerCount").textContent = `${coverCategoryLabels[activeCoverCategory]} — ${products.length} كتابًا`;
+  document.querySelectorAll("[data-cover-category]").forEach(button => {
+    const active = button.dataset.coverCategory === activeCoverCategory;
+    button.setAttribute("aria-pressed", String(active));
+    button.classList.toggle("primary", active);
+    button.classList.toggle("secondary", !active);
+  });
+  grid.replaceChildren();
+  if (!products.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "لا توجد كتب في هذا التصنيف حاليًا.";
+    grid.append(empty);
+    return;
+  }
+  products.forEach(product => {
+    const card = document.createElement("article");
+    card.className = "cover-manager-card";
+    const image = product.image || product.image_url || "";
+    card.innerHTML = `
+      <img class="cover-manager-preview" src="${escapeCoverText(image)}" alt="غلاف ${escapeCoverText(product.name)}" ${image ? "" : "hidden"}>
+      <strong>${escapeCoverText(product.name)}</strong>
+      <small class="muted">${escapeCoverText(product.subject || "المادة غير محددة")} — الصف ${escapeCoverText(product.grade || "غير محدد")}</small>
+      <small class="muted">${image ? "يوجد غلاف حالي" : "لم يُضف غلاف لهذا الكتاب بعد"}</small>
+      <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="اختيار غلاف ${escapeCoverText(product.name)}" data-cover-file="${escapeCoverText(product.id)}">
+      <button class="btn primary" type="button" data-cover-save="${escapeCoverText(product.id)}">حفظ الغلاف</button>`;
+    grid.append(card);
+  });
+}
+document.querySelectorAll("[data-cover-category]").forEach(button => {
+  button.addEventListener("click", () => {
+    activeCoverCategory = button.dataset.coverCategory;
+    renderCoverManager();
+  });
+});
+$("#coverManagerGrid")?.addEventListener("change", event => {
+  const input = event.target.closest("[data-cover-file]");
+  if (!input || !input.files?.[0]) return;
+  const card = input.closest(".cover-manager-card");
+  const preview = card?.querySelector(".cover-manager-preview");
+  if (preview) {
+    preview.src = URL.createObjectURL(input.files[0]);
+    preview.hidden = false;
+  }
+});
+$("#coverManagerGrid")?.addEventListener("click", async event => {
+  const button = event.target.closest("[data-cover-save]");
+  if (!button) return;
+  const product = state.products.find(item => String(item.id) === button.dataset.coverSave);
+  const input = button.closest(".cover-manager-card")?.querySelector("[data-cover-file]");
+  const file = input?.files?.[0];
+  if (!product || !file) {
+    alert("اختر صورة الغلاف أولًا.");
+    return;
+  }
+  button.disabled = true;
+  try {
+    const image = await imageAsDataUrl(file);
+    product.image = image;
+    if (!saveState()) return;
+    renderProducts();
+    alert("تم حفظ الغلاف في بيانات هذا المتصفح. لم يتم رفعه إلى Supabase أو إلى خادم المتجر.");
+  } catch (error) {
+    console.error("تعذر حفظ غلاف الكتاب:", error);
+    alert(error.message || "تعذر حفظ الغلاف.");
+  } finally {
+    button.disabled = false;
+  }
+});
+
 function renderProducts() {
   const select = $("#bookSelect");
   const giftSelect = $("#giftProducts");
@@ -377,6 +469,7 @@ function renderProducts() {
     table.append(row);
   });
   renderStats();
+  renderCoverManager();
 }
 
 function calculateSalePrice() {
