@@ -101,3 +101,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 
 /* Student-facing catalog refinements */
 .promo-ticker{overflow:hidden;background:#f4b41a;color:#0b2545;font-weight:900;white-space:nowrap;padding:8px 0;border-bottom:2px solid #d69b0d}.promo-ticker-track{display:flex;width:max-content;gap:48px;animation:promo-scroll 28s linear infinite}.promo-ticker-track span{padding-inline:12px}.promo-ticker:hover .promo-ticker-track{animation-play-state:paused}@keyframes promo-scroll{from{transform:translateX(0)}to{transform:translateX(50%)}}.product-cover-empty{height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;background:#f8fafc;border:1px dashed #cbd5e1;color:#64748b;font-weight:800}.product-cover-empty small{font-weight:500;font-size:12px}.customer-reviews{margin:38px 0 8px;padding:28px 18px;text-align:center;background:#fff;border:1px solid var(--line);border-radius:18px}.customer-reviews h2{margin:4px 0;color:var(--navy)}.customer-reviews p{margin:4px 0 12px;color:var(--muted)}.review-stars{font-size:30px;letter-spacing:5px;color:#e5a900;margin:8px 0}.filters{grid-template-columns:2fr repeat(3,1fr)}@media(max-width:650px){.filters{grid-template-columns:1fr}.product-cover-empty{height:145px}}
+
+.store-feedback-form{max-width:560px;margin:18px auto 8px;display:grid;gap:12px;text-align:right}
+.store-feedback-form label{display:grid;gap:6px;font-weight:700;font-size:14px}
+.store-feedback-form textarea{width:100%;resize:vertical;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit}
+.store-feedback-form button{justify-self:center;min-width:190px}
+.store-feedback-form [role="status"]{min-height:24px;margin:0;color:var(--blue);font-weight:700}
+.review-score{display:inline-block;margin:8px auto;padding:8px 14px;border-radius:999px;background:#eef7f6;color:var(--navy);font-weight:800}
+.feedback-contact-fields{padding:12px;border:1px solid var(--line);border-radius:12px;background:#f8fafc}
+.feedback-contact-fields[hidden]{display:none}
+.feedback-contact-fields small{display:block;color:var(--muted);font-weight:400}
