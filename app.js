@@ -436,6 +436,17 @@ async function init() {
   };
   try {
     const { storeSupabase } = await import("./store-api.js");
+    const { data: covers, error: coversError } = await storeSupabase
+      .from("store_product_covers").select("product_id,image_path");
+    if (coversError) throw coversError;
+    const coverByProduct = new Map((covers || []).map(item => [
+      String(item.product_id),
+      storeSupabase.storage.from("store-book-covers").getPublicUrl(item.image_path).data.publicUrl
+    ]));
+    state.products = state.products.map(product => ({
+      ...product,
+      ...(coverByProduct.has(String(product.id)) ? { image: coverByProduct.get(String(product.id)) } : {})
+    }));
     const { data, error } = await storeSupabase.rpc("storefront_orders_enabled");
     if (error) throw error;
     state.ordersEnabled = data === true;
