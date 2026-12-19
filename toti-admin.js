@@ -189,7 +189,7 @@ toggle?.addEventListener("click", async () => {
   const open = panel.classList.toggle("open");
   toggle.setAttribute("aria-expanded", String(open));
   panel.setAttribute("aria-hidden", String(!open));
-  if (open && !messages?.children.length) addMessage("أهلًا بك، أنا توتي. أقدر أساعدك في الاستعلام عن المتجر والتقارير. لن أنفذ تغييرات أو معاملات دون موافقة منفصلة.");
+  if (open && !messages?.children.length) addMessage("أهلًا بك، أنا توتي. أقدر أراجع معاك عدد النسخ المسجلة في الطلبات والتارجت ونسبة الإنجاز، وأساعدك في الشرح والتخطيط. لا أطلع على بيانات العملاء أو تفاصيل الفواتير والديون في النسخة الحالية، ولا أنفذ أي تغييرات أو معاملات.");
 });
 $("#aiAssistantClose")?.addEventListener("click", () => {
   panel?.classList.remove("open"); panel?.setAttribute("aria-hidden", "true"); toggle?.setAttribute("aria-expanded", "false");
