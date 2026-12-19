@@ -902,9 +902,82 @@ updatePaymentDetails();
     }
   }
 
+  let totiRecognition = null;
+  let totiListeningRequested = false;
+
+  function setTotiVoiceStatus(message) {
+    const status = document.querySelector("#aiAssistantVoiceStatus");
+    if (status) status.textContent = message;
+  }
+
+  function stopTotiListening() {
+    totiListeningRequested = false;
+    const stop = document.querySelector("#aiAssistantMicStop");
+    const start = document.querySelector("#aiAssistantMic");
+    if (stop) stop.hidden = true;
+    if (start) start.hidden = false;
+    try { totiRecognition?.stop(); } catch (_) {}
+    setTotiVoiceStatus("تم إيقاف الاستماع. الصوت لا يُرسل إلى Gemini.");
+  }
+
+  function startTotiListening() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setTotiVoiceStatus("هذا المتصفح لا يوفّر التعرف الصوتي المطلوب. جرّب Chrome المحدّث.");
+      return;
+    }
+    try {
+      const recognition = new SpeechRecognition();
+      if (!("processLocally" in recognition)) {
+        setTotiVoiceStatus("المتصفح لا يدعم فرض التعرف المحلي؛ أوقفنا الميكروفون حفاظًا على خصوصية صوتك.");
+        return;
+      }
+      recognition.lang = "ar-EG";
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      recognition.processLocally = true;
+      recognition.onresult = event => {
+        const phrases = [];
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i].isFinal) phrases.push(event.results[i][0].transcript.trim());
+        }
+        const phrase = phrases.filter(Boolean).join(" ").trim();
+        if (phrase) handleAssistantText(phrase);
+      };
+      recognition.onerror = event => {
+        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+          stopTotiListening();
+          setTotiVoiceStatus("لم يُسمح باستخدام الميكروفون. راجع إذن الموقع.");
+        } else if (event.error === "language-not-supported") {
+          stopTotiListening();
+          setTotiVoiceStatus("حزمة التعرف العربي المحلي غير متاحة لهذا المتصفح.");
+        } else if (event.error !== "no-speech" && event.error !== "aborted") {
+          setTotiVoiceStatus("تعذر التعرف المحلي على الكلام. حاول مرة أخرى.");
+        }
+      };
+      recognition.onend = () => {
+        if (totiListeningRequested && totiRecognition === recognition) {
+          try { recognition.start(); } catch (_) {}
+        }
+      };
+      totiRecognition = recognition;
+      totiListeningRequested = true;
+      document.querySelector("#aiAssistantMic").hidden = true;
+      document.querySelector("#aiAssistantMicStop").hidden = false;
+      setTotiVoiceStatus("توتي تستمع الآن بالعربية محليًا. اضغط إيقاف لإنهاء الاستماع.");
+      recognition.start();
+    } catch (error) {
+      stopTotiListening();
+      setTotiVoiceStatus("لم نتمكن من بدء التعرف الصوتي المحلي على هذا الجهاز.");
+    }
+  }
+
   function speakTotiAnswer(text) {
     if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return;
     try {
+      if (totiListeningRequested) {
+        try { totiRecognition?.stop(); } catch (_) {}
+      }
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = "ar-EG";
@@ -914,11 +987,19 @@ updatePaymentDetails();
       const arabicVoice = voices.find(voice => /^ar-EG$/i.test(voice.lang)) ||
         voices.find(voice => /^ar([_-]|$)/i.test(voice.lang));
       if (arabicVoice) utterance.voice = arabicVoice;
+      utterance.onend = () => {
+        if (totiListeningRequested && totiRecognition) {
+          try { totiRecognition.start(); } catch (_) {}
+        }
+      };
       window.speechSynthesis.speak(utterance);
     } catch (error) {
       console.warn("Local speech output is unavailable:", error);
     }
   }
+
+  document.querySelector("#aiAssistantMic")?.addEventListener("click", startTotiListening);
+  document.querySelector("#aiAssistantMicStop")?.addEventListener("click", stopTotiListening);
 
   const aiAssistantToggle = document.querySelector("#aiAssistantToggle");
   const aiAssistant = document.querySelector("#aiAssistant");
