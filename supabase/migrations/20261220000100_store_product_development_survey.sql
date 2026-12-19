@@ -54,6 +54,8 @@ begin
  if new.rating<=3 then perform public.store_push_enqueue_event('product_survey_complaint','store_product_surveys',new.id,pg_catalog.jsonb_build_object('complaint_id',new.id,'rating',new.rating)); end if;
  return new;
 end; $function$;
+revoke all on function public.enqueue_store_product_survey_complaint() from public, anon, authenticated;
+
 drop trigger if exists store_product_survey_complaint_push on public.store_product_surveys;
 create trigger store_product_survey_complaint_push after insert on public.store_product_surveys
  for each row execute function public.enqueue_store_product_survey_complaint();
