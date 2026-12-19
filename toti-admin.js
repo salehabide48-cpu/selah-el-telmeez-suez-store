@@ -72,22 +72,45 @@ function stopListening() {
   try { recognition?.stop(); } catch (_) {}
   sayStatus("تم إيقاف الاستماع المحلي.");
 }
+let pendingArabicInstall = null;
+
 async function startListening() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return sayStatus("حدّث Chrome؛ التعرف الصوتي غير متاح.");
-  if (typeof SR.available !== "function" || typeof SR.install !== "function") {
-    return sayStatus("نسخة Chrome الحالية لا تدعم تنزيل حزم التعرف المحلي من الصفحة. لم نستخدم أي خدمة خارجية.");
+
+  // The second tap performs install() immediately, while the user's click
+  // still carries transient activation required by Chrome.
+  if (pendingArabicInstall) {
+    const language = pendingArabicInstall;
+    pendingArabicInstall = null;
+    let installPromise;
+    try {
+      installPromise = SR.install({ langs: [language] });
+    } catch (error) {
+      return sayStatus("تعذر بدء تنزيل حزمة العربية: " + (error?.message || "خطأ غير معروف"));
+    }
+    sayStatus("جارٍ تنزيل حزمة العربية داخل Chrome. انتظر اكتمال التنزيل…");
+    let installed = false;
+    try { installed = await installPromise; }
+    catch (error) {
+      return sayStatus("لم يكتمل تنزيل حزمة العربية: " + (error?.message || "حاول مرة أخرى."));
+    }
+    if (!installed) return sayStatus("Chrome لم يتمكن من تثبيت حزمة العربية المحلية. لم نستخدم التعرف عبر الإنترنت.");
+    sayStatus("تم تثبيت حزمة العربية محليًا. اضغط الميكروفون لبدء التسجيل.");
+    return;
   }
 
-  // Prefer Egyptian Arabic; try the general Arabic tag only if Chrome reports
-  // that the regional pack is not available to download.
+  if (typeof SR.available !== "function" || typeof SR.install !== "function") {
+    return sayStatus("نسخة Chrome الحالية لا تدعم إدارة حزم التعرف المحلي من الصفحة. لم نستخدم أي خدمة خارجية.");
+  }
+
   let language = "ar-EG";
   let availability;
   try {
-    availability = await SR.available({ langs: [language], processLocally: true, quality: "dictation" });
+    availability = await SR.available({ langs: [language], processLocally: true });
     if (availability === "unavailable") {
       language = "ar";
-      availability = await SR.available({ langs: [language], processLocally: true, quality: "dictation" });
+      availability = await SR.available({ langs: [language], processLocally: true });
     }
   } catch (error) {
     return sayStatus("تعذر فحص حزمة العربية المحلية في Chrome: " + (error?.message || "خطأ غير معروف"));
@@ -96,18 +119,14 @@ async function startListening() {
   if (availability === "unavailable") {
     return sayStatus("Chrome لا يوفر حزمة تعرف صوتي محلي للعربية على هذا الجهاز حاليًا. لم نشغّل الميكروفون ولم نرسل صوتك لأي جهة.");
   }
-
-  if (availability === "downloadable" || availability === "downloading") {
-    sayStatus("حزمة العربية متاحة. جارٍ طلب تنزيلها داخل Chrome؛ وافق على التنزيل إذا ظهرت رسالة.");
-    let installed = false;
-    try {
-      installed = await SR.install({ langs: [language], processLocally: true, quality: "dictation" });
-    } catch (error) {
-      return sayStatus("لم يكتمل تنزيل حزمة العربية المحلية: " + (error?.message || "تحقق من اتصال الإنترنت ثم حاول مرة أخرى."));
-    }
-    if (!installed) return sayStatus("Chrome لم يتمكن من تثبيت حزمة العربية المحلية. لم نستخدم التعرف عبر الإنترنت.");
-    sayStatus("تم تثبيت حزمة العربية محليًا. شغّل الميكروفون الآن.");
-  } else if (availability !== "available") {
+  if (availability === "downloadable") {
+    pendingArabicInstall = language;
+    return sayStatus("حزمة العربية قابلة للتنزيل. اضغط زر الميكروفون مرة ثانية لبدء التنزيل المحلي.");
+  }
+  if (availability === "downloading") {
+    return sayStatus("حزمة العربية قيد التنزيل بالفعل في Chrome. انتظر قليلًا ثم اضغط الميكروفون مرة أخرى.");
+  }
+  if (availability !== "available") {
     return sayStatus("حالة حزمة العربية غير معروفة في Chrome: " + String(availability));
   }
 
