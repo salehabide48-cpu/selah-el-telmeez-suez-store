@@ -215,6 +215,15 @@ function setupAdminManager() {
   if (!$("#stagePosterManagerPanel")) return;
   $("#stagePosterForm")?.addEventListener("submit", savePosterDraft);
   $("#stagePosterRefresh")?.addEventListener("click", loadAdminPosters);
+  $("#stagePosterAskToti")?.addEventListener("click", () => {
+    window.dispatchEvent(new CustomEvent("toti:poster-brief", {
+      detail: {
+        stage: $("#stagePosterStage")?.value || "primary",
+        subject: $("#stagePosterSubject")?.value.trim() || "إنجليزي",
+        altText: $("#stagePosterAlt")?.value.trim() || ""
+      }
+    }));
+  });
   $("#stagePosterFile")?.addEventListener("change", (event) => {
     const file = event.target.files?.[0];
     const preview = $("#stagePosterLocalPreview");
