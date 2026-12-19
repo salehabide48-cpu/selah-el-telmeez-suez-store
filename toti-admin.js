@@ -72,12 +72,50 @@ function stopListening() {
   try { recognition?.stop(); } catch (_) {}
   sayStatus("تم إيقاف الاستماع المحلي.");
 }
-function startListening() {
+async function startListening() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return sayStatus("حدّث Chrome؛ التعرف الصوتي غير متاح.");
+  if (typeof SR.available !== "function" || typeof SR.install !== "function") {
+    return sayStatus("نسخة Chrome الحالية لا تدعم تنزيل حزم التعرف المحلي من الصفحة. لم نستخدم أي خدمة خارجية.");
+  }
+
+  // Prefer Egyptian Arabic; try the general Arabic tag only if Chrome reports
+  // that the regional pack is not available to download.
+  let language = "ar-EG";
+  let availability;
+  try {
+    availability = await SR.available({ langs: [language], processLocally: true, quality: "dictation" });
+    if (availability === "unavailable") {
+      language = "ar";
+      availability = await SR.available({ langs: [language], processLocally: true, quality: "dictation" });
+    }
+  } catch (error) {
+    return sayStatus("تعذر فحص حزمة العربية المحلية في Chrome: " + (error?.message || "خطأ غير معروف"));
+  }
+
+  if (availability === "unavailable") {
+    return sayStatus("Chrome لا يوفر حزمة تعرف صوتي محلي للعربية على هذا الجهاز حاليًا. لم نشغّل الميكروفون ولم نرسل صوتك لأي جهة.");
+  }
+
+  if (availability === "downloadable" || availability === "downloading") {
+    sayStatus("حزمة العربية متاحة. جارٍ طلب تنزيلها داخل Chrome؛ وافق على التنزيل إذا ظهرت رسالة.");
+    let installed = false;
+    try {
+      installed = await SR.install({ langs: [language], processLocally: true, quality: "dictation" });
+    } catch (error) {
+      return sayStatus("لم يكتمل تنزيل حزمة العربية المحلية: " + (error?.message || "تحقق من اتصال الإنترنت ثم حاول مرة أخرى."));
+    }
+    if (!installed) return sayStatus("Chrome لم يتمكن من تثبيت حزمة العربية المحلية. لم نستخدم التعرف عبر الإنترنت.");
+    sayStatus("تم تثبيت حزمة العربية محليًا. شغّل الميكروفون الآن.");
+  } else if (availability !== "available") {
+    return sayStatus("حالة حزمة العربية غير معروفة في Chrome: " + String(availability));
+  }
+
   const instance = new SR();
-  if (!("processLocally" in instance)) return sayStatus("المتصفح لا يضمن التعرف المحلي؛ لم نشغّل الميكروفون.");
-  instance.lang = "ar-EG"; instance.continuous = true; instance.interimResults = true; instance.processLocally = true;
+  instance.lang = language;
+  instance.continuous = true;
+  instance.interimResults = true;
+  instance.processLocally = true;
   instance.onstart = () => sayStatus("الميكروفون يعمل؛ تحدث بالعربية وسيظهر النص هنا.");
   instance.onresult = event => {
     let latestText = "";
@@ -89,7 +127,6 @@ function startListening() {
       latestText += (latestText ? " " : "") + transcript;
       if (result.isFinal) finalPhrase = transcript;
     }
-    // Show interim words immediately, then keep the final phrase in the input.
     if (latestText && input) input.value = latestText;
     if (finalPhrase) {
       if (input) input.value = finalPhrase;
@@ -100,16 +137,17 @@ function startListening() {
   instance.onerror = event => {
     const errors = {
       "not-allowed": "اسمح للصفحة باستخدام الميكروفون من إعدادات Chrome.",
-      "language-not-supported": "حزمة التعرف العربي المحلي غير متاحة في المتصفح.",
+      "language-not-supported": "حزمة التعرف العربي المحلي غير متاحة في هذا الإصدار من Chrome.",
       "no-speech": "لم أسمع كلامًا؛ قرّب الهاتف وتحدث بوضوح.",
       "audio-capture": "تعذر الوصول إلى ميكروفون الهاتف.",
-      "network": "المتصفح أبلغ عن مشكلة في محرك التعرف؛ لم نرسل التسجيل إلى خدمة خارجية."
+      "network": "حدث خطأ في محرك التعرف المحلي؛ لم نرسل التسجيل إلى خدمة خارجية."
     };
     stopListening();
     sayStatus(errors[event.error] || ("تعذر التعرف على الكلام: " + event.error));
   };
   instance.onend = () => { if (listening && !speaking && recognition === instance) { try { instance.start(); } catch (_) {} } };
-  recognition = instance; listening = true;
+  recognition = instance;
+  listening = true;
   if (micStart) micStart.hidden = true;
   if (micStop) micStop.hidden = false;
   sayStatus("توتي تستمع بالعربية محليًا. قل: اختبار توتي.");
