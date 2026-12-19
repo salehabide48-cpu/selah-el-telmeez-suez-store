@@ -871,7 +871,52 @@ updatePaymentDetails();
         ? "تم حفظ الاقتراح على هذا المتصفح فقط."
         : "تعذر حفظ الاقتراح. تحقق من مساحة التخزين في هذا المتصفح.");
     } else {
-      addAssistantMessage("هذا المساعد ليس متصلًا بذكاء اصطناعي ولا ينفّذ أوامر عامة. أزراره المحدودة تعرض الكوبونات أو مسودة الفاتورة، وتعرض التارجت أو تتيح تغيير البانر بعد دخول الإدارة. أي تعديل يظهر لكل الزوار يحتاج تعديل ملفات الموقع ونشرها؛ التعديلات والاقتراحات المحفوظة من لوحة المتجر تبقى على هذا المتصفح فقط.");
+      await askTotiGemini(text);
+    }
+  }
+
+  async function askTotiGemini(question) {
+    if (!await requireAssistantAdmin()) return;
+    addAssistantMessage("توتي بتفكر في سؤالك…");
+    const messages = document.querySelector("#aiAssistantMessages");
+    const pending = messages?.lastElementChild;
+    try {
+      const { storeSupabase } = await import("./store-api.js");
+      const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!session?.access_token) throw new Error("انتهت جلسة الدخول. سجّل الدخول من لوحة الإدارة.");
+      const { data, error } = await storeSupabase.functions.invoke("toti-gemini", {
+        body: { question }
+      });
+      if (error) throw error;
+      if (!data?.answer || typeof data.answer !== "string") {
+        throw new Error(data?.error || "لم يصل رد مفهوم من توتي.");
+      }
+      if (pending) pending.remove();
+      addAssistantMessage(data.answer);
+      speakTotiAnswer(data.answer);
+    } catch (error) {
+      console.error("Toti Gemini request failed:", error);
+      if (pending) pending.remove();
+      addAssistantMessage(error.message || "تعذر الاتصال بتوتي الآن. حاول مرة أخرى.");
+    }
+  }
+
+  function speakTotiAnswer(text) {
+    if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "ar-EG";
+      utterance.rate = 0.96;
+      utterance.pitch = 1.08;
+      const voices = window.speechSynthesis.getVoices();
+      const arabicVoice = voices.find(voice => /^ar-EG$/i.test(voice.lang)) ||
+        voices.find(voice => /^ar([_-]|$)/i.test(voice.lang));
+      if (arabicVoice) utterance.voice = arabicVoice;
+      window.speechSynthesis.speak(utterance);
+    } catch (error) {
+      console.warn("Local speech output is unavailable:", error);
     }
   }
 
@@ -882,7 +927,7 @@ updatePaymentDetails();
     aiAssistantToggle.setAttribute("aria-expanded", open ? "true" : "false");
     aiAssistant?.setAttribute("aria-hidden", open ? "false" : "true");
     if (open && !document.querySelector("#aiAssistantMessages")?.children.length) {
-      addAssistantMessage("أهلًا بك. هذا مساعد محلي محدود وليس متصلًا بذكاء اصطناعي. يمكنه عرض الكوبونات والفاتورة، ومهام التارجت وتغيير البانر متاحة بعد دخول الإدارة. التعديلات هنا لا تُنشر تلقائيًا للزوار.");
+      addAssistantMessage("أهلًا بك، أنا توتي. اكتب سؤالك وسأجيبك بعد التحقق من صلاحية المدير والبصمة. النسخة الحالية للاستعلام والشرح فقط.");
     }
   });
   document.querySelector("#aiAssistantClose")?.addEventListener("click", () => {
