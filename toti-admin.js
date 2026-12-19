@@ -49,7 +49,7 @@ async function askToti(question, options = {}) {
   const normalizedQuestion = question.toLocaleLowerCase("ar");
   const posterRequest = !options.skipPosterRouting &&
     /(بوستر|بوسترات)/.test(normalizedQuestion) &&
-    /(اعمل|اعملي|غير|غيّر|تغيير|استبدل|بدل|صمم|صممي|جدد|جددي|جهز)/.test(normalizedQuestion);
+    /(اعمل|اعملي|عايز|عاوز|محتاج|ممكن|غير|غيّر|تغيير|استبدل|بدل|صمم|صممي|جدد|جددي|جهز)/.test(normalizedQuestion);
   if (posterRequest) {
     if (!await isAuthorizedAdmin()) {
       addMessage("إدارة البوسترات تحتاج إلى تسجيل الدخول والتحقق بالبصمة أولًا.");
@@ -209,6 +209,9 @@ window.addEventListener("toti:poster-brief", async (event) => {
     addMessage("يلزم التحقق من دخول المدير والبصمة قبل تجهيز وصف التصميم.");
     return;
   }
+  panel?.classList.add("open");
+  panel?.setAttribute("aria-hidden", "false");
+  toggle?.setAttribute("aria-expanded", "true");
   const detail = event.detail || {};
   const stageLabel = ({ primary: "ابتدائي", preparatory: "إعدادي", secondary: "ثانوي" })[detail.stage] || "ابتدائي";
   const subject = String(detail.subject || "إنجليزي").slice(0, 60);
