@@ -33,10 +33,21 @@ function getSessionId(jwt: string): string | null {
 }
 
 function containsSensitiveData(value: string): boolean {
-  return /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(value)
-    || /(?:\+?20)?\s?01[0125]\s?\d{4}\s?\d{4}/.test(value)
-    || /\b(?:pin|password|passcode|api[_ -]?key|access[_ -]?token|refresh[_ -]?token)\b/i.test(value)
+  // Normalize Arabic/Persian numerals and common separators before checking identifiers.
+  const normalized = value
+    .replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+    .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)));
+  const compact = normalized.replace(/[\s().-]/g, "");
+
+  const hasEmail = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(value);
+  const hasEgyptianMobile = /(?:\+?20)?0?1[0125]\d{8}/.test(compact);
+  const hasLongIdentifier = /\d{14}/.test(compact);
+  const hasSecret = /\b(?:pin|password|passcode|api[_ -]?key|access[_ -]?token|refresh[_ -]?token)\b/i.test(value)
     || /(?:sk-[A-Za-z0-9_-]{12,}|eyJ[A-Za-z0-9_-]{20,})/.test(value);
+  // Names and addresses cannot be reliably inferred from free-form speech.
+  // Reject messages that explicitly identify customer/student/order records.
+  const hasCustomerContext = /(?:اسم\s*(?:العميل|الطالب|ولي\s*الأمر|المستلم)|بيانات\s*(?:العميل|الطالب|ولي\s*الأمر)|عنوان\s*(?:العميل|الطالب|التوصيل|المنزل)|رقم\s*(?:الطلب|الفاتورة|العميل)|تفاصيل\s*(?:الطلب|الفاتورة)|بيانات\s*التواصل|customer\s*(?:name|details|address)|student\s*(?:name|details|address)|order\s*(?:number|details)|invoice\s*(?:number|details))/i.test(value);
+  return hasEmail || hasEgyptianMobile || hasLongIdentifier || hasSecret || hasCustomerContext;
 }
 
 Deno.serve(async (req) => {
