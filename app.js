@@ -204,29 +204,44 @@ function renderProducts() {
   productGrid.replaceChildren();
 
   const isPreparatory = product => ["إعدادي", "اعدادي", "preparatory"].includes(String(product.stage || "").trim().toLocaleLowerCase("ar"));
-  const preparatorySelected = isPreparatory({ stage });
-  const shouldShowClassAVip = !query && (preparatorySelected || filtered.some(isPreparatory));
-
+  const isPrimary = product => ["ابتدائي", "ابتدائى", "primary"].includes(String(product.stage || "").trim().toLocaleLowerCase("ar"));
+  const isEnglish = product => /(إنجليزي|انجليزي|لغة إنجليزية|لغة انجليزية|english)/i.test(String(product.subject || "") + " " + String(product.name || ""));
+  const hasPreparatory = !query && filtered.some(isPreparatory);
+  const shouldShowClassAVip = hasPreparatory || (!query && preparatorySelected);
+  const slotLabels = {
+    "primary-english-before": "موضع بوستر كتب اللغة الإنجليزية للمرحلة الابتدائية",
+    "primary-before": "موضع بوستر كتب المرحلة الابتدائية",
+    "preparatory-before": "موضع بوستر كتب المرحلة الإعدادية",
+    "preparatory-after": "موضع بوستر بعد كتب المرحلة الإعدادية"
+  };
+  const insertedSlots = new Set();
+  const appendPosterSlot = key => {
+    if (insertedSlots.has(key)) return;
+    const slot = document.createElement("div");
+    slot.className = "stage-poster-slot";
+    slot.dataset.posterSlot = key;
+    slot.setAttribute("aria-label", slotLabels[key]);
+    productGrid.append(slot);
+    insertedSlots.add(key);
+  };
   if (!filtered.length) {
-    if (shouldShowClassAVip) productGrid.append(createClassAVipCard());
     const empty = document.createElement("p");
     empty.className = "empty";
-    empty.textContent = available.length
-      ? "لا توجد كتب تطابق البحث."
-      : "لا توجد كتب متاحة للشراء حاليًا.";
+    empty.textContent = available.length ? "لا توجد كتب تطابق البحث." : "لا توجد كتب متاحة للشراء حاليًا.";
     productGrid.append(empty);
     return;
   }
-
-  let classAVipInserted = false;
-  filtered.forEach(product => {
-    if (shouldShowClassAVip && !classAVipInserted && isPreparatory(product)) {
-      productGrid.append(createClassAVipCard());
-      classAVipInserted = true;
-    }
+  const lastPreparatoryIndex = shouldShowClassAVip ? filtered.reduce((last, product, index) => isPreparatory(product) ? index : last, -1) : -1;
+  filtered.forEach((product, index) => {
+    if (!query && isPrimary(product) && isEnglish(product)) appendPosterSlot("primary-english-before");
+    if (!query && isPrimary(product)) appendPosterSlot("primary-before");
+    if (!query && isPreparatory(product)) appendPosterSlot("preparatory-before");
     productGrid.append(createProductCard(product));
+    if (index === lastPreparatoryIndex) {
+      productGrid.append(createClassAVipCard());
+      appendPosterSlot("preparatory-after");
+    }
   });
-  if (shouldShowClassAVip && !classAVipInserted) productGrid.prepend(createClassAVipCard());
 }
 
 function renderGiftProducts() {
