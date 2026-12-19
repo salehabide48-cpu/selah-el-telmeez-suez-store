@@ -50,10 +50,10 @@ async function askToti(question) {
   const pending = document.createElement("div"); pending.className = "ai-message"; pending.textContent = "توتي بتفكر…"; messages?.append(pending);
   try {
     if (!await isAuthorizedAdmin()) throw new Error("الدخول لتوتي يتطلب إكمال PIN والتحقق بالبصمة من لوحة الإدارة.");
-    const { data, error } = await storeSupabase.functions.invoke("toti-gemini", { body: { question } });
+    const { data, error } = await storeSupabase.functions.invoke("toti-chat", { body: { message: question } });
     if (error) throw error;
-    if (!data?.answer || typeof data.answer !== "string") throw new Error(data?.error || "لم يصل رد من توتي.");
-    pending.remove(); addMessage(data.answer); speak(data.answer);
+    if (!data?.reply || typeof data.reply !== "string") throw new Error(data?.error || "لم يصل رد من توتي.");
+    pending.remove(); addMessage(data.reply); speak(data.reply);
   } catch (error) {
     pending.remove(); addMessage(error.message || "تعذر الاتصال بتوتي.");
   } finally { busy = false; }
