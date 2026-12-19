@@ -1,6 +1,6 @@
 -- Toti-managed school subject posters.
 -- Public files are immutable-by-path; publishing creates a new object and archives
--- the previous record. No storage DELETE policy is granted by this migration.
+-- the previous record. Only a failed, unpublished private draft can be cleaned up.
 
 create or replace function public.has_store_admin_access()
 returns boolean
@@ -107,6 +107,15 @@ set public = excluded.public,
 drop policy if exists "Verified admins can read own stage poster draft files" on storage.objects;
 create policy "Verified admins can read own stage poster draft files"
   on storage.objects for select to authenticated
+  using (
+    bucket_id = 'store-stage-poster-drafts'
+    and public.has_store_admin_access()
+    and split_part(name, '/', 1) = auth.uid()::text
+  );
+
+drop policy if exists "Verified admins can delete own stage poster draft files" on storage.objects;
+create policy "Verified admins can delete own stage poster draft files"
+  on storage.objects for delete to authenticated
   using (
     bucket_id = 'store-stage-poster-drafts'
     and public.has_store_admin_access()
