@@ -31,6 +31,8 @@ let supabasePublishableKey = "";
 let adminMfaExpiryTimer = null;
 let remoteAdminReady = false;
 let adminInitialized = false;
+let knownSurveyComplaintIds = null;
+let surveyComplaintPollTimer = null;
 
 function readSavedState() {
   try {
@@ -114,6 +116,7 @@ function addRemoteManagementPanel() {
     </div>
     <h3 id="ordersHeading">الطلبات المسجلة (${state.ordersEnabled ? "الاستقبال مفعّل" : "الاستقبال متوقف"})</h3>
     <div class="scroll"><table><thead><tr><th>التاريخ</th><th>العميل</th><th>الهاتف</th><th>الكتب والكميات</th><th>الإجمالي</th></tr></thead><tbody id="remoteOrdersTable"></tbody></table></div>
+    <section class="panel" id="storeSurveyComplaintsPanel"><div class="admin-actions" style="align-items:center;justify-content:space-between"><h3>الشكاوى — استبيان تطوير المنتجات</h3><button class="btn secondary" id="refreshSurveyComplaints" type="button">تحديث الشكاوى</button></div><p id="surveyComplaintsStatus" class="muted" role="status">جارٍ تحميل الشكاوى…</p><div class="scroll"><table><thead><tr><th>التاريخ</th><th>التقييم</th><th>اسم المدرس</th><th>رقم التليفون</th><th>الملاحظة</th></tr></thead><tbody id="surveyComplaintsTable"></tbody></table></div></section>
     <h3>أدوات النصوص الترويجية</h3>
     <p class="muted">أنشئ نصًا جاهزًا للنشر عن الطلبات أو الهدايا أو الكوبونات. راجعي التفاصيل قبل النشر.</p>
     <div class="admin-actions">
@@ -126,6 +129,8 @@ function addRemoteManagementPanel() {
     <button class="btn primary" id="copyPromoText" type="button">نسخ النص</button>`;
   const main = document.querySelector(".admin-wrap");
   main?.insertBefore(panel, main.children[1] || null);
+
+  $("#refreshSurveyComplaints")?.addEventListener("click", () => loadSurveyComplaints(true));
 
   $("#refreshOrders").addEventListener("click", async () => {
     try {
@@ -188,6 +193,38 @@ function addRemoteManagementPanel() {
       alert("تعذر النسخ تلقائيًا. تم تحديد النص؛ انسخيه يدويًا.");
     }
   });
+}
+
+async function loadSurveyComplaints(notifyNew = false) {
+  const status = $("#surveyComplaintsStatus"), table = $("#surveyComplaintsTable");
+  if (!storeSupabase || !table) return;
+  try {
+    const { data, error } = await storeSupabase.from("store_product_surveys")
+      .select("id,rating,comment,teacher_name,teacher_phone,created_at")
+      .lte("rating", 3).order("created_at", { ascending: false }).limit(50);
+    if (error) throw error;
+    const rows = Array.isArray(data) ? data : [], currentIds = new Set(rows.map(row => row.id));
+    if (knownSurveyComplaintIds !== null && notifyNew) rows.filter(row => !knownSurveyComplaintIds.has(row.id)).reverse().forEach(row => {
+      window.dispatchEvent(new CustomEvent("toti:survey-complaint", { detail: {
+        rating: row.rating, teacherName: row.teacher_name, teacherPhone: row.teacher_phone,
+        comment: row.comment, createdAt: row.created_at
+      }}));
+    });
+    knownSurveyComplaintIds = currentIds;
+    table.replaceChildren();
+    rows.forEach(row => {
+      const tr = document.createElement("tr");
+      [new Date(row.created_at).toLocaleString("ar-EG"), row.rating, row.teacher_name, row.teacher_phone, row.comment].forEach(value => {
+        const td = document.createElement("td"); td.textContent = String(value ?? ""); tr.append(td);
+      });
+      table.append(tr);
+    });
+    if (!rows.length) { const tr=document.createElement("tr"), td=document.createElement("td"); td.colSpan=5; td.textContent="لا توجد شكاوى جديدة."; tr.append(td); table.append(tr); }
+    if (status) status.textContent = `عدد الشكاوى المعروضة: ${rows.length}`;
+  } catch (error) {
+    console.error("تعذر تحميل شكاوى استبيان تطوير المنتجات:", error);
+    if (status) status.textContent = "تعذر تحميل الشكاوى. تحقق من صلاحيات المدير واتصال Supabase.";
+  }
 }
 
 function buildPromotionalText(type) {
@@ -298,7 +335,11 @@ async function initializeRemoteManagement() {
     if (!storeSupabase) throw new Error("Supabase client is not initialized.");
     const { data: { session }, error } = await storeSupabase.auth.getSession();
     if (error) throw error;
-    if (session) await loadRemoteStoreData();
+    if (session) {
+      await loadRemoteStoreData();
+      await loadSurveyComplaints(false);
+      if (!surveyComplaintPollTimer) surveyComplaintPollTimer = window.setInterval(() => loadSurveyComplaints(true), 45000);
+    }
     else $("#remoteAdminStatus").textContent =
       "سجّلي الدخول بحساب مدير Supabase لرؤية الطلبات المشتركة وتعديل التارجت.";
   } catch (error) {
