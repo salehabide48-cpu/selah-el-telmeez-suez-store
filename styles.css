@@ -92,3 +92,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .teacher-highlights{grid-column:1/-1;width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .teacher-highlights p{margin:0;padding:9px 11px;border-radius:10px;background:#f4f8fa;font-size:13px;line-height:1.6}
 @media(max-width:650px){.wrap{padding:18px 12px}.products-grid{gap:10px}.teacher-highlights{grid-template-columns:1fr}.section-head{align-items:center}}
+
+/* Toti floating assistant button */
+.ai-assistant-toggle{position:fixed;z-index:40;top:46%;right:12px;bottom:auto;display:flex;align-items:center;gap:7px;border:0;border-radius:999px;padding:12px 15px;background:var(--navy);color:#fff;font:inherit;font-weight:800;box-shadow:0 8px 26px #17324d40;cursor:pointer;writing-mode:horizontal-tb}
+.ai-assistant-toggle span:first-child{font-size:21px;line-height:1}
+.ai-assistant-toggle:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+@media(max-width:650px){.ai-assistant-toggle{top:44%;right:8px;bottom:auto;padding:11px 12px}.ai-assistant{right:10px;bottom:14px;width:calc(100% - 20px);height:min(72vh,560px)}}
