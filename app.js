@@ -417,7 +417,12 @@ async function init() {
       couponsResult.status === "rejected" ? couponsResult.reason : "صيغة ملف الكوبونات غير صحيحة.");
   }
 
-  state.products = Array.isArray(saved?.products) && saved.products.length
+  const savedProductsAreUsable = Array.isArray(saved?.products) &&
+    saved.products.some(product =>
+      Number(product?.stock) > 0 &&
+      Number(product?.price ?? product?.customerPrice) > 0
+    );
+  state.products = savedProductsAreUsable
     ? saved.products
     : Array.isArray(baseProducts) ? baseProducts : [];
   state.coupons = Array.isArray(saved?.coupons)
