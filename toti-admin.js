@@ -3,6 +3,8 @@ import { storeSupabase } from "./store-api.js";
 const $ = (selector) => document.querySelector(selector);
 const toggle = $("#aiAssistantToggle");
 const panel = $("#aiAssistant");
+// Keep the floating assistant attached to the viewport, outside admin panels.
+if (panel && panel.parentElement !== document.body) document.body.append(panel);
 const messages = $("#aiAssistantMessages");
 const form = $("#aiAssistantForm");
 const input = $("#aiAssistantInput");
