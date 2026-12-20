@@ -600,6 +600,7 @@ function changeQuantity(id, amount) {
 }
 
 function openCart() {
+  renderCart();
   cartDrawer?.classList.add("open");
   backdrop?.classList.add("show");
   cartDrawer?.setAttribute("aria-hidden", "false");
