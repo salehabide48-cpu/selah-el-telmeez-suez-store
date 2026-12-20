@@ -35,7 +35,8 @@ async function isAuthorizedAdmin() {
 function populateTotiVoices() {
   if (!voiceSelect || !("speechSynthesis" in window)) return;
   const arabicVoices = window.speechSynthesis.getVoices().filter(voice => /^ar([_-]|$)/i.test(voice.lang));
-  const saved = window.localStorage.getItem("selahTotiVoice") || "";
+  let saved = "";
+  try { saved = window.localStorage.getItem("selahTotiVoice") || ""; } catch (_) {}
   voiceSelect.replaceChildren();
   const automatic = document.createElement("option");
   automatic.value = "";
@@ -58,7 +59,7 @@ function populateTotiVoices() {
 populateTotiVoices();
 if ("speechSynthesis" in window) window.speechSynthesis.addEventListener("voiceschanged", populateTotiVoices);
 voiceSelect?.addEventListener("change", () => {
-  window.localStorage.setItem("selahTotiVoice", voiceSelect.value);
+  try { window.localStorage.setItem("selahTotiVoice", voiceSelect.value); } catch (_) {}
   sayStatus(voiceSelect.value ? "تم اختيار صوت توتي على هذا الجهاز." : "سيُستخدم الصوت العربي الافتراضي على الهاتف.");
 });
 
