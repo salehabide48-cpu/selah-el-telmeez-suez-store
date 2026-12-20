@@ -600,11 +600,13 @@ function changeQuantity(id, amount) {
 }
 
 function openCart() {
+  if (!cartDrawer) return;
   renderCart();
   document.body.classList.add("cart-is-open");
-  cartDrawer?.classList.add("open");
+  cartDrawer.classList.add("open");
   backdrop?.classList.add("show");
-  cartDrawer?.setAttribute("aria-hidden", "false");
+  cartDrawer.setAttribute("aria-hidden", "false");
+  document.querySelector("#cartOpen")?.setAttribute("aria-expanded", "true");
 }
 
 function closeCart() {
@@ -612,6 +614,12 @@ function closeCart() {
   backdrop?.classList.remove("show");
   document.body.classList.remove("cart-is-open");
   cartDrawer?.setAttribute("aria-hidden", "true");
+  document.querySelector("#cartOpen")?.setAttribute("aria-expanded", "false");
+}
+
+function toggleCart() {
+  if (cartDrawer?.classList.contains("open")) closeCart();
+  else openCart();
 }
 
 async function loadJson(url) {
@@ -786,7 +794,7 @@ document.querySelector("#cartItems")?.addEventListener("click", event => {
     renderCart();
   }
 });
-document.querySelector("#cartOpen")?.addEventListener("click", openCart);
+document.querySelector("#cartOpen")?.addEventListener("click", toggleCart);
 document.querySelector("#cartClose")?.addEventListener("click", closeCart);
 backdrop?.addEventListener("click", closeCart);
 document.addEventListener("keydown", event => {
