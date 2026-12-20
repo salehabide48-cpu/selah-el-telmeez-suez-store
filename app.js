@@ -25,6 +25,8 @@ const state = {
 };
 let storeReady = false;
 let awaitingSuggestion = false;
+let appCoupons = [];
+let couponGradeFilter = null;
 
 const productGrid = document.querySelector("#productsGrid");
 const searchInput = document.querySelector("#searchInput");
@@ -187,6 +189,115 @@ function fillFilter(select, values) {
 
 // Class A VIP campaign renderer is maintained in class-a-vip.js; keep this call in the preparatory catalog renderer.
 
+
+function getPrimaryGradeNumber(product) {
+  const value = String(product?.grade || "").trim().toLocaleLowerCase("ar");
+  const aliases = {
+    "الأول": 1, "الاول": 1, "اول": 1, "1": 1, "١": 1,
+    "الثاني": 2, "الثانى": 2, "2": 2, "٢": 2,
+    "الثالث": 3, "3": 3, "٣": 3,
+    "الرابع": 4, "4": 4, "٤": 4,
+    "الخامس": 5, "5": 5, "٥": 5,
+    "السادس": 6, "6": 6, "٦": 6
+  };
+  if (aliases[value]) return aliases[value];
+  const name = String(product?.name || "");
+  const match = name.match(/([1-6١-٦])/);
+  if (match) return Number(match[1].replace(/[١-٦]/g, digit => String("١٢٣٤٥٦".indexOf(digit) + 1)));
+  const words = ["الأول","الثاني","الثالث","الرابع","الخامس","السادس"];
+  const found = words.findIndex(word => name.includes(word));
+  return found >= 0 ? found + 1 : null;
+}
+
+function renderAppCoupons() {
+  const grid = document.querySelector("#appCouponsGrid");
+  if (!grid) return;
+  grid.replaceChildren();
+  if (!appCoupons.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "لا توجد كوبونات منشورة حاليًا.";
+    grid.append(empty);
+    return;
+  }
+  appCoupons.forEach(coupon => {
+    const card = document.createElement("article");
+    card.className = "app-coupon-card";
+    const art = document.createElement("div");
+    art.className = "app-coupon-art";
+    if (coupon.image_url) {
+      const image = document.createElement("img");
+      image.src = coupon.image_url;
+      image.alt = coupon.title || "كوبون تطبيق سلاح التلميذ";
+      image.loading = "lazy";
+      art.append(image);
+    } else {
+      art.textContent = "كوبون سلاح التلميذ";
+    }
+    const body = document.createElement("div");
+    body.className = "app-coupon-body";
+    const title = document.createElement("h3");
+    title.textContent = coupon.title || "كوبون تطبيق سلاح التلميذ";
+    const description = document.createElement("p");
+    description.textContent = coupon.description || "";
+    const meta = document.createElement("div");
+    meta.className = "app-coupon-meta";
+    if (Number(coupon.price) > 0) {
+      const price = document.createElement("strong");
+      price.textContent = `السعر: ${formatPrice(coupon.price)}`;
+      meta.append(price);
+    }
+    if (Number(coupon.discount_percent) > 0) {
+      const discount = document.createElement("span");
+      discount.textContent = `خصم ${Number(coupon.discount_percent)}٪`;
+      meta.append(discount);
+    }
+    const stock = document.createElement("small");
+    stock.className = "app-coupon-stock";
+    const available = Math.max(0, Number(coupon.stock) || 0);
+    stock.textContent = available > 0 ? `المتاح: ${available} كوبون` : "نفد المخزون حاليًا";
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "btn primary";
+    action.disabled = available <= 0;
+    if (coupon.id === "primary-1-3") {
+      action.textContent = "استعرض مواد الصفوف 1–3";
+      action.dataset.couponGrades = "1,2,3";
+    } else if (coupon.id === "primary-4-6") {
+      action.textContent = "استعرض مواد الصفوف 4–6";
+      action.dataset.couponGrades = "4,5,6";
+    } else {
+      action.textContent = "استفسر عن الكوبون";
+      action.dataset.couponWhatsapp = "single-subject";
+    }
+    body.append(title, description, meta, stock, action);
+    card.append(art, body);
+    grid.append(card);
+  });
+}
+
+async function loadAppCoupons() {
+  const grid = document.querySelector("#appCouponsGrid");
+  try {
+    const { storeSupabase } = await import("./store-api.js");
+    const { data, error } = await storeSupabase.from("store_app_coupons")
+      .select("id,title,description,price,discount_percent,stock,image_url,sort_order")
+      .eq("active", true).order("sort_order", { ascending: true });
+    if (error) throw error;
+    appCoupons = Array.isArray(data) ? data : [];
+    renderAppCoupons();
+  } catch (error) {
+    console.error("تعذر تحميل كوبونات التطبيق:", error);
+    if (grid) {
+      grid.replaceChildren();
+      const message = document.createElement("p");
+      message.className = "muted";
+      message.textContent = "تعذر تحميل عروض الكوبونات حاليًا.";
+      grid.append(message);
+    }
+  }
+}
+
 function renderProducts() {
   if (!productGrid) return;
   const query = (searchInput?.value || "").trim().toLocaleLowerCase("ar");
@@ -196,7 +307,8 @@ function renderProducts() {
   const filtered = available.filter(product =>
     (!query || `${product.name || ""} ${product.subject || ""} ${product.grade || ""}`.toLocaleLowerCase("ar").includes(query)) &&
     (!stage || product.stage === stage) &&
-    (!subject || product.subject === subject)
+    (!subject || product.subject === subject) &&
+    (!couponGradeFilter || couponGradeFilter.includes(getPrimaryGradeNumber(product)))
   );
 
   const counter = document.querySelector("#booksCounter");
@@ -204,29 +316,44 @@ function renderProducts() {
   productGrid.replaceChildren();
 
   const isPreparatory = product => ["إعدادي", "اعدادي", "preparatory"].includes(String(product.stage || "").trim().toLocaleLowerCase("ar"));
-  const preparatorySelected = isPreparatory({ stage });
-  const shouldShowClassAVip = !query && (preparatorySelected || filtered.some(isPreparatory));
-
+  const isPrimary = product => ["ابتدائي", "ابتدائى", "primary"].includes(String(product.stage || "").trim().toLocaleLowerCase("ar"));
+  const isEnglish = product => /(إنجليزي|انجليزي|لغة إنجليزية|لغة انجليزية|english)/i.test(String(product.subject || "") + " " + String(product.name || ""));
+  const hasPreparatory = !query && filtered.some(isPreparatory);
+  const shouldShowClassAVip = hasPreparatory || (!query && preparatorySelected);
+  const slotLabels = {
+    "primary-english-before": "موضع بوستر كتب اللغة الإنجليزية للمرحلة الابتدائية",
+    "primary-before": "موضع بوستر كتب المرحلة الابتدائية",
+    "preparatory-before": "موضع بوستر كتب المرحلة الإعدادية",
+    "preparatory-after": "موضع بوستر بعد كتب المرحلة الإعدادية"
+  };
+  const insertedSlots = new Set();
+  const appendPosterSlot = key => {
+    if (insertedSlots.has(key)) return;
+    const slot = document.createElement("div");
+    slot.className = "stage-poster-slot";
+    slot.dataset.posterSlot = key;
+    slot.setAttribute("aria-label", slotLabels[key]);
+    productGrid.append(slot);
+    insertedSlots.add(key);
+  };
   if (!filtered.length) {
-    if (shouldShowClassAVip) productGrid.append(createClassAVipCard());
     const empty = document.createElement("p");
     empty.className = "empty";
-    empty.textContent = available.length
-      ? "لا توجد كتب تطابق البحث."
-      : "لا توجد كتب متاحة للشراء حاليًا.";
+    empty.textContent = available.length ? "لا توجد كتب تطابق البحث." : "لا توجد كتب متاحة للشراء حاليًا.";
     productGrid.append(empty);
     return;
   }
-
-  let classAVipInserted = false;
-  filtered.forEach(product => {
-    if (shouldShowClassAVip && !classAVipInserted && isPreparatory(product)) {
-      productGrid.append(createClassAVipCard());
-      classAVipInserted = true;
-    }
+  const lastPreparatoryIndex = shouldShowClassAVip ? filtered.reduce((last, product, index) => isPreparatory(product) ? index : last, -1) : -1;
+  filtered.forEach((product, index) => {
+    if (!query && isPrimary(product) && isEnglish(product)) appendPosterSlot("primary-english-before");
+    if (!query && isPrimary(product)) appendPosterSlot("primary-before");
+    if (!query && isPreparatory(product)) appendPosterSlot("preparatory-before");
     productGrid.append(createProductCard(product));
+    if (index === lastPreparatoryIndex) {
+      productGrid.append(createClassAVipCard());
+      appendPosterSlot("preparatory-after");
+    }
   });
-  if (shouldShowClassAVip && !classAVipInserted) productGrid.prepend(createClassAVipCard());
 }
 
 function renderGiftProducts() {
@@ -469,6 +596,7 @@ async function init() {
 
   try {
     const { storeSupabase } = await import("./store-api.js");
+    await loadAppCoupons();
     const { data, error } = await storeSupabase.rpc("storefront_orders_enabled");
     if (error) throw error;
     state.ordersEnabled = data === true;
@@ -511,6 +639,39 @@ async function init() {
 
 
 }
+
+
+document.querySelector("#appCouponsGrid")?.addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button || button.disabled) return;
+  if (button.dataset.couponGrades) {
+    couponGradeFilter = button.dataset.couponGrades.split(",").map(Number);
+    if (searchInput) searchInput.value = "";
+    if (subjectFilter) subjectFilter.value = "";
+    if (stageFilter) {
+      const primaryStage = state.products.find(product =>
+        ["ابتدائي", "ابتدائى", "primary"].includes(String(product.stage || "").trim().toLocaleLowerCase("ar"))
+      )?.stage;
+      stageFilter.value = primaryStage || "";
+    }
+    const status = document.querySelector("#couponFilterStatus");
+    if (status) status.textContent = `تعرض الآن مواد الصفوف: ${couponGradeFilter.join("، ")}`;
+    const clear = document.querySelector("#clearCouponGradeFilter");
+    if (clear) clear.hidden = false;
+    renderProducts();
+    document.querySelector("#catalog")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  } else if (button.dataset.couponWhatsapp) {
+    openWhatsapp("أرغب في الاستفسار عن كوبون المادة الواحدة بسعر 20 جنيه وخصم 60% والهدايا المتاحة للطلاب.");
+  }
+});
+document.querySelector("#clearCouponGradeFilter")?.addEventListener("click", () => {
+  couponGradeFilter = null;
+  const status = document.querySelector("#couponFilterStatus");
+  if (status) status.textContent = "";
+  const clear = document.querySelector("#clearCouponGradeFilter");
+  if (clear) clear.hidden = true;
+  renderProducts();
+});
 
 searchInput?.addEventListener("input", renderProducts);
 stageFilter?.addEventListener("change", renderProducts);

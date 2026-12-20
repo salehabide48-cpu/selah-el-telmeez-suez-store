@@ -44,6 +44,15 @@ function speak(text) {
   utterance.onerror = () => { speaking = false; };
   window.speechSynthesis.speak(utterance);
 }
+window.addEventListener("toti:survey-complaint", event => {
+  const c = event.detail || {};
+  const message = `تنبيه يا فندم: وصلت شكوى جديدة من المدرس ${c.teacherName || "بدون اسم"}، رقم التليفون ${c.teacherPhone || "غير مسجل"}، التقييم ${c.rating || ""} من 5. الملاحظة: ${c.comment || "لا توجد ملاحظة"}`;
+  addMessage(message);
+  toggle?.classList.add("has-alert");
+  toggle?.setAttribute("aria-label", "توتي — توجد شكوى جديدة");
+  speak(message);
+});
+
 async function askToti(question) {
   if (busy || !question.trim()) return;
   busy = true; addMessage(question, true);
