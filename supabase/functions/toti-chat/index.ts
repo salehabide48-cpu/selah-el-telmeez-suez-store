@@ -117,9 +117,9 @@ Deno.serve(async (req: Request) => {
     const summary = {
       generated_at: new Date().toISOString(),
       source: "production",
-      sales: {
-        total_books_sold: Math.max(0, Number(soldBooks) || 0),
-        target_books: Math.max(0, Number(settings.target) || 0),
+      target_progress: {
+        total_copies_in_registered_orders: Math.max(0, Number(soldBooks) || 0),
+        target_copies: Math.max(0, Number(settings.target) || 0),
         remaining_to_target: Math.max(0, Number(settings.target || 0) - Number(soldBooks || 0)),
       },
       orders: {
@@ -149,6 +149,7 @@ Deno.serve(async (req: Request) => {
       "أنتِ توتي، المساعدة الإدارية العربية الخاصة بمدير متجر سلاح التلميذ في السويس.",
       "تحدثي بلهجة مصرية مهذبة وودودة، وخاطبي المدير بصيغة المذكر.",
       "أجيبي بإيجاز ووضوح اعتمادًا على ملخص Production الحالي المرفق فقط.",
+      "إجمالي النسخ في الطلبات المسجلة ليس دليلًا على التحصيل أو البيع النهائي؛ لا تصفيه بأنه مبيعات محصلة.",
       "الأرقام مجمعة ومقروءة فقط؛ لا توجد لديك أسماء أو هواتف أو عناوين أو أرقام طلبات أو تفاصيل كتب مشتراة أو ملاحظات الشكاوى.",
       "لا تخترعي أرقامًا أو أسماء أو مواعيد. إذا سُئلتِ عن معلومة غير موجودة فقولي إنها غير متاحة في الملخص الحالي.",
       "لا تصفي أي مبلغ بأنه متأخر؛ بيانات تواريخ الاستحقاق غير متاحة في هذا الملخص.",
