@@ -9,17 +9,17 @@
   panel.id = "totiVoicePanel";
   panel.innerHTML = [
     "<h2>توتي – المساعدة الصوتية الذكية</h2>",
-    "<p class='muted'>اكتب لتوتي أو اضغط على ميكروفون لوحة مفاتيح Google (Gboard) لإملاء رسالتك بالعربية، ثم راجع النص واضغط إرسال.</p>",
+    "<p class='muted'>اكتب لتوتي أو استخدم ميكروفون Gboard. ويمكنك تفعيل الإرسال التلقائي لإرسال النص بعد توقف الإملاء واستقراره لمدة 2.5 ثانية.</p>",
     "<div class='admin-actions'><button class='btn primary' id='totiStart' type='button'>بدء توتي</button><button class='btn secondary' id='totiStop' type='button' disabled>إنهاء جلسة توتي</button></div>",
     "<p id='totiVoiceStatus' class='muted' role='status' aria-live='polite'>توتي متوقفة. لن يُطلب إذن الميكروفون من الصفحة.</p>",
     "<div id='totiComposer' hidden>",
     "<label for='totiInput'>رسالتك إلى توتي</label>",
     "<textarea id='totiInput' rows='3' style='width:100%;margin-top:8px' placeholder='اكتب رسالتك، أو افتح ميكروفون Gboard وامْلِ كلامك هنا.'></textarea>",
-    "<div class='admin-actions' style='margin-top:10px'><button class='btn primary' id='totiSend' type='button'>إرسال إلى توتي</button></div>",
+    "<div class='admin-actions' style='margin-top:10px'><button class='btn primary' id='totiSend' type='button'>إرسال إلى توتي</button><label class='muted' style='display:flex;align-items:center;gap:7px'><input id='totiAutoSend' type='checkbox'> إرسال تلقائي بعد توقف الإملاء (2.5 ثانية)</label></div>",
     "</div>",
     "<label for='totiReply' style='display:block;margin-top:12px'>رد توتي</label>",
     "<textarea id='totiReply' rows='4' readonly style='width:100%;margin-top:8px' placeholder='سيظهر رد توتي هنا.'></textarea>",
-    "<small class='muted'>طريقة الصوت: Gboard يحوّل كلامك إلى نص داخل الخانة؛ لا تستخدم الصفحة واجهة تسجيل أو تعرّف صوتي مستقلة. بعد الضغط على إرسال، يُرسل النص فقط إلى Gemini عبر وظيفة Supabase المؤمّنة. لا ترسل بيانات العملاء أو أرقام هواتفهم أو كلمات المرور أو رموز PIN أو مفاتيح API. توتي في هذه المرحلة للمحادثة والإرشاد فقط، ولا تقرأ الطلبات أو تعدّل بيانات المتجر أو تنفذ عمليات.</small>"
+    "<small class='muted'>طريقة الصوت: Gboard يحوّل كلامك إلى نص داخل الخانة؛ لا تستخدم الصفحة واجهة تسجيل أو تعرّف صوتي مستقلة. عند تفعيل الإرسال التلقائي، يُرسل النص بعد استقراره 2.5 ثانية من آخر تعديل؛ وقد يرسل النص المكتوب يدويًا أيضًا. يمكنك إيقافه في أي وقت. يُرسل النص فقط إلى Gemini عبر وظيفة Supabase المؤمّنة. لا ترسل بيانات العملاء أو أرقام هواتفهم أو كلمات المرور أو رموز PIN أو مفاتيح API. توتي في هذه المرحلة للمحادثة والإرشاد فقط، ولا تقرأ الطلبات أو تعدّل بيانات المتجر أو تنفذ عمليات.</small>"
   ].join("");
   host.insertAdjacentElement("afterend", panel);
 
@@ -30,11 +30,14 @@
   const composer = panel.querySelector("#totiComposer");
   const input = panel.querySelector("#totiInput");
   const replyBox = panel.querySelector("#totiReply");
+  const autoSendToggle = panel.querySelector("#totiAutoSend");
   const CHAT_URL = "https://ysqmjfwddmztwtpwfnma.supabase.co/functions/v1/toti-chat";
 
   let supabase = null;
   let active = false;
   let processing = false;
+  let autoSendTimer = null;
+  let pendingAutoText = "";
 
   function setStatus(message) {
     status.textContent = message;
@@ -113,8 +116,32 @@
     return result.reply.trim();
   }
 
-  async function sendMessage() {
+  function clearAutoSendTimer() {
+    if (autoSendTimer !== null) window.clearTimeout(autoSendTimer);
+    autoSendTimer = null;
+    pendingAutoText = "";
+  }
+
+  function scheduleAutoSend() {
+    clearAutoSendTimer();
+    if (!active || processing || !autoSendToggle.checked) return;
+    const candidate = input.value.trim();
+    if (!candidate) return;
+    pendingAutoText = candidate;
+    setStatus("الإرسال التلقائي مفعّل. سيتم إرسال النص إذا ظل دون تغيير لمدة 2.5 ثانية…");
+    autoSendTimer = window.setTimeout(() => {
+      autoSendTimer = null;
+      const stableText = input.value.trim();
+      if (active && autoSendToggle.checked && !processing && stableText && stableText === pendingAutoText) {
+        sendMessage("auto");
+      }
+      pendingAutoText = "";
+    }, 2500);
+  }
+
+  async function sendMessage(source) {
     if (!active || processing) return;
+    clearAutoSendTimer();
     const message = input.value.trim();
     if (!message) {
       setStatus("اكتب رسالتك أو أمْلِها باستخدام ميكروفون Gboard أولًا.");
@@ -125,7 +152,7 @@
     processing = true;
     sendButton.disabled = true;
     startButton.disabled = true;
-    setStatus("وصلت رسالتك. توتي بتفكر في الرد…");
+    setStatus(source === "auto" ? "تم إرسال الإملاء تلقائيًا. توتي بتفكر في الرد…" : "وصلت رسالتك. توتي بتفكر في الرد…");
 
     try {
       const reply = await askToti(message);
@@ -147,6 +174,7 @@
 
   function stop() {
     active = false;
+    clearAutoSendTimer();
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     composer.hidden = true;
     startButton.disabled = false;
@@ -166,7 +194,7 @@
       stopButton.disabled = false;
       sendButton.disabled = false;
       replyBox.value = "";
-      setStatus("توتي جاهزة. اضغط ميكروفون Gboard داخل خانة الرسالة، ثم اضغط إرسال.");
+      setStatus("توتي جاهزة. استخدم ميكروفون Gboard. ويمكنك تفعيل الإرسال التلقائي من المربع أسفل خانة الرسالة.");
       input.focus();
     } catch (error) {
       startButton.disabled = false;
@@ -174,11 +202,17 @@
     }
   });
 
-  sendButton.addEventListener("click", sendMessage);
+  sendButton.addEventListener("click", () => sendMessage("manual"));
+  autoSendToggle.addEventListener("change", () => {
+    clearAutoSendTimer();
+    if (autoSendToggle.checked) scheduleAutoSend();
+    else if (active) setStatus("تم إيقاف الإرسال التلقائي. يمكنك الإرسال يدويًا.");
+  });
+  input.addEventListener("input", scheduleAutoSend);
   input.addEventListener("keydown", event => {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      sendMessage();
+      sendMessage("manual");
     }
   });
   stopButton.addEventListener("click", stop);
