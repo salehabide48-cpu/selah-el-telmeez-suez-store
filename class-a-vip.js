@@ -35,7 +35,7 @@ function createClassAVipCard() {
 
   const contact = document.createElement("a");
   contact.className = "btn class-a-vip-cta";
-  contact.href = "https://wa.me/?text=" + encodeURIComponent("مرحبًا، أرغب في الاستفسار عن التسجيل في برنامج Class A VIP للمدرسين، وشروط اختيار هدية المدرس وهدايا 400 طالب.");
+  contact.href = "https://wa.me/201011887967?text=" + encodeURIComponent("مرحبًا، أرغب في الاستفسار عن التسجيل في برنامج Class A VIP للمدرسين، وشروط اختيار هدية المدرس وهدايا 400 طالب.");
   contact.target = "_blank";
   contact.rel = "noopener";
   contact.textContent = "استفسر عن التسجيل";
