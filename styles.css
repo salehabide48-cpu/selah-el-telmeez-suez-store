@@ -170,3 +170,35 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .app-coupon-active{display:flex!important;align-items:center;gap:8px}
 @media(max-width:650px){.app-coupon-admin-card{grid-template-columns:1fr}.app-coupon-admin-preview{height:120px}.app-coupon-admin-numbers{grid-template-columns:1fr 1fr}}
 @media(prefers-reduced-motion:reduce){.coupon-marquee-track{animation:none}}
+
+
+/* Storefront readability and stage-specific poster placements */
+.storefront-page{font-size:17px}
+.storefront-page .hero p,.storefront-page .feature-row small,.storefront-page .intro-note{font-size:16px;line-height:1.8}
+.storefront-page .section-head h2{font-size:clamp(23px,3vw,31px)}
+.storefront-page .product-title{font-size:18px;line-height:1.65}
+.storefront-page .product-body .muted{font-size:14px;line-height:1.7}
+.storefront-page .price{font-size:21px}
+.storefront-page .old-price{font-size:14px}
+.storefront-page .product-body .btn,.storefront-page .cart-foot .btn{font-size:16px}
+.storefront-page .cart-foot label{font-size:15px}
+.storefront-page .payment-details,.storefront-page .gift-rewards{font-size:15px;line-height:1.8}
+.storefront-page .filters input,.storefront-page .filters select{font-size:16px}
+.stage-poster-slot{grid-column:1/-1;width:100%;min-width:0;margin:8px 0;overflow:hidden;border-radius:16px;background:#fff7e7;border:1px solid #f2d58a;box-shadow:0 8px 22px #17324d12}
+.stage-poster-slot img{display:block;width:100%;max-height:260px;object-fit:cover;border-radius:14px}
+.coupon-buy-button{background:linear-gradient(120deg,#f4b41a,#ff7b54 55%,#a52a75);color:#fff;box-shadow:0 5px 14px #a52a7540}
+.stage-poster-admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:14px}
+.stage-poster-admin-card{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.stage-poster-admin-preview{width:100%;height:150px;object-fit:contain;background:#f4f6f8;border-radius:10px}
+.stage-poster-admin-preview[hidden]{display:none}
+.stage-poster-admin-fields{display:grid;gap:10px}
+.stage-poster-admin-fields h4{margin:0;color:var(--navy);font-size:17px}
+.stage-poster-admin-fields label{display:grid;gap:5px;font-weight:800}
+.stage-poster-admin-fields input:not([type=checkbox]){width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit}
+@media(max-width:650px){
+ .storefront-page{font-size:16px}
+ .storefront-page .product-title{font-size:16px!important}
+ .storefront-page .product-body .muted{font-size:13px}
+ .storefront-page .product-body .btn{font-size:15px}
+ .stage-poster-slot img{max-height:190px}
+}
