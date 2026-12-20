@@ -57,9 +57,11 @@ grant select on table public.store_inventory_movements to authenticated;
 drop policy if exists "MFA verified admins can view inventory movements" on public.store_inventory_movements;
 create policy "MFA verified admins can view inventory movements"
   on public.store_inventory_movements for select to authenticated
-  using (public.has_store_admin_mfa());
+  using (public.is_store_admin() and public.has_store_admin_mfa());
 
 -- The request is stored as a draft invoice. It does not decrement inventory or count toward the target.
+-- Remove both the previous UUID-returning signature and the older legacy signature.
+drop function if exists public.submit_store_order(text, text, text, text, jsonb);
 drop function if exists public.submit_store_order(uuid, text, text, text, text, jsonb);
 create function public.submit_store_order(
   p_request_id uuid,
