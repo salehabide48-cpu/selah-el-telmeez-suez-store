@@ -15,10 +15,12 @@ alter table public.store_orders
   add column if not exists inventory_deducted boolean not null default false;
 
 -- Preserve the two existing historical orders in the sales target without retroactively changing stock.
+-- Older staging/production order states represent orders already accepted by the former workflow.
+-- Preserve them in sales history without retroactively changing inventory.
 update public.store_orders
 set status = 'approved',
     approved_at = coalesce(approved_at, created_at)
-where status = 'pending_approval'
+where status in ('pending','invoice_sent','pending_approval')
   and approved_at is null
   and rejected_at is null
   and created_at < now();
@@ -386,6 +388,14 @@ create table if not exists public.store_cash_drawer_movements (
   created_at timestamptz not null default now(),
   idempotency_key uuid
 );
+-- Staging may already contain the original drawer tables; extend them without dropping history.
+alter table public.store_cash_drawer_movements
+  add column if not exists related_order_id uuid references public.store_orders(id);
+alter table public.store_cash_drawer_movements
+  drop constraint if exists store_cash_drawer_movements_movement_type_check;
+alter table public.store_cash_drawer_movements
+  add constraint store_cash_drawer_movements_movement_type_check
+  check (movement_type in ('cash_collection','expense','deposit','withdrawal','refund','adjustment','order_cash_receipt'));
 create unique index if not exists store_cash_drawer_movement_idempotency_uidx
   on public.store_cash_drawer_movements(idempotency_key) where idempotency_key is not null;
 create index if not exists store_cash_drawer_movements_session_created_idx
