@@ -695,3 +695,52 @@ body.cart-is-open{overflow:hidden}
     padding:16px!important;border-radius:16px 0 0 16px!important;
   }
 }
+
+
+/* Mobile readability pass: consistent text sizing and touch targets */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{font-size:16px}
+button,a,input,select,textarea{touch-action:manipulation}
+@media(max-width:650px){
+  body{font-size:16px;line-height:1.7}
+  .topbar{padding:10px 12px;gap:10px;flex-wrap:wrap}
+  .brand{min-width:0;gap:8px}
+  .brand b{font-size:16px!important}
+  .brand small{font-size:12px!important}
+  .brand-mark{width:38px;height:38px;flex:0 0 38px;font-size:21px}
+  .btn,.cart-open-btn{min-height:44px;font-size:15px;padding:10px 13px}
+  .hero{padding:30px 14px 34px}
+  .hero h1{font-size:clamp(25px,7vw,32px);line-height:1.35}
+  .hero p,.intro-note{font-size:15px;line-height:1.8}
+  .wrap{padding:18px 12px}
+  .section-head{align-items:flex-start;flex-wrap:wrap;gap:8px}
+  .section-head h2{font-size:21px;line-height:1.45}
+  .filters{grid-template-columns:minmax(0,1fr);gap:9px;padding:12px}
+  input,select,textarea{font-size:16px!important;min-height:44px}
+  .products-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .product-body{padding:10px}
+  .product-title{font-size:16px!important;line-height:1.55}
+  .product-body .muted,.muted{font-size:14px;line-height:1.65}
+  .price{font-size:19px}
+  .old-price{font-size:13px}
+  .product-body .btn{width:100%;font-size:14px;min-height:44px;padding:9px 6px}
+  .feature-row{grid-template-columns:1fr;gap:10px}
+  .feature-row article{padding:13px}
+  .coupon-banner,.teacher-banner{padding:15px;gap:10px;flex-direction:column;align-items:stretch}
+  .coupon-banner .btn,.teacher-banner .btn{width:100%;white-space:normal}
+  .admin-wrap{padding:12px!important}
+  .panel{padding:12px!important}
+  .admin-auth-backdrop{padding:12px}
+  .admin-auth-modal{width:100%;max-height:calc(100dvh - 24px);overflow:auto;padding:18px}
+  .admin-auth-modal h2{font-size:20px;line-height:1.5}
+  .admin-auth-modal label,.field label{font-size:14px}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat{padding:11px}
+  .stat b{font-size:20px}
+  .scroll{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+}
+@media(max-width:380px){
+  .products-grid{grid-template-columns:1fr}
+  .product-cover-frame{height:200px}
+  .stats{grid-template-columns:1fr}
+}
