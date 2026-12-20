@@ -793,10 +793,10 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
     renderCart();
   } catch (error) {
     console.error("تعذر تسجيل طلب المتجر:", error);
-    alert("لم يتم تأكيد الطلب أو إرساله إلى واتساب لأن تسجيله في النظام لم ينجح. راجع اتصال الإنترنت ثم اضغط تأكيد الطلب مرة أخرى؛ سيُعاد استخدام رقم المحاولة لمنع تكرار الطلب.");
+    alert("لم يتم إرسال الطلب للمراجعة لأن تسجيله في النظام لم ينجح. راجع اتصال الإنترنت وحاول مرة أخرى؛ سيُعاد استخدام رقم المحاولة لمنع تكرار الطلب.");
   } finally {
     checkoutButton.disabled = state.ordersEnabled === false;
-    checkoutButton.textContent = "تأكيد الطلب عبر واتساب";
+    checkoutButton.textContent = "إرسال الطلب للمراجعة";
   }
 });
 
