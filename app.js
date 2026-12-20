@@ -29,6 +29,7 @@ let appCoupons = [];
 let appCouponsLoaded = false;
 let stagePosters = [];
 let couponGradeFilter = null;
+let storeCategoryFilter = "";
 
 const productGrid = document.querySelector("#productsGrid");
 const searchInput = document.querySelector("#searchInput");
@@ -375,20 +376,27 @@ function renderProducts() {
   const stage = stageFilter?.value || "";
   const subject = subjectFilter?.value || "";
   const available = getAvailableProducts();
-  const filtered = available.filter(product =>
-    (!query || `${product.name || ""} ${product.subject || ""} ${product.grade || ""}`.toLocaleLowerCase("ar").includes(query)) &&
-    (!stage || product.stage === stage) &&
-    (!subject || product.subject === subject) &&
-    (!couponGradeFilter || couponGradeFilter.includes(getPrimaryGradeNumber(product)))
-  );
-
-  const counter = document.querySelector("#booksCounter");
-  if (counter) counter.textContent = `${filtered.length} كتاب متاح`;
-  productGrid.replaceChildren();
-
   const isPreparatory = product => ["إعدادي", "اعدادي", "preparatory"].includes(String(product.stage || "").trim().toLocaleLowerCase("ar"));
   const isPrimary = product => ["ابتدائي", "ابتدائى", "primary"].includes(String(product.stage || "").trim().toLocaleLowerCase("ar"));
   const isEnglish = product => /(إنجليزي|انجليزي|لغة إنجليزية|لغة انجليزية|english)/i.test(String(product.subject || "") + " " + String(product.name || ""));
+  const matchesStoreCategory = product => {
+    if (storeCategoryFilter === "primary") return isPrimary(product);
+    if (storeCategoryFilter === "preparatory") return isPreparatory(product);
+    if (storeCategoryFilter === "english") return isEnglish(product);
+    return true;
+  };
+  const filtered = available.filter(product =>
+    (!query || (String(product.name || "") + " " + String(product.subject || "") + " " + String(product.grade || "")).toLocaleLowerCase("ar").includes(query)) &&
+    (!stage || product.stage === stage) &&
+    (!subject || product.subject === subject) &&
+    (!couponGradeFilter || couponGradeFilter.includes(getPrimaryGradeNumber(product))) &&
+    matchesStoreCategory(product)
+  );
+
+  const counter = document.querySelector("#booksCounter");
+  if (counter) counter.textContent = filtered.length + " كتاب متاح";
+  productGrid.replaceChildren();
+
   const hasPreparatory = !query && filtered.some(isPreparatory);
   const shouldShowClassAVip = hasPreparatory || (!query && preparatorySelected);
   const slotLabels = {
@@ -410,7 +418,7 @@ function renderProducts() {
   if (!filtered.length) {
     const empty = document.createElement("p");
     empty.className = "empty";
-    empty.textContent = available.length ? "لا توجد كتب تطابق البحث." : "لا توجد كتب متاحة للشراء حاليًا.";
+    empty.textContent = available.length ? "لا توجد كتب تطابق القسم أو البحث." : "لا توجد كتب متاحة للشراء حاليًا.";
     productGrid.append(empty);
     return;
   }
@@ -428,6 +436,22 @@ function renderProducts() {
   applyStagePosters();
 }
 
+document.querySelectorAll("[data-store-category]").forEach(button => {
+  button.addEventListener("click", () => {
+    storeCategoryFilter = button.dataset.storeCategory || "";
+    couponGradeFilter = null;
+    if (searchInput) searchInput.value = "";
+    if (stageFilter) stageFilter.value = "";
+    if (subjectFilter) subjectFilter.value = "";
+    const couponStatus = document.querySelector("#couponFilterStatus");
+    if (couponStatus) couponStatus.textContent = "";
+    const clearCoupon = document.querySelector("#clearCouponGradeFilter");
+    if (clearCoupon) clearCoupon.hidden = true;
+    document.querySelectorAll("[data-store-category]").forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+    renderProducts();
+    document.querySelector("#catalog")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+});
 function renderGiftProducts() {
   const section = document.querySelector("#giftSection");
   const grid = document.querySelector("#giftProductsGrid");
@@ -766,9 +790,9 @@ document.querySelector("#clearCouponGradeFilter")?.addEventListener("click", () 
   renderProducts();
 });
 
-searchInput?.addEventListener("input", renderProducts);
-stageFilter?.addEventListener("change", renderProducts);
-subjectFilter?.addEventListener("change", renderProducts);
+searchInput?.addEventListener("input", () => { storeCategoryFilter = ""; renderProducts(); });
+stageFilter?.addEventListener("change", () => { storeCategoryFilter = ""; renderProducts(); });
+subjectFilter?.addEventListener("change", () => { storeCategoryFilter = ""; renderProducts(); });
 productGrid?.addEventListener("click", event => {
   const button = event.target.closest("[data-add]");
   if (button) addToCart(button.dataset.add);
