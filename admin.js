@@ -117,6 +117,16 @@ function addRemoteManagementPanel() {
       <div class="admin-actions"><label>قيمة المصروف <input id="drawerExpenseAmount" type="number" min="0.01" step="0.01"></label><label>بيان المصروف <input id="drawerExpenseDescription" type="text" maxlength="500"></label><button class="btn secondary" id="addDrawerExpense" type="button" disabled>تسجيل مصروف</button></div>
       <p class="muted">لا يُسجل أي قبض تلقائيًا. تسجيل المقبوض النقدي يتطلب تأكيد استلامه فعليًا.</p>
     </section>
+    <section class="panel" id="stagePostersAdmin">
+      <h3>توزيع بانرات المراحل</h3>
+      <p class="muted">ارفع بانرًا مستقلًا لكل موضع. يظهر بانر الإنجليزي قبل كتب اللغة الإنجليزية الابتدائية، وبانر الابتدائي قبل بقية كتب الابتدائي، وبانر الإعدادي قبل كتب الإعدادي.</p>
+      <div class="grid">
+        <div class="field"><label>بانر اللغة الإنجليزية – ابتدائي</label><img class="banner-preview" data-poster-preview="primary-english-before" hidden><input type="file" accept="image/png,image/jpeg,image/webp" data-poster-file="primary-english-before"><button class="btn primary" type="button" data-poster-save="primary-english-before">حفظ بانر الإنجليزي</button><button class="btn secondary" type="button" data-poster-remove="primary-english-before">إخفاء البانر</button></div>
+        <div class="field"><label>بانر المرحلة الابتدائية</label><img class="banner-preview" data-poster-preview="primary-before" hidden><input type="file" accept="image/png,image/jpeg,image/webp" data-poster-file="primary-before"><button class="btn primary" type="button" data-poster-save="primary-before">حفظ بانر الابتدائي</button><button class="btn secondary" type="button" data-poster-remove="primary-before">إخفاء البانر</button></div>
+        <div class="field"><label>بانر المرحلة الإعدادية</label><img class="banner-preview" data-poster-preview="preparatory-before" hidden><input type="file" accept="image/png,image/jpeg,image/webp" data-poster-file="preparatory-before"><button class="btn primary" type="button" data-poster-save="preparatory-before">حفظ بانر الإعدادي</button><button class="btn secondary" type="button" data-poster-remove="preparatory-before">إخفاء البانر</button></div>
+      </div>
+      <p id="stagePostersAdminStatus" class="muted" role="status">جارٍ تحميل البانرات…</p>
+    </section>
     <div class="admin-actions">
       <button class="btn secondary" id="toggleOrders" type="button" disabled>تفعيل/إيقاف الطلبات</button>
       <button class="btn secondary" id="refreshOrders" type="button" disabled>تحديث الطلبات والمبيعات</button>
@@ -168,6 +178,45 @@ function addRemoteManagementPanel() {
     if(!confirm("تأكيد إغلاق درج الخزينة بعد الجرد؟"))return;
     try{const {data,error}=await storeSupabase.rpc("admin_close_cash_drawer",{p_counted_balance:amount});if(error)throw error;alert("تم إغلاق الدرج. الرصيد الدفتري المتوقع: "+formatPrice(data));await loadCashDrawerSummary();}
     catch(error){alert(error.message||"تعذر إغلاق الدرج.");}
+  });
+  $("#stagePostersAdmin")?.addEventListener("change", event => {
+    const input=event.target.closest("[data-poster-file]");if(!input)return;
+    const file=input.files?.[0];if(!file)return;
+    const preview=$(`[data-poster-preview="${input.dataset.posterFile}"]`);
+    if(preview){preview.src=URL.createObjectURL(file);preview.hidden=false;}
+  });
+  $("#stagePostersAdmin")?.addEventListener("click", async event => {
+    const save=event.target.closest("[data-poster-save]");
+    const remove=event.target.closest("[data-poster-remove]");
+    const slot=(save||remove)?.dataset.posterSave || (save||remove)?.dataset.posterRemove;
+    if(!slot)return;
+    const status=$("#stagePostersAdminStatus");
+    try{
+      const {data:{user},error:userError}=await storeSupabase.auth.getUser();
+      if(userError||!user)throw new Error("جلسة المدير غير متاحة.");
+      if(remove){
+        const {error}=await storeSupabase.from("store_stage_posters").update({active:false,updated_at:new Date().toISOString(),updated_by:user.id}).eq("slot_key",slot);
+        if(error)throw error;
+        if(status)status.textContent="تم إخفاء البانر من واجهة العملاء.";
+      }else{
+        const input=$(`[data-poster-file="${slot}"]`),file=input?.files?.[0];
+        if(!file)throw new Error("اختر صورة البانر أولًا.");
+        if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>5*1024*1024)throw new Error("الصورة يجب أن تكون PNG أو JPG أو WebP وبحجم لا يتجاوز 5 ميجابايت.");
+        save.disabled=true;
+        const extension=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg";
+        const path=`${user.id}/posters/${slot}-${crypto.randomUUID()}.${extension}`;
+        const {error:uploadError}=await storeSupabase.storage.from("store-book-covers").upload(path,file,{contentType:file.type,upsert:false,cacheControl:"3600"});
+        if(uploadError)throw uploadError;
+        const {data:publicData}=storeSupabase.storage.from("store-book-covers").getPublicUrl(path);
+        const titles={"primary-english-before":"بانر اللغة الإنجليزية للمرحلة الابتدائية","primary-before":"بانر المرحلة الابتدائية","preparatory-before":"بانر المرحلة الإعدادية"};
+        const {error:saveError}=await storeSupabase.from("store_stage_posters").upsert({slot_key:slot,title:titles[slot],image_url:publicData.publicUrl,active:true,updated_at:new Date().toISOString(),updated_by:user.id},{onConflict:"slot_key"});
+        if(saveError)throw saveError;
+        input.value="";
+        if(status)status.textContent="تم حفظ البانر بنجاح، وسيظهر في موضع المرحلة المحدد.";
+      }
+      await loadStagePostersAdmin();
+    }catch(error){if(status)status.textContent=error.message||"تعذر حفظ البانر.";console.error("Stage poster management error:",error);}
+    finally{if(save)save.disabled=false;}
   });
   $("#remoteOrdersTable")?.addEventListener("click", async event => {
     const button=event.target.closest("[data-order-action]");if(!button)return;
@@ -508,6 +557,25 @@ async function loadCashDrawerSummary(){
   }catch(error){if(status)status.textContent="تعذر قراءة درج الخزينة. تأكد من تشغيل ترحيل الخزينة وصلاحيات المدير.";console.error("Cash drawer status error:",error);}
 }
 
+const stagePosterSlots = [
+  ["primary-english-before","بانر اللغة الإنجليزية للمرحلة الابتدائية"],
+  ["primary-before","بانر المرحلة الابتدائية"],
+  ["preparatory-before","بانر المرحلة الإعدادية"]
+];
+async function loadStagePostersAdmin(){
+  const status=$("#stagePostersAdminStatus");if(!storeSupabase)return;
+  try{
+    const {data,error}=await storeSupabase.from("store_stage_posters").select("slot_key,image_url,active");
+    if(error)throw error;
+    for(const [slot] of stagePosterSlots){
+      const row=(data||[]).find(item=>item.slot_key===slot&&item.active);
+      const preview=$(`[data-poster-preview="${slot}"]`);
+      if(preview){preview.hidden=!row?.image_url;if(row?.image_url)preview.src=row.image_url;}
+    }
+    if(status)status.textContent="تم تحميل إعدادات بانرات المراحل.";
+  }catch(error){if(status)status.textContent="تعذر تحميل البانرات. تأكد من صلاحيات المدير وترحيل بانرات المراحل.";console.error("Stage poster load error:",error);}
+}
+
 async function initializeRemoteManagement() {
   addRemoteManagementPanel();
   try {
@@ -517,6 +585,7 @@ async function initializeRemoteManagement() {
     if (session) {
       await loadRemoteStoreData();
       await loadAppCouponsAdmin();
+      await loadStagePostersAdmin();
       await loadSurveyComplaints(false);
       if (!surveyComplaintPollTimer) surveyComplaintPollTimer = window.setInterval(() => loadSurveyComplaints(true), 45000);
     }
