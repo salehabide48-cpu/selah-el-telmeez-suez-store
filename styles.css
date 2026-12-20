@@ -368,3 +368,67 @@ body{min-width:320px;overflow-x:clip}
 @media(max-width:650px){
  .drawer{width:min(440px,92vw);max-width:100vw}
 }
+
+
+/* Final mobile layout correction: cart opens from the left edge, matching its header trigger. */
+.drawer{
+  left:0;
+  right:auto;
+  width:min(460px,94vw);
+  max-width:100vw;
+  transform:translateX(-105%);
+  border-radius:0 18px 18px 0;
+  box-shadow:14px 0 38px rgba(16,42,67,.18);
+}
+.drawer.open{transform:translateX(0)}
+@media(max-width:650px){
+  .drawer{
+    left:0;
+    right:auto;
+    width:min(460px,96vw);
+    max-width:100vw;
+    padding:16px 15px max(16px,env(safe-area-inset-bottom));
+    border-radius:0 16px 16px 0;
+  }
+  .drawer-head{min-height:48px;gap:12px}
+  .drawer-head h3{margin:8px 0;font-size:20px}
+  .cart-items{min-height:90px;padding:4px 0 12px}
+  .cart-line{align-items:center;gap:10px;padding:13px 0}
+  .cart-line>div:first-child{min-width:0;flex:1}
+  .cart-line strong{display:block;line-height:1.55;overflow-wrap:anywhere}
+  .cart-line>div:last-child{flex:0 0 auto;gap:4px}
+  .cart-foot{padding-top:12px;background:#fff}
+  .cart-foot label{font-size:14px;margin:9px 0}
+  .cart-foot input,.cart-foot select{min-height:44px;font-size:16px}
+  #checkout{min-height:48px;font-size:16px}
+}
+/* Cleaner storefront rhythm and stronger visual hierarchy. */
+body{background:#f6f8fa}
+.topbar{padding-inline:clamp(12px,3vw,32px);box-shadow:0 3px 14px rgba(18,42,62,.12)}
+.hero{position:relative;overflow:hidden}
+.hero-inner{gap:clamp(18px,4vw,48px)}
+.intro-note{border-right:4px solid var(--gold);box-shadow:0 5px 18px rgba(23,50,77,.045)}
+.feature-row article{border:1px solid var(--line);border-right:4px solid var(--gold);box-shadow:0 5px 18px rgba(23,50,77,.045)}
+.filters{gap:12px;padding:16px}
+.filters input,.filters select{min-height:48px}
+.products-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,235px),1fr));gap:18px}
+.product-card{min-width:0}
+.product-body{gap:7px}
+.product-title{overflow-wrap:anywhere}
+.section-head{margin-bottom:18px}
+.coupon-banner,.app-coupons,.teacher-banner,.store-survey{box-shadow:0 8px 24px rgba(23,50,77,.055)}
+@media(max-width:760px){
+  .products-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .product-cover-frame{height:clamp(145px,42vw,190px)}
+  .product-body{padding:12px}
+  .product-title{font-size:15px;line-height:1.55}
+  .product-body .muted{font-size:12px}
+  .product-body .btn{font-size:14px;padding:10px 8px}
+  .feature-row{gap:9px}
+}
+@media(max-width:380px){
+  .products-grid{grid-template-columns:1fr}
+  .product-cover-frame{height:190px}
+  .topbar{gap:8px}
+  .brand b{font-size:13px}
+}
