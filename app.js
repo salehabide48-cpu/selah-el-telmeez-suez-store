@@ -600,6 +600,8 @@ function changeQuantity(id, amount) {
 }
 
 function openCart() {
+  // A previous invoice must never turn a newly opened shopping cart into a centered invoice view.
+  cartDrawer?.classList.remove("invoice-view");
   renderCart();
   document.body.classList.add("cart-is-open");
   cartDrawer?.classList.add("open");
@@ -608,7 +610,7 @@ function openCart() {
 }
 
 function closeCart() {
-  cartDrawer?.classList.remove("open");
+  cartDrawer?.classList.remove("open", "invoice-view");
   backdrop?.classList.remove("show");
   document.body.classList.remove("cart-is-open");
   cartDrawer?.setAttribute("aria-hidden", "true");
