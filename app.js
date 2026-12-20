@@ -882,6 +882,8 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
         "لن يتم خصم المخزون أو اعتماد البيع قبل موافقة الإدارة."
       ].join("\\n");
     }
+    // Focus the cart on the invoice after successful order submission.
+    cartDrawer?.classList.add("invoice-view");
     const whatsappMessage = [
       "طلب جديد – سلاح التلميذ السويس",
       `رقم الطلب: ${invoice.id}`,
