@@ -1,4 +1,10 @@
--- Invoice-first order workflow: new customer orders stay pending until an MFA-verified admin approves them.
+-- Invoice-first order workflow and explicitly recorded cash-drawer receipts.
+alter table public.store_orders
+  add column if not exists client_request_id uuid,
+  add column if not exists cash_received_total numeric(12,2) not null default 0;
+create unique index if not exists store_orders_client_request_id_uidx
+  on public.store_orders(client_request_id) where client_request_id is not null;
+
 alter table public.store_orders
   add column if not exists status text not null default 'pending_approval',
   add column if not exists approved_at timestamptz,
@@ -351,3 +357,134 @@ end;
 $$;
 revoke all on function public.store_sales_summary() from public, anon;
 grant execute on function public.store_sales_summary() to authenticated;
+
+
+-- Cash drawer: money is recorded only after an administrator confirms actual receipt.
+create table if not exists public.store_cash_drawer_sessions (
+  id uuid primary key default gen_random_uuid(),
+  opened_by uuid not null references auth.users(id),
+  opened_at timestamptz not null default now(),
+  opening_balance numeric(12,2) not null check (opening_balance >= 0),
+  closed_by uuid references auth.users(id),
+  closed_at timestamptz,
+  counted_balance numeric(12,2),
+  status text not null default 'open' check (status in ('open','closed')),
+  note text not null default ''
+);
+create unique index if not exists store_cash_drawer_one_open_session_uidx
+  on public.store_cash_drawer_sessions(status) where status = 'open';
+
+create table if not exists public.store_cash_drawer_movements (
+  id uuid primary key default gen_random_uuid(),
+  session_id uuid not null references public.store_cash_drawer_sessions(id),
+  movement_type text not null check (movement_type in ('order_cash_receipt','expense')),
+  direction text not null check (direction in ('in','out')),
+  amount numeric(12,2) not null check (amount > 0),
+  related_order_id uuid references public.store_orders(id),
+  description text not null default '',
+  created_by uuid not null references auth.users(id),
+  created_at timestamptz not null default now(),
+  idempotency_key uuid
+);
+create unique index if not exists store_cash_drawer_movement_idempotency_uidx
+  on public.store_cash_drawer_movements(idempotency_key) where idempotency_key is not null;
+create index if not exists store_cash_drawer_movements_session_created_idx
+  on public.store_cash_drawer_movements(session_id, created_at desc);
+
+alter table public.store_cash_drawer_sessions enable row level security;
+alter table public.store_cash_drawer_movements enable row level security;
+revoke all on public.store_cash_drawer_sessions, public.store_cash_drawer_movements from anon, authenticated;
+grant select on public.store_cash_drawer_sessions, public.store_cash_drawer_movements to authenticated;
+drop policy if exists "MFA admins can view cash drawer sessions" on public.store_cash_drawer_sessions;
+create policy "MFA admins can view cash drawer sessions"
+  on public.store_cash_drawer_sessions for select to authenticated
+  using (public.has_store_admin_mfa());
+drop policy if exists "MFA admins can view cash drawer movements" on public.store_cash_drawer_movements;
+create policy "MFA admins can view cash drawer movements"
+  on public.store_cash_drawer_movements for select to authenticated
+  using (public.has_store_admin_mfa());
+
+create or replace function public.admin_open_cash_drawer(p_opening_balance numeric, p_note text default '')
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare v_id uuid;
+begin
+  if not public.is_store_admin() or not public.has_store_admin_mfa() then
+    raise exception 'A verified administrator session is required.';
+  end if;
+  if p_opening_balance is null or p_opening_balance < 0 then raise exception 'Opening balance must be zero or more.'; end if;
+  insert into public.store_cash_drawer_sessions(opened_by, opening_balance, note)
+  values (auth.uid(), p_opening_balance, left(trim(coalesce(p_note,'')),500))
+  returning id into v_id;
+  return v_id;
+exception when unique_violation then
+  raise exception 'يوجد درج خزينة مفتوح بالفعل.';
+end;
+$$;
+revoke all on function public.admin_open_cash_drawer(numeric,text) from public, anon;
+grant execute on function public.admin_open_cash_drawer(numeric,text) to authenticated;
+
+create or replace function public.admin_add_drawer_expense(p_amount numeric, p_description text, p_idempotency_key uuid)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare v_session uuid; v_id uuid;
+begin
+  if not public.is_store_admin() or not public.has_store_admin_mfa() then raise exception 'A verified administrator session is required.'; end if;
+  if p_amount is null or p_amount <= 0 or length(trim(coalesce(p_description,''))) < 2 or p_idempotency_key is null then
+    raise exception 'بيانات المصروف غير صحيحة.';
+  end if;
+  select id into v_session from public.store_cash_drawer_sessions where status='open' for update;
+  if v_session is null then raise exception 'افتح درج الخزينة أولًا.'; end if;
+  select id into v_id from public.store_cash_drawer_movements where idempotency_key=p_idempotency_key;
+  if v_id is not null then return v_id; end if;
+  insert into public.store_cash_drawer_movements(session_id,movement_type,direction,amount,description,created_by,idempotency_key)
+  values(v_session,'expense','out',p_amount,left(trim(p_description),500),auth.uid(),p_idempotency_key)
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+revoke all on function public.admin_add_drawer_expense(numeric,text,uuid) from public, anon;
+grant execute on function public.admin_add_drawer_expense(numeric,text,uuid) to authenticated;
+
+create or replace function public.admin_record_order_cash_receipt(p_order_id uuid, p_amount numeric, p_idempotency_key uuid)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare v_order public.store_orders%rowtype; v_session uuid; v_id uuid; v_existing public.store_cash_drawer_movements%rowtype;
+begin
+  if not public.is_store_admin() or not public.has_store_admin_mfa() then raise exception 'A verified administrator session is required.'; end if;
+  if p_order_id is null or p_amount is null or p_amount <= 0 or p_idempotency_key is null then raise exception 'بيانات المقبوض غير صحيحة.'; end if;
+  select * into v_existing from public.store_cash_drawer_movements where idempotency_key=p_idempotency_key;
+  if found then return v_existing.id; end if;
+  select * into v_order from public.store_orders where id=p_order_id for update;
+  if not found then raise exception 'الطلب غير موجود.'; end if;
+  if v_order.status <> 'delivered' or v_order.payment_method <> 'cod' then
+    raise exception 'يسجل الدرج فقط نقدية طلب تم تسليمه بالفعل.';
+  end if;
+  if coalesce(v_order.cash_received_total,0) + p_amount > v_order.total then
+    raise exception 'المبلغ يتجاوز المتبقي من الفاتورة.';
+  end if;
+  select id into v_session from public.store_cash_drawer_sessions where status='open' for update;
+  if v_session is null then raise exception 'افتح درج الخزينة أولًا.'; end if;
+  insert into public.store_cash_drawer_movements(session_id,movement_type,direction,amount,related_order_id,description,created_by,idempotency_key)
+  values(v_session,'order_cash_receipt','in',p_amount,v_order.id,'تحصيل نقدي للطلب '||left(v_order.id::text,8),auth.uid(),p_idempotency_key)
+  returning id into v_id;
+  update public.store_orders set cash_received_total=coalesce(cash_received_total,0)+p_amount where id=v_order.id;
+  return v_id;
+end;
+$$;
+revoke all on function public.admin_record_order_cash_receipt(uuid,numeric,uuid) from public, anon;
+grant execute on function public.admin_record_order_cash_receipt(uuid,numeric,uuid) to authenticated;
+
+create or replace function public.admin_close_cash_drawer(p_counted_balance numeric)
+returns numeric language plpgsql security definer set search_path = '' as $$
+declare v_session public.store_cash_drawer_sessions%rowtype; v_expected numeric(12,2);
+begin
+  if not public.is_store_admin() or not public.has_store_admin_mfa() then raise exception 'A verified administrator session is required.'; end if;
+  if p_counted_balance is null or p_counted_balance < 0 then raise exception 'رصيد الجرد غير صحيح.'; end if;
+  select * into v_session from public.store_cash_drawer_sessions where status='open' for update;
+  if not found then raise exception 'لا يوجد درج مفتوح.'; end if;
+  select v_session.opening_balance + coalesce(sum(case when direction='in' then amount else -amount end),0)
+    into v_expected from public.store_cash_drawer_movements where session_id=v_session.id;
+  update public.store_cash_drawer_sessions set status='closed',closed_by=auth.uid(),closed_at=now(),counted_balance=p_counted_balance where id=v_session.id;
+  return v_expected;
+end;
+$$;
+revoke all on function public.admin_close_cash_drawer(numeric) from public, anon;
+grant execute on function public.admin_close_cash_drawer(numeric) to authenticated;
