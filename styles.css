@@ -566,3 +566,33 @@ footer{background:linear-gradient(110deg,#0d2747,#174b70)}
   .topbar{padding-inline:10px}
   .brand small{font-size:10px}
 }
+
+
+/* Mobile cart drawer: open from the physical left and use the screen properly. */
+#cartDrawer.drawer{
+  inset:0 auto 0 0;
+  right:auto;
+  width:min(440px,92vw);
+  max-width:92vw;
+  height:100dvh;
+  padding:18px;
+  overflow:hidden;
+  transform:translateX(-105%);
+  box-shadow:10px 0 34px rgba(8,28,48,.22);
+  border-radius:0 18px 18px 0;
+}
+#cartDrawer.drawer.open{transform:translateX(0)}
+#cartDrawer .drawer-head{flex:0 0 auto;padding-bottom:12px}
+#cartDrawer .cart-items{min-height:90px;padding:6px 2px}
+#cartDrawer .cart-line{align-items:center;flex-wrap:wrap;gap:10px}
+#cartDrawer .cart-line>div:first-child{min-width:0;flex:1}
+#cartDrawer .cart-line strong{display:block;overflow-wrap:anywhere;line-height:1.55}
+#cartDrawer .cart-foot{flex:0 0 auto;max-height:58dvh;overflow-y:auto;padding:12px 2px max(12px,env(safe-area-inset-bottom))}
+#cartDrawer .cart-foot label{margin:9px 0}
+#cartDrawer .cart-foot input,#cartDrawer .cart-foot select{font-size:16px;padding:11px}
+#cartDrawer #checkout{min-height:46px}
+@media(max-width:480px){
+  #cartDrawer.drawer{width:92vw;max-width:92vw;padding:14px;border-radius:0 16px 16px 0}
+  #cartDrawer .cart-foot{max-height:60dvh}
+  #cartDrawer .drawer-head h3{font-size:18px}
+}
