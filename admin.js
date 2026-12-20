@@ -73,7 +73,7 @@ function formatPrice(value) {
 }
 
 function salePrice(product) {
-  return Number(product.price ?? product.customerPrice) || 0;
+  return Number(product.customerPrice ?? product.price) || 0;
 }
 
 function costPrice(product) {
