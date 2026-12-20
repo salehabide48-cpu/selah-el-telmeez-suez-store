@@ -1,5 +1,5 @@
 create table if not exists public.store_book_covers (
-  product_id bigint primary key references public."Subjects"(id) on delete cascade,
+  product_id text primary key,
   image_url text not null,
   updated_by uuid not null references auth.users(id),
   updated_at timestamptz not null default now()
