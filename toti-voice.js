@@ -70,6 +70,7 @@
   async function authenticateAdmin() {
     const module = await import("./store-api.js");
     supabase = module.storeSupabase;
+    window.__SELAH_SUPABASE_PUBLISHABLE_KEY__ = module.SUPABASE_PUBLISHABLE_KEY;
     if (!supabase) throw new Error("تعذر تهيئة اتصال الإدارة الآمن. أعد تحميل الصفحة.");
 
     const sessionResult = await supabase.auth.getSession();
