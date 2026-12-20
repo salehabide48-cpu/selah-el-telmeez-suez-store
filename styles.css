@@ -615,3 +615,25 @@ footer{background:linear-gradient(110deg,#0d2747,#174b70)}
   #cartDrawer.drawer.open{transform:translateX(0)}
   #cartDrawer .cart-foot{max-height:62dvh}
 }
+
+
+/* Correct RTL cart behavior: anchored to the right; never move the storefront. */
+html,body{max-width:100%;overflow-x:hidden}
+body.cart-is-open{overflow:hidden;touch-action:none}
+#backdrop.backdrop{position:fixed;inset:0;z-index:200;background:rgba(8,20,34,.48)}
+#cartDrawer.drawer{
+  position:fixed;z-index:201;top:0;right:0;bottom:0;left:auto;
+  width:min(440px,88vw);max-width:88vw;height:100vh;height:100dvh;
+  margin:0;border-radius:16px 0 0 16px;
+  transform:translate3d(105%,0,0);transition:transform .25s ease;
+  box-shadow:-12px 0 34px rgba(8,28,48,.2);
+  overflow:hidden;display:flex;flex-direction:column;
+}
+#cartDrawer.drawer.open{transform:translate3d(0,0,0)}
+#cartDrawer .drawer-head{flex:0 0 auto}
+#cartDrawer .cart-items{min-height:0;flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain}
+#cartDrawer .cart-foot{flex:0 1 auto;max-height:58dvh;overflow-y:auto;overscroll-behavior:contain}
+@media(max-width:480px){
+  #cartDrawer.drawer{width:88vw;max-width:88vw;padding:14px;border-radius:14px 0 0 14px}
+}
+@media(prefers-reduced-motion:reduce){#cartDrawer.drawer{transition:none}}
