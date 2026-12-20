@@ -320,6 +320,23 @@ async function loadAppCoupons() {
   }
 }
 
+async function loadBookCovers() {
+  try {
+    const { storeSupabase } = await import("./store-api.js");
+    const { data, error } = await storeSupabase.from("store_book_covers").select("product_id,image_url");
+    if (error) throw error;
+    const covers = new Map((data || []).map(row => [String(row.product_id), row.image_url]));
+    state.products.forEach(product => {
+      const imageUrl = covers.get(String(product.id));
+      if (imageUrl) product.image = imageUrl;
+    });
+    renderProducts();
+    renderGiftProducts();
+  } catch (error) {
+    console.warn("تعذر تحميل أغلفة الكتب المشتركة:", error);
+  }
+}
+
 async function loadStagePosters() {
   try {
     const { storeSupabase } = await import("./store-api.js");
@@ -671,9 +688,11 @@ async function init() {
     state.orderSystemAvailable = true;
   } catch (error) {
     console.error("تعذر التحقق من حالة استقبال الطلبات:", error);
-    state.ordersEnabled = true;
+    state.ordersEnabled = false;
     state.orderSystemAvailable = false;
   }
+  updateCheckoutAvailability();
+  await loadBookCovers();
   const heroImage = document.querySelector("#heroBannerImage");
   if (heroImage && state.bannerVideo) {
     try {
@@ -887,7 +906,7 @@ function updateCheckoutAvailability() {
     ? "استقبال الطلبات متوقف حاليًا."
     : state.orderSystemAvailable
       ? "سيُرسل الطلب للمراجعة، ولن يُعتمد أو يُخصم المخزون قبل موافقة الإدارة."
-      : "تعذر التحقق من نظام الطلبات. عند الإرسال سنوضح لك إن تعذّر التسجيل.";
+      : "تعذر التحقق من نظام الطلبات. أوقفنا استقبال الطلبات مؤقتًا لحماية بياناتك.";
 }
 
 function updatePaymentDetails() {
