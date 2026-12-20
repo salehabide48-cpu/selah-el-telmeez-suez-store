@@ -93,7 +93,7 @@ Deno.serve(async (req: Request) => {
     ] = await Promise.all([
       client.rpc("store_sales_summary"),
       client.from("store_settings").select("target,orders_enabled").eq("id", true).single(),
-      readAll((from, to) => client.from("store_orders").select("total,total_quantity").range(from, to)),
+      readAll((from, to) => client.from("store_orders").select("total,book_quantity").range(from, to)),
       readAll((from, to) => client.from("Subjects").select("education,Stock").eq("is_active", true).range(from, to)),
       client.from("store_app_coupons").select("title,price,discount_percent,stock,active").eq("active", true).order("sort_order", { ascending: true }),
       client.from("store_product_surveys").select("id", { count: "exact", head: true }).lte("rating", 3),
@@ -105,7 +105,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const totalOrderValue = orders.reduce((sum, row) => sum + Number(row.total || 0), 0);
-    const orderedBookQuantity = orders.reduce((sum, row) => sum + Number(row.total_quantity || 0), 0);
+    const orderedBookQuantity = orders.reduce((sum, row) => sum + Number(row.book_quantity || 0), 0);
     const stockByEducation = new Map<string, { books: number; stock: number }>();
     for (const row of books) {
       const stage = String(row.education || "غير محدد");
