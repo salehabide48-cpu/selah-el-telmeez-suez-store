@@ -15,6 +15,10 @@ alter table public.store_orders
   add column if not exists inventory_deducted boolean not null default false;
 
 -- Preserve the two existing historical orders in the sales target without retroactively changing stock.
+-- Remove the legacy status constraint before mapping its old values to the new workflow.
+alter table public.store_orders
+  drop constraint if exists store_orders_status_check;
+
 -- Older staging/production order states represent orders already accepted by the former workflow.
 -- Preserve them in sales history without retroactively changing inventory.
 update public.store_orders
@@ -23,9 +27,6 @@ set status = case when status = 'pending' then 'pending_approval' else 'approved
 where status in ('pending','invoice_sent','pending_approval')
   and rejected_at is null
   and created_at < now();
-
-alter table public.store_orders
-  drop constraint if exists store_orders_status_check;
 alter table public.store_orders
   add constraint store_orders_status_check
   check (status in ('pending_approval','approved','postponed','delivered','rejected','cancelled'));
