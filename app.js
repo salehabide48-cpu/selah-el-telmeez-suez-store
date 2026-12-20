@@ -838,6 +838,9 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
     return;
   }
 
+  // Open a temporary tab during the user gesture so mobile browsers do not block WhatsApp after the async invoice request.
+  const whatsappTab = window.open("about:blank", "_blank");
+
   const requestPayload = JSON.stringify({
     name, phone, address, payment: paymentMethod.value, items
   });
@@ -879,11 +882,35 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
         "لن يتم خصم المخزون أو اعتماد البيع قبل موافقة الإدارة."
       ].join("\\n");
     }
+    const whatsappMessage = [
+      "طلب جديد – سلاح التلميذ السويس",
+      `رقم الطلب: ${invoice.id}`,
+      `اسم العميل: ${name}`,
+      `الهاتف: ${phone}`,
+      `العنوان: ${address}`,
+      ...invoiceLines,
+      `الإجمالي: ${formatPrice(invoice.total)}`,
+      `طريقة الدفع: ${payment.label}`,
+      "الحالة: في انتظار مراجعة وموافقة الإدارة."
+    ].join("\\n");
+    if (whatsappTab && !whatsappTab.closed) {
+      whatsappTab.location.href = `https://wa.me/201011887967?text=${encodeURIComponent(whatsappMessage)}`;
+    } else if (result) {
+      const link = document.createElement("a");
+      link.href = `https://wa.me/201011887967?text=${encodeURIComponent(whatsappMessage)}`;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent = "اضغط هنا لإرسال الطلب عبر واتساب";
+      link.style.display = "inline-block";
+      link.style.marginTop = "10px";
+      result.append(document.createElement("br"), link);
+    }
     pendingOrderAttempt = null;
     state.cart = [];
     saveState();
     renderCart();
   } catch (error) {
+    if (whatsappTab && !whatsappTab.closed) whatsappTab.close();
     console.error("تعذر تسجيل طلب المتجر:", error);
     alert("لم يتم إرسال الطلب للمراجعة لأن تسجيله في النظام لم ينجح. راجع اتصال الإنترنت وحاول مرة أخرى؛ سيُعاد استخدام رقم المحاولة لمنع تكرار الطلب.");
   } finally {
