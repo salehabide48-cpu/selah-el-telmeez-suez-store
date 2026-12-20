@@ -1017,18 +1017,8 @@ footer a{color:#bfe5e2}
 }
 
 
-/* Larger readable storefront content without changing the page layout. */
-.intro-note{font-size:17px;line-height:1.95}
-.product-title{font-size:clamp(18px,2.1vw,21px);line-height:1.7}
-.product-body .muted{font-size:15px;line-height:1.8}
-.product-card .price,.product-card .product-price{font-size:21px}
-.product-card .btn{font-size:17px}
-.section-head h2{font-size:clamp(23px,3vw,31px)}
-.storefront-category-nav{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 18px}
-.storefront-category-nav a,.storefront-category-nav button{font:inherit;font-size:16px;font-weight:800;text-decoration:none;color:var(--navy);background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px;cursor:pointer;min-height:48px}
-.storefront-category-nav [aria-pressed="true"]{background:var(--navy);color:#fff;border-color:var(--navy)}
+/* Toti voice and dictation controls. */
 .ai-assistant-voice{display:grid;gap:10px;padding:10px;border-top:1px solid var(--line)}
 .toti-option{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:700}
 .toti-option input[type="checkbox"]{width:20px;height:20px;accent-color:var(--gold)}
 .toti-option select{margin-top:5px}
-@media(max-width:650px){.intro-note{font-size:16px}.product-title{font-size:17px}.product-body .muted{font-size:14px}.product-card .btn{font-size:16px}.storefront-category-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.storefront-category-nav a,.storefront-category-nav button{font-size:15px;padding:10px 9px}}
