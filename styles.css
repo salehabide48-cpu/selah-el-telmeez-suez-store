@@ -744,3 +744,52 @@ button,a,input,select,textarea{touch-action:manipulation}
   .product-cover-frame{height:200px}
   .stats{grid-template-columns:1fr}
 }
+
+
+/* Unified responsive scale: comfortable reading on phones and desktop. */
+html{font-size:16px}
+body{font-size:clamp(16px,1.05vw,18px);line-height:1.7}
+button,.btn,.cart-open-btn,.icon-btn{font-size:1rem}
+p,li,label,input,select,textarea{line-height:1.65}
+.wrap{width:min(100% - 32px,1280px)}
+.topbar{min-height:76px}
+.brand b{font-size:clamp(17px,1.35vw,20px)}
+.brand small{font-size:13px}
+.cart-open-btn{min-height:48px;padding:12px 18px}
+.hero h1{font-size:clamp(30px,3vw,44px)}
+.hero-copy p{font-size:clamp(16px,1.25vw,19px)}
+.section-head h2{font-size:clamp(23px,2vw,30px)}
+.product-title{font-size:clamp(16px,1.25vw,18px);line-height:1.6}
+.product-body .muted,.muted{font-size:14px}
+.product-body .btn{min-height:46px;font-size:15px}
+.icon-btn{min-width:44px;min-height:44px}
+#cartDrawer .cart-foot label{font-size:15px}
+#cartDrawer .cart-foot input,#cartDrawer .cart-foot select{min-height:48px;font-size:16px}
+#checkout{min-height:50px;font-size:16px}
+#checkoutResult{white-space:pre-line;line-height:1.85;font-size:15px;padding:14px 15px;margin:12px 0}
+#cartDrawer.invoice-view .cart-items{display:none!important}
+#cartDrawer.invoice-view .cart-foot{flex:1 1 auto!important;max-height:none!important;overflow-y:auto!important;justify-content:flex-start}
+#cartDrawer.invoice-view #checkoutResult{display:block!important;margin-top:10px}
+@media(max-width:760px){
+  html{font-size:16px}
+  body{font-size:16px;line-height:1.75}
+  .topbar{min-height:66px}
+  .brand b{font-size:16px!important}
+  .brand small{font-size:12px!important}
+  .cart-open-btn{min-height:46px;padding:10px 14px;font-size:15px}
+  .hero h1{font-size:clamp(27px,6.6vw,34px)}
+  .hero-copy p,.intro-note{font-size:16px;line-height:1.8}
+  .section-head h2{font-size:22px}
+  .product-title{font-size:15px!important;line-height:1.6}
+  .product-body .muted,.muted{font-size:13px}
+  .product-body .btn{font-size:14px;min-height:44px}
+  .price{font-size:19px}
+  .icon-btn{font-size:30px;min-width:46px;min-height:46px}
+  #cartDrawer .drawer-head h3{font-size:21px}
+  #cartDrawer .cart-foot label{font-size:15px}
+  #checkoutResult{font-size:15px;line-height:1.9}
+}
+@media(max-width:380px){
+  .products-grid{grid-template-columns:1fr}
+  .product-title{font-size:16px!important}
+}
