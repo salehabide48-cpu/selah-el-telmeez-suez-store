@@ -1491,6 +1491,18 @@ async function init() {
   await initializeRemoteManagement();
 }
 
+// Browsers may restore this page from the back/forward cache without re-running scripts.
+// Lock the dashboard and clear its Supabase session whenever that happens.
+window.addEventListener("pageshow", async event => {
+  if (!event.persisted) return;
+  lockAdminPanel("تمت العودة إلى صفحة الإدارة. أدخل PIN وأكمل التحقق بالبصمة مرة أخرى.");
+  try {
+    if (storeSupabase) await storeSupabase.auth.signOut();
+  } catch (error) {
+    console.warn("تعذر إنهاء جلسة الإدارة بعد استعادة الصفحة:", error);
+  }
+});
+
 bootstrapAdminAccess();
 
 function renderSuggestions() {
