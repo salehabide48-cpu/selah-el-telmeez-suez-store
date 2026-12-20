@@ -33,7 +33,7 @@ let remoteAdminReady = false;
 let adminInitialized = false;
 let knownSurveyComplaintIds = null;
 let surveyComplaintPollTimer = null;
-let cashReminderSent = false;
+let lastCashReminderSignature = "";
 
 function readSavedState() {
   try {
@@ -486,11 +486,13 @@ async function loadRemoteStoreData() {
   status.textContent = `تم تحميل أحدث ${ordersResult.data.length} طلبًا. إجمالي النسخ المباعة في التارجت: ${Number(salesResult.data) || 0}.`;
   renderRemoteOrders(ordersResult.data);
   await loadCashDrawerSummary();
-  if(!cashReminderSent){
-    const due=ordersResult.data.filter(order=>order.status==="delivered"&&order.payment_method==="cod"&&Number(order.cash_received_total||0)<Number(order.total));
-    if(due.length){cashReminderSent=true;const summary=due.slice(0,8).map(order=>`الطلب ${String(order.id).slice(0,8)} للعميل ${order.customer_name||"بدون اسم"}، المتبقي ${formatPrice(Number(order.total)-Number(order.cash_received_total||0))}`);
-      window.dispatchEvent(new CustomEvent("toti:cash-reminder",{detail:{count:due.length,orders:summary}}));}
-  }
+  const due=ordersResult.data.filter(order=>order.status==="delivered"&&order.payment_method==="cod"&&Number(order.cash_received_total||0)<Number(order.total));
+  const reminderSignature=due.map(order=>`${order.id}:${Number(order.cash_received_total||0)}`).sort().join("|");
+  if(reminderSignature && reminderSignature!==lastCashReminderSignature){
+    lastCashReminderSignature=reminderSignature;
+    const summary=due.slice(0,8).map(order=>`الطلب ${String(order.id).slice(0,8)} للعميل ${order.customer_name||"بدون اسم"}، المتبقي ${formatPrice(Number(order.total)-Number(order.cash_received_total||0))}`);
+    window.dispatchEvent(new CustomEvent("toti:cash-reminder",{detail:{count:due.length,orders:summary}}));
+  } else if(!reminderSignature) lastCashReminderSignature="";
   renderStats();
 }
 
