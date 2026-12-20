@@ -112,7 +112,7 @@ function addRemoteManagementPanel() {
     <div class="admin-actions"><span class="muted">تم التحقق من حساب المدير لهذه الجلسة.</span><button class="btn secondary" id="storeAdminLogout" type="button">تسجيل الخروج من لوحة الإدارة</button></div>
     <p id="remoteAdminStatus" class="muted" role="status">جارٍ الاتصال بنظام الطلبات…</p>
     <section class="panel" id="cashDrawerPanel">
-      <h3>درج الخزينة</h3><p id="cashDrawerStatus" class="muted" role="status">جارٍ تحميل حالة الدرج…</p>
+      <h3>درج الكاش (الخزينة)</h3><p id="cashDrawerStatus" class="muted" role="status">جارٍ تحميل حالة الدرج…</p>
       <div class="admin-actions"><label>رصيد بداية الوردية <input id="drawerOpeningBalance" type="number" min="0" step="0.01" value="0"></label><button class="btn primary" id="openCashDrawer" type="button">فتح درج الخزينة</button><button class="btn secondary" id="closeCashDrawer" type="button" disabled>إغلاق الدرج بعد الجرد</button></div>
       <div class="admin-actions"><label>قيمة المصروف <input id="drawerExpenseAmount" type="number" min="0.01" step="0.01"></label><label>بيان المصروف <input id="drawerExpenseDescription" type="text" maxlength="500"></label><button class="btn secondary" id="addDrawerExpense" type="button" disabled>تسجيل مصروف</button></div>
       <p class="muted">لا يُسجل أي قبض تلقائيًا. تسجيل المقبوض النقدي يتطلب تأكيد استلامه فعليًا.</p>
@@ -132,7 +132,7 @@ function addRemoteManagementPanel() {
       <button class="btn secondary" id="refreshOrders" type="button" disabled>تحديث الطلبات والمبيعات</button>
     </div>
     <h3 id="ordersHeading">الطلبات المسجلة (${state.ordersEnabled ? "الاستقبال مفعّل" : "الاستقبال متوقف"})</h3>
-    <div class="scroll"><table><thead><tr><th>التاريخ</th><th>العميل</th><th>الهاتف</th><th>الكتب والكميات</th><th>الإجمالي</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody id="remoteOrdersTable"></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>التاريخ</th><th>العميل</th><th>الهاتف</th><th>الكتب والكوبونات والكميات</th><th>الإجمالي</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody id="remoteOrdersTable"></tbody></table></div>
     <section class="panel" id="storeSurveyComplaintsPanel"><div class="admin-actions" style="align-items:center;justify-content:space-between"><h3>الشكاوى — استبيان تطوير المنتجات</h3><button class="btn secondary" id="refreshSurveyComplaints" type="button">تحديث الشكاوى</button></div><p id="surveyComplaintsStatus" class="muted" role="status">جارٍ تحميل الشكاوى…</p><div class="scroll"><table><thead><tr><th>التاريخ</th><th>التقييم</th><th>اسم المدرس</th><th>رقم التليفون</th><th>الملاحظة</th></tr></thead><tbody id="surveyComplaintsTable"></tbody></table></div></section>
     <section class="panel" id="storeAppCouponsAdmin">
       <h3>إدارة كوبونات تطبيق سلاح التلميذ</h3>
