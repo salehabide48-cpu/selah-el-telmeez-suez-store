@@ -667,3 +667,15 @@ body.cart-is-open{overflow:hidden}
   #cartDrawer .cart-foot{max-height:62dvh}
 }
 @media(prefers-reduced-motion:reduce){#cartDrawer.drawer{transition:none}}
+
+
+/* Definitive cart visibility fix: keep the drawer above its backdrop. */
+#backdrop.backdrop{position:fixed!important;inset:0!important;z-index:9998!important;display:none;background:rgba(8,20,34,.52)!important}
+#backdrop.backdrop.show{display:block!important}
+#cartDrawer.drawer{position:fixed!important;z-index:9999!important;top:0!important;right:0!important;bottom:0!important;left:auto!important;width:min(440px,100vw)!important;max-width:100vw!important;height:100vh!important;height:100dvh!important;margin:0!important;padding:16px!important;background:#fff!important;display:flex!important;flex-direction:column!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important;transform:translate3d(105%,0,0)!important;overflow:hidden!important;border-radius:0!important;box-shadow:-12px 0 34px rgba(8,28,48,.2)!important;transition:transform .25s ease,opacity .2s ease!important}
+#cartDrawer.drawer.open{visibility:visible!important;opacity:1!important;pointer-events:auto!important;transform:translate3d(0,0,0)!important}
+#cartDrawer .drawer-head{display:flex!important;flex:0 0 auto!important;visibility:visible!important}
+#cartDrawer .cart-items{display:block!important;visibility:visible!important;min-height:80px!important;flex:1 1 auto!important;overflow-y:auto!important;color:#1e293b!important}
+#cartDrawer .cart-foot{display:block!important;visibility:visible!important;flex:0 1 auto!important;max-height:58dvh!important;overflow-y:auto!important;background:#fff!important;color:#1e293b!important}
+#cartDrawer .cart-foot input,#cartDrawer .cart-foot select{width:100%!important}
+@media(prefers-reduced-motion:reduce){#cartDrawer.drawer{transition:none!important}}
