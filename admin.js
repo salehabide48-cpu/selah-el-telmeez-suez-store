@@ -108,7 +108,7 @@ function addRemoteManagementPanel() {
   panel.id = "remoteManagement";
   panel.innerHTML = `
     <h2>الطلبات والمبيعات المشتركة</h2>
-    <p class="muted">الطلبات التي يرسلها العملاء تُسجّل تلقائيًا ضمن المبيعات والتارجت. يلزم تسجيل دخول مدير Supabase.</p>
+    <p class="muted">طلبات العملاء تظل معلّقة حتى مراجعة الفاتورة واعتمادها من المدير. يلزم تسجيل دخول مدير Supabase.</p>
     <div class="admin-actions"><span class="muted">تم التحقق من حساب المدير لهذه الجلسة.</span><button class="btn secondary" id="storeAdminLogout" type="button">تسجيل الخروج من لوحة الإدارة</button></div>
     <p id="remoteAdminStatus" class="muted" role="status">جارٍ الاتصال بنظام الطلبات…</p>
     <section class="panel" id="cashDrawerPanel">
@@ -144,6 +144,10 @@ function addRemoteManagementPanel() {
   main?.insertBefore(panel, main.children[1] || null);
 
   $("#refreshSurveyComplaints")?.addEventListener("click", () => loadSurveyComplaints(true));
+  window.addEventListener("toti:cash-receipt-recorded", async () => {
+    try { await loadRemoteStoreData(); }
+    catch (error) { console.error("تعذر تحديث درج الخزينة بعد تسجيل توتي:", error); }
+  });
   $("#openCashDrawer")?.addEventListener("click", async () => {
     const opening=Number($("#drawerOpeningBalance")?.value);
     if(!Number.isFinite(opening)||opening<0)return alert("أدخل رصيد بداية صحيحًا.");
@@ -437,7 +441,7 @@ function buildPromotionalText(type) {
   return [
     "📚 كتب سلاح التلميذ متاحة الآن للطلب داخل السويس.",
     "اختَر الكتب والمرحلة من المتجر، أضفها إلى السلة، وأرسل بياناتك لإتمام الطلب.",
-    "سيُسجّل الطلب في المبيعات والتارجت عند إرساله، ثم تُستكمل تفاصيل التأكيد والتوصيل عبر واتساب.",
+    "سيظل الطلب في انتظار موافقة الإدارة؛ ولا يُخصم المخزون أو يُحتسب ضمن المبيعات قبل الاعتماد.",
     `ابدأ طلبك من هنا: ${storeUrl}`
   ].join("\n");
 }
