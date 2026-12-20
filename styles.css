@@ -432,3 +432,137 @@ body{background:#f6f8fa}
   .topbar{gap:8px}
   .brand b{font-size:13px}
 }
+
+
+/* Premium storefront visual pass: clearer sections, stronger contrast, calmer spacing. */
+:root{
+  --navy:#102b4e;
+  --blue:#1d5680;
+  --gold:#f2b632;
+  --bg:#f5f7fa;
+  --ink:#1d2939;
+  --muted:#64748b;
+  --line:#e1e7ef;
+}
+body{background:var(--bg);color:var(--ink)}
+.topbar{
+  min-height:72px;
+  padding:10px clamp(14px,4vw,42px);
+  background:linear-gradient(105deg,#0d2747,#174b70);
+  box-shadow:0 5px 18px rgba(10,35,62,.18);
+}
+.brand-mark{background:var(--gold);color:var(--navy);box-shadow:0 3px 10px #0002}
+.brand b{font-size:17px;letter-spacing:.1px}
+.cart-open-btn{border:1px solid #ffffff55;box-shadow:0 3px 10px #0002}
+.hero{
+  background:
+    radial-gradient(circle at 12% 12%,rgba(242,182,50,.20),transparent 28%),
+    linear-gradient(125deg,#102b4e 0%,#174b70 58%,#176b76 120%);
+  padding-block:clamp(34px,5vw,62px);
+  border-radius:0 0 30px 30px;
+}
+.hero-copy .eyebrow{display:inline-block;padding:5px 12px;border:1px solid #ffffff35;border-radius:999px;background:#ffffff12}
+.hero h1{line-height:1.35;text-wrap:balance}
+.hero-copy p{font-size:clamp(15px,1.6vw,18px);line-height:1.95;max-width:620px}
+.hero-image{
+  max-height:360px;
+  padding:14px;
+  border:1px solid #ffffff35;
+  border-radius:24px;
+  background:linear-gradient(145deg,#ffffff20,#ffffff08);
+  filter:drop-shadow(0 16px 20px #06182b55);
+}
+.hero-secondary{background:#fff;color:var(--navy);border:1px solid #ffffff55}
+.intro-note{
+  margin:0 0 24px;
+  padding:17px 20px;
+  border:1px solid #d9e4ef;
+  border-right:5px solid var(--gold);
+  border-radius:15px;
+  background:#fff;
+  color:#34465a;
+}
+.coupon-banner{
+  position:relative;
+  overflow:hidden;
+  border:1px solid #f0d79b;
+  background:linear-gradient(115deg,#fff8e7,#fff 62%,#fff1ed);
+}
+.coupon-banner:after{
+  content:"";
+  position:absolute;
+  left:-28px;top:-38px;
+  width:120px;height:120px;border-radius:50%;
+  background:#f2b63220;
+}
+.coupon-banner>div,.coupon-banner>a{position:relative;z-index:1}
+.app-coupons,.teacher-banner,.store-survey{
+  border-radius:20px;
+  border:1px solid var(--line);
+  background:#fff;
+}
+.app-coupons{padding:clamp(16px,2.5vw,26px);margin:22px 0}
+.app-coupons-heading h2,.store-survey h2{line-height:1.45}
+.feature-row{gap:14px;margin:22px 0 34px}
+.feature-row article{
+  min-height:105px;
+  border:1px solid #e1e7ef;
+  border-right:5px solid var(--gold);
+  border-radius:15px;
+  padding:18px;
+  box-shadow:0 5px 16px rgba(16,43,78,.045);
+}
+.feature-row article b{display:block;color:var(--navy);font-size:16px;margin-bottom:4px}
+.teacher-banner{
+  padding:clamp(16px,2.5vw,24px);
+  border-color:#dce5ee;
+  box-shadow:0 8px 24px rgba(16,43,78,.055);
+}
+.teacher-mark{background:linear-gradient(145deg,#174b70,#102b4e);border:4px solid #f2b632;color:#fff}
+.teacher-highlights{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.teacher-highlights p{
+  margin:0;padding:12px;border-radius:12px;
+  background:#f5f8fb;border:1px solid #e6edf3;
+  color:#42546a;font-size:13px;line-height:1.7;
+}
+.filters{
+  border:1px solid var(--line);
+  box-shadow:0 5px 18px rgba(16,43,78,.045);
+}
+.filters input,.filters select{border-color:#d6e0e9}
+.filters input:focus,.filters select:focus{border-color:#39799a;box-shadow:0 0 0 3px #39799a20}
+.product-card{
+  border-color:#e0e7ef;
+  border-radius:17px;
+  box-shadow:0 5px 16px rgba(16,43,78,.055);
+}
+.product-card:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(16,43,78,.12)}
+.product-cover-frame{background:linear-gradient(145deg,#f1f4f7,#fff)}
+.product-body .btn{background:linear-gradient(110deg,#12385d,#1e6680)}
+.price{color:#174f70}
+.store-survey{padding:clamp(16px,2.5vw,26px);box-shadow:0 8px 24px rgba(16,43,78,.05)}
+footer{background:linear-gradient(110deg,#0d2747,#174b70)}
+.drawer{
+  background:#fff;
+  box-shadow:14px 0 38px rgba(16,42,67,.18);
+}
+@media(max-width:760px){
+  .topbar{min-height:64px}
+  .brand b{font-size:15px}
+  .hero{border-radius:0 0 22px 22px}
+  .hero-image{width:min(62vw,245px);max-height:220px}
+  .feature-row{grid-template-columns:1fr}
+  .feature-row article{min-height:0}
+  .teacher-highlights{grid-template-columns:1fr}
+  .teacher-banner{gap:12px}
+  .app-coupons{padding:15px}
+  .coupon-banner{align-items:flex-start;flex-direction:column}
+  .coupon-banner .btn{width:100%;text-align:center}
+  .products-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+}
+@media(max-width:390px){
+  .products-grid{grid-template-columns:1fr}
+  .product-cover-frame{height:190px}
+  .topbar{padding-inline:10px}
+  .brand small{font-size:10px}
+}
