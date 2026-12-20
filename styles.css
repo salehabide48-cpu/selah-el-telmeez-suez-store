@@ -362,3 +362,9 @@ body{min-width:320px;overflow-x:clip}
  .products-grid{gap:9px}
  .drawer{padding:12px}
 }
+
+/* Cart drawer width: keep the open basket comfortably readable on phones */
+.drawer{width:min(440px,88vw);max-width:100vw}
+@media(max-width:650px){
+ .drawer{width:min(440px,92vw);max-width:100vw}
+}
