@@ -44,6 +44,18 @@ function speak(text) {
   utterance.onerror = () => { speaking = false; };
   window.speechSynthesis.speak(utterance);
 }
+window.addEventListener("toti:cash-reminder", event => {
+  const detail=event.detail||{};
+  const orders=Array.isArray(detail.orders)?detail.orders:[];
+  const message=orders.length
+    ? `تنبيه يا فندم: عندك ${detail.count||orders.length} طلب نقدي تم تسليمه ولم يُسجل قبضه في درج الخزينة. ${orders.join("؛ ")}. راجع هل استلمت المبالغ فعلًا، ولا تسجل أي مبلغ إلا بعد تأكيدك.`
+    : "تنبيه: توجد طلبات نقدية تم تسليمها وتحتاج مراجعة تسجيل المقبوض في درج الخزينة.";
+  addMessage(message);
+  toggle?.classList.add("has-alert");
+  toggle?.setAttribute("aria-label","توتي — توجد معاملات نقدية تحتاج مراجعة");
+  speak(message);
+});
+
 window.addEventListener("toti:survey-complaint", event => {
   const c = event.detail || {};
   const message = `تنبيه يا فندم: وصلت شكوى جديدة من المدرس ${c.teacherName || "بدون اسم"}، رقم التليفون ${c.teacherPhone || "غير مسجل"}، التقييم ${c.rating || ""} من 5. الملاحظة: ${c.comment || "لا توجد ملاحظة"}`;
