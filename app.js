@@ -582,6 +582,7 @@ function addToCart(id) {
   else state.cart.push({ id: String(product.id), quantity: 1 });
   saveState();
   renderCart();
+  openCart();
 }
 
 function changeQuantity(id, amount) {
@@ -603,12 +604,14 @@ function openCart() {
   cartDrawer?.classList.add("open");
   backdrop?.classList.add("show");
   cartDrawer?.setAttribute("aria-hidden", "false");
+  document.querySelector("#cartOpen")?.setAttribute("aria-expanded", "true");
 }
 
 function closeCart() {
   cartDrawer?.classList.remove("open");
   backdrop?.classList.remove("show");
   cartDrawer?.setAttribute("aria-hidden", "true");
+  document.querySelector("#cartOpen")?.setAttribute("aria-expanded", "false");
 }
 
 async function loadJson(url) {
