@@ -91,7 +91,7 @@ function formatPrice(value) {
 }
 
 function getItemPrice(product) {
-  return Number(product.price ?? product.customerPrice) || 0;
+  return Number(product.customerPrice ?? product.price) || 0;
 }
 
 function getAvailableProducts() {
