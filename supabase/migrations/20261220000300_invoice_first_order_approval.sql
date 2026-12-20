@@ -18,10 +18,9 @@ alter table public.store_orders
 -- Older staging/production order states represent orders already accepted by the former workflow.
 -- Preserve them in sales history without retroactively changing inventory.
 update public.store_orders
-set status = 'approved',
-    approved_at = coalesce(approved_at, created_at)
+set status = case when status = 'pending' then 'pending_approval' else 'approved' end,
+    approved_at = case when status = 'pending' then approved_at else coalesce(approved_at, created_at) end
 where status in ('pending','invoice_sent','pending_approval')
-  and approved_at is null
   and rejected_at is null
   and created_at < now();
 
