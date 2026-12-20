@@ -33,6 +33,7 @@ let remoteAdminReady = false;
 let adminInitialized = false;
 let knownSurveyComplaintIds = null;
 let surveyComplaintPollTimer = null;
+let cashReminderSent = false;
 
 function readSavedState() {
   try {
@@ -110,12 +111,18 @@ function addRemoteManagementPanel() {
     <p class="muted">الطلبات التي يرسلها العملاء تُسجّل تلقائيًا ضمن المبيعات والتارجت. يلزم تسجيل دخول مدير Supabase.</p>
     <div class="admin-actions"><span class="muted">تم التحقق من حساب المدير لهذه الجلسة.</span><button class="btn secondary" id="storeAdminLogout" type="button">تسجيل الخروج من لوحة الإدارة</button></div>
     <p id="remoteAdminStatus" class="muted" role="status">جارٍ الاتصال بنظام الطلبات…</p>
+    <section class="panel" id="cashDrawerPanel">
+      <h3>درج الخزينة</h3><p id="cashDrawerStatus" class="muted" role="status">جارٍ تحميل حالة الدرج…</p>
+      <div class="admin-actions"><label>رصيد بداية الوردية <input id="drawerOpeningBalance" type="number" min="0" step="0.01" value="0"></label><button class="btn primary" id="openCashDrawer" type="button">فتح درج الخزينة</button><button class="btn secondary" id="closeCashDrawer" type="button" disabled>إغلاق الدرج بعد الجرد</button></div>
+      <div class="admin-actions"><label>قيمة المصروف <input id="drawerExpenseAmount" type="number" min="0.01" step="0.01"></label><label>بيان المصروف <input id="drawerExpenseDescription" type="text" maxlength="500"></label><button class="btn secondary" id="addDrawerExpense" type="button" disabled>تسجيل مصروف</button></div>
+      <p class="muted">لا يُسجل أي قبض تلقائيًا. تسجيل المقبوض النقدي يتطلب تأكيد استلامه فعليًا.</p>
+    </section>
     <div class="admin-actions">
       <button class="btn secondary" id="toggleOrders" type="button" disabled>تفعيل/إيقاف الطلبات</button>
       <button class="btn secondary" id="refreshOrders" type="button" disabled>تحديث الطلبات والمبيعات</button>
     </div>
     <h3 id="ordersHeading">الطلبات المسجلة (${state.ordersEnabled ? "الاستقبال مفعّل" : "الاستقبال متوقف"})</h3>
-    <div class="scroll"><table><thead><tr><th>التاريخ</th><th>العميل</th><th>الهاتف</th><th>الكتب والكميات</th><th>الإجمالي</th></tr></thead><tbody id="remoteOrdersTable"></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>التاريخ</th><th>العميل</th><th>الهاتف</th><th>الكتب والكميات</th><th>الإجمالي</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody id="remoteOrdersTable"></tbody></table></div>
     <section class="panel" id="storeSurveyComplaintsPanel"><div class="admin-actions" style="align-items:center;justify-content:space-between"><h3>الشكاوى — استبيان تطوير المنتجات</h3><button class="btn secondary" id="refreshSurveyComplaints" type="button">تحديث الشكاوى</button></div><p id="surveyComplaintsStatus" class="muted" role="status">جارٍ تحميل الشكاوى…</p><div class="scroll"><table><thead><tr><th>التاريخ</th><th>التقييم</th><th>اسم المدرس</th><th>رقم التليفون</th><th>الملاحظة</th></tr></thead><tbody id="surveyComplaintsTable"></tbody></table></div></section>
     <section class="panel" id="storeAppCouponsAdmin">
       <h3>إدارة كوبونات تطبيق سلاح التلميذ</h3>
@@ -137,6 +144,49 @@ function addRemoteManagementPanel() {
   main?.insertBefore(panel, main.children[1] || null);
 
   $("#refreshSurveyComplaints")?.addEventListener("click", () => loadSurveyComplaints(true));
+  $("#openCashDrawer")?.addEventListener("click", async () => {
+    const opening=Number($("#drawerOpeningBalance")?.value);
+    if(!Number.isFinite(opening)||opening<0)return alert("أدخل رصيد بداية صحيحًا.");
+    if(!confirm("تأكيد فتح درج الخزينة بهذا الرصيد؟"))return;
+    try{const {error}=await storeSupabase.rpc("admin_open_cash_drawer",{p_opening_balance:opening,p_note:"فتح من لوحة الإدارة"});if(error)throw error;await loadCashDrawerSummary();}
+    catch(error){alert(error.message||"تعذر فتح الدرج.");}
+  });
+  $("#addDrawerExpense")?.addEventListener("click", async () => {
+    const amount=Number($("#drawerExpenseAmount")?.value),description=$("#drawerExpenseDescription")?.value.trim();
+    if(!Number.isFinite(amount)||amount<=0||!description)return alert("أدخل قيمة المصروف وبيانه.");
+    if(!confirm("تأكيد تسجيل المصروف من درج الخزينة؟"))return;
+    try{const {error}=await storeSupabase.rpc("admin_add_drawer_expense",{p_amount:amount,p_description:description,p_idempotency_key:crypto.randomUUID()});if(error)throw error;$("#drawerExpenseAmount").value="";$("#drawerExpenseDescription").value="";await loadCashDrawerSummary();}
+    catch(error){alert(error.message||"تعذر تسجيل المصروف.");}
+  });
+  $("#closeCashDrawer")?.addEventListener("click", async () => {
+    const raw=prompt("أدخل النقدية التي جردتها فعليًا في الدرج:");if(raw===null)return;
+    const amount=Number(raw);if(!Number.isFinite(amount)||amount<0)return alert("قيمة الجرد غير صحيحة.");
+    if(!confirm("تأكيد إغلاق درج الخزينة بعد الجرد؟"))return;
+    try{const {data,error}=await storeSupabase.rpc("admin_close_cash_drawer",{p_counted_balance:amount});if(error)throw error;alert("تم إغلاق الدرج. الرصيد الدفتري المتوقع: "+formatPrice(data));await loadCashDrawerSummary();}
+    catch(error){alert(error.message||"تعذر إغلاق الدرج.");}
+  });
+  $("#remoteOrdersTable")?.addEventListener("click", async event => {
+    const button=event.target.closest("[data-order-action]");if(!button)return;
+    const orderId=button.dataset.orderId,action=button.dataset.orderAction;button.disabled=true;
+    try{
+      let result;
+      if(action==="approve"){if(!confirm("اعتماد الفاتورة وخصم الكميات من مخزون Subjects؟"))return;result=await storeSupabase.rpc("approve_store_order",{p_order_id:orderId});}
+      else if(action==="reject"){const note=prompt("سبب رفض الفاتورة (اختياري):")||"";if(!confirm("تأكيد رفض الفاتورة؟"))return;result=await storeSupabase.rpc("reject_store_order",{p_order_id:orderId,p_admin_note:note});}
+      else if(action==="receipt"){
+        const order=(window.__storeRemoteOrders||[]).find(item=>item.id===orderId);if(!order)throw new Error("تعذر العثور على الفاتورة.");
+        const remaining=Math.max(0,Number(order.total)-Number(order.cash_received_total||0));
+        const raw=prompt("هل استلمت المبلغ نقدًا بالفعل؟ أدخل المبلغ المستلم فعليًا:",remaining.toFixed(2));if(raw===null)return;
+        const amount=Number(raw);if(!Number.isFinite(amount)||amount<=0||amount>remaining)throw new Error("قيمة المقبوض غير صحيحة.");
+        if(!confirm("تأكيد تسجيل "+formatPrice(amount)+" كمبلغ تم استلامه نقدًا بالفعل؟"))return;
+        result=await storeSupabase.rpc("admin_record_order_cash_receipt",{p_order_id:orderId,p_amount:amount,p_idempotency_key:crypto.randomUUID()});
+      }else{
+        if(!confirm("تأكيد تغيير حالة الطلب؟"))return;
+        result=await storeSupabase.rpc("update_store_order_status",{p_order_id:orderId,p_status:action});
+      }
+      if(result?.error)throw result.error;await loadRemoteStoreData();
+    }catch(error){alert(error.message||"تعذر تنفيذ الإجراء.");}
+    finally{button.disabled=false;}
+  });
   $("#appCouponsAdminList")?.addEventListener("click", event => {
     const button = event.target.closest("[data-save-app-coupon]");
     if (button) saveAppCoupon(button);
@@ -393,35 +443,18 @@ function buildPromotionalText(type) {
 }
 
 function renderRemoteOrders(orders) {
-  const table = $("#remoteOrdersTable");
-  if (!table) return;
-  table.replaceChildren();
-  orders.forEach(order => {
-    const row = document.createElement("tr");
-    const productSummary = (Array.isArray(order.items) ? order.items : [])
-      .map(item => `${item.product_name} × ${item.quantity}`)
-      .join("، ");
-    [
-      new Date(order.created_at).toLocaleString("ar-EG"),
-      order.customer_name,
-      order.customer_phone,
-      productSummary,
-      formatPrice(order.total)
-    ].forEach(value => {
-      const cell = document.createElement("td");
-      cell.textContent = String(value ?? "");
-      row.append(cell);
-    });
-    table.append(row);
+  const table=$("#remoteOrdersTable");if(!table)return;window.__storeRemoteOrders=orders;table.replaceChildren();
+  const labels={pending_approval:"بانتظار موافقتك",approved:"معتمد",postponed:"مؤجل",delivered:"تم التسليم",rejected:"مرفوض",cancelled:"ملغي"};
+  orders.forEach(order=>{
+    const row=document.createElement("tr"),summary=(Array.isArray(order.items)?order.items:[]).map(item=>`${item.product_name} × ${item.quantity}`).join("، ");
+    [new Date(order.created_at).toLocaleString("ar-EG"),order.customer_name,order.customer_phone,summary,formatPrice(order.total),labels[order.status]||order.status||"—"].forEach(value=>{const cell=document.createElement("td");cell.textContent=String(value??"");row.append(cell);});
+    const actions=document.createElement("td"),add=(action,label)=>{const b=document.createElement("button");b.type="button";b.className="btn secondary";b.dataset.orderAction=action;b.dataset.orderId=order.id;b.textContent=label;actions.append(b);};
+    if(order.status==="pending_approval"){add("approve","اعتماد الفاتورة");add("reject","رفض");}
+    if(["approved","postponed"].includes(order.status)){add("postponed","تأجيل");add("delivered","تسجيل التسليم");add("cancelled","إلغاء الطلب");}
+    if(order.status==="delivered"&&order.payment_method==="cod"&&Number(order.cash_received_total||0)<Number(order.total)){add("receipt","تسجيل المقبوض النقدي");const note=document.createElement("small");note.textContent="متبقي غير مسجل: "+formatPrice(Number(order.total)-Number(order.cash_received_total||0));actions.append(note);}
+    if(!actions.childElementCount)actions.textContent="لا يوجد إجراء مطلوب.";row.append(actions);table.append(row);
   });
-  if (!orders.length) {
-    const row = document.createElement("tr");
-    const cell = document.createElement("td");
-    cell.colSpan = 5;
-    cell.textContent = "لا توجد طلبات مسجلة بعد.";
-    row.append(cell);
-    table.append(row);
-  }
+  if(!orders.length){const row=document.createElement("tr"),cell=document.createElement("td");cell.colSpan=7;cell.textContent="لا توجد طلبات حتى الآن.";row.append(cell);table.append(row);}
 }
 
 async function loadRemoteStoreData() {
@@ -429,7 +462,7 @@ async function loadRemoteStoreData() {
   const [settingsResult, ordersResult, salesResult] = await Promise.all([
     storeSupabase.from("store_settings").select("target, orders_enabled").eq("id", true).single(),
     storeSupabase.from("store_orders")
-      .select("id, created_at, customer_name, customer_phone, items, total_quantity, total")
+      .select("id, created_at, customer_name, customer_phone, items, total_quantity, total, status, payment_method, cash_received_total, admin_note")
       .order("created_at", { ascending: false })
       .limit(100),
     storeSupabase.rpc("store_sales_summary")
@@ -448,7 +481,25 @@ async function loadRemoteStoreData() {
   $("#ordersHeading").textContent = `الطلبات المسجلة (${state.ordersEnabled ? "الاستقبال مفعّل" : "الاستقبال متوقف"})`;
   status.textContent = `تم تحميل أحدث ${ordersResult.data.length} طلبًا. إجمالي النسخ المباعة في التارجت: ${Number(salesResult.data) || 0}.`;
   renderRemoteOrders(ordersResult.data);
+  await loadCashDrawerSummary();
+  if(!cashReminderSent){
+    const due=ordersResult.data.filter(order=>order.status==="delivered"&&order.payment_method==="cod"&&Number(order.cash_received_total||0)<Number(order.total));
+    if(due.length){cashReminderSent=true;const summary=due.slice(0,8).map(order=>`الطلب ${String(order.id).slice(0,8)} للعميل ${order.customer_name||"بدون اسم"}، المتبقي ${formatPrice(Number(order.total)-Number(order.cash_received_total||0))}`);
+      window.dispatchEvent(new CustomEvent("toti:cash-reminder",{detail:{count:due.length,orders:summary}}));}
+  }
   renderStats();
+}
+
+async function loadCashDrawerSummary(){
+  if(!storeSupabase)return;const status=$("#cashDrawerStatus"),openButton=$("#openCashDrawer"),closeButton=$("#closeCashDrawer"),expenseButton=$("#addDrawerExpense");
+  try{
+    const {data:session,error}=await storeSupabase.from("store_cash_drawer_sessions").select("id,opening_balance,opened_at").eq("status","open").maybeSingle();if(error)throw error;
+    if(!session){if(status)status.textContent="لا يوجد درج مفتوح. افتح الوردية وسجّل رصيد البداية.";if(openButton)openButton.disabled=false;if(closeButton)closeButton.disabled=true;if(expenseButton)expenseButton.disabled=true;return;}
+    const {data:movements,error:movementError}=await storeSupabase.from("store_cash_drawer_movements").select("direction,amount").eq("session_id",session.id);if(movementError)throw movementError;
+    const net=(movements||[]).reduce((sum,m)=>sum+(m.direction==="in"?1:-1)*Number(m.amount||0),0);
+    if(status)status.textContent=`الدرج مفتوح منذ ${new Date(session.opened_at).toLocaleString("ar-EG")} — الرصيد الدفتري الحالي: ${formatPrice(Number(session.opening_balance)+net)}`;
+    if(openButton)openButton.disabled=true;if(closeButton)closeButton.disabled=false;if(expenseButton)expenseButton.disabled=false;
+  }catch(error){if(status)status.textContent="تعذر قراءة درج الخزينة. تأكد من تشغيل ترحيل الخزينة وصلاحيات المدير.";console.error("Cash drawer status error:",error);}
 }
 
 async function initializeRemoteManagement() {
