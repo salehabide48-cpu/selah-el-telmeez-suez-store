@@ -586,6 +586,14 @@ async function initializeRemoteManagement() {
       await loadRemoteStoreData();
       await loadAppCouponsAdmin();
       await loadStagePostersAdmin();
+      const { data: coverRows, error: coverError } = await storeSupabase.from("store_book_covers").select("product_id,image_url");
+      if (coverError) throw coverError;
+      const coverMap = new Map((coverRows || []).map(row => [String(row.product_id), row.image_url]));
+      state.products.forEach(product => {
+        const imageUrl = coverMap.get(String(product.id));
+        if (imageUrl) product.image = imageUrl;
+      });
+      renderCoverManager();
       await loadSurveyComplaints(false);
       if (!surveyComplaintPollTimer) surveyComplaintPollTimer = window.setInterval(() => loadSurveyComplaints(true), 45000);
     }
@@ -699,11 +707,29 @@ $("#coverManagerGrid")?.addEventListener("click", async event => {
   }
   button.disabled = true;
   try {
-    const image = await imageAsDataUrl(file);
-    product.image = image;
-    if (!saveState()) return;
+    if (!storeSupabase) throw new Error("اتصال Supabase غير جاهز.");
+    const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!session?.user) throw new Error("انتهت جلسة المدير. سجّل الدخول ثم حاول مجددًا.");
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      throw new Error("اختر صورة PNG أو JPG أو WebP لا يتجاوز حجمها 5 ميجابايت.");
+    }
+    const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    const path = `${session.user.id}/covers/${product.id}-${crypto.randomUUID()}.${extension}`;
+    const { error: uploadError } = await storeSupabase.storage.from("store-book-covers")
+      .upload(path, file, { contentType: file.type, upsert: false, cacheControl: "3600" });
+    if (uploadError) throw uploadError;
+    const { data: publicData } = storeSupabase.storage.from("store-book-covers").getPublicUrl(path);
+    const { error: saveError } = await storeSupabase.from("store_book_covers").upsert({
+      product_id: Number(product.id),
+      image_url: publicData.publicUrl,
+      updated_by: session.user.id,
+      updated_at: new Date().toISOString()
+    }, { onConflict: "product_id" });
+    if (saveError) throw saveError;
+    product.image = publicData.publicUrl;
     renderProducts();
-    alert("تم حفظ الغلاف في بيانات هذا المتصفح. لم يتم رفعه إلى Supabase أو إلى خادم المتجر.");
+    alert("تم رفع الغلاف وحفظ رابطه في Supabase. سيظهر لزوار المتجر بعد تحديث الصفحة.");
   } catch (error) {
     console.error("تعذر حفظ غلاف الكتاب:", error);
     alert(error.message || "تعذر حفظ الغلاف.");
