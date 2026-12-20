@@ -313,3 +313,10 @@ html{font-size:16px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
   .drawer{left:auto;right:0;transform:translateX(105%)}
   .drawer.open{transform:translateX(0)}
 }
+
+
+/* Cart icon and live item-count badge */
+.cart-open-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.cart-icon{font-size:20px;line-height:1}
+.cart-count{display:inline-grid;place-items:center;min-width:23px;height:23px;padding:0 6px;border-radius:999px;background:#fff;color:#0b2545;font-size:13px;font-weight:800;line-height:1}
+.cart-count:empty{display:none}
