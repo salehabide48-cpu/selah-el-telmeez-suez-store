@@ -233,3 +233,22 @@ main.wrap{
 @media(prefers-reduced-motion:reduce){
   #cartDrawer.drawer:not(.invoice-view){transition:none!important}
 }
+
+
+/* === RTL viewport anchoring correction (v3) === */
+html,body{width:100%!important;max-width:100%!important;overflow-x:hidden!important}
+main.wrap{position:relative!important;left:auto!important;right:auto!important;margin-left:auto!important;margin-right:auto!important}
+#cartDrawer.drawer:not(.invoice-view){
+  left:50vw!important;right:auto!important;
+  inset-inline-start:auto!important;inset-inline-end:auto!important;
+  top:50dvh!important;bottom:auto!important;
+  transform:translate3d(-50%,-48%,0) scale(.985)!important;
+}
+#cartDrawer.drawer.open:not(.invoice-view){transform:translate3d(-50%,-50%,0) scale(1)!important}
+@media(max-width:600px){
+  #cartDrawer.drawer:not(.invoice-view){
+    left:50vw!important;right:auto!important;
+    inset-inline-start:auto!important;inset-inline-end:auto!important;
+    width:calc(100vw - 24px)!important;max-width:calc(100vw - 24px)!important;
+  }
+}
