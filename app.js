@@ -26,6 +26,7 @@ const state = {
 let storeReady = false;
 let awaitingSuggestion = false;
 let appCoupons = [];
+let stagePosters = {};
 let couponGradeFilter = null;
 
 const productGrid = document.querySelector("#productsGrid");
@@ -258,22 +259,29 @@ function renderAppCoupons() {
     stock.textContent = available > 0 ? `المتاح: ${available} كوبون` : "نفد المخزون حاليًا";
     const action = document.createElement("button");
     action.type = "button";
-    action.className = "btn primary";
-    action.disabled = available <= 0;
-    if (coupon.id === "primary-1-3") {
-      action.textContent = "استعرض مواد الصفوف 1–3";
-      action.dataset.couponGrades = "1,2,3";
-    } else if (coupon.id === "primary-4-6") {
-      action.textContent = "استعرض مواد الصفوف 4–6";
-      action.dataset.couponGrades = "4,5,6";
-    } else {
-      action.textContent = "استفسر عن الكوبون";
-      action.dataset.couponWhatsapp = "single-subject";
-    }
+    action.className = "btn primary coupon-buy-button";
+    const purchasable = available > 0 && Number(coupon.price) > 0;
+    action.disabled = !purchasable;
+    action.textContent = purchasable ? "شراء الكوبون" : "غير متاح للشراء حاليًا";
+    if (purchasable) action.dataset.couponBuy = String(coupon.id);
     body.append(title, description, meta, stock, action);
     card.append(art, body);
     grid.append(card);
   });
+}
+
+async function loadStagePosters() {
+  try {
+    const { storeSupabase } = await import("./store-api.js");
+    const { data, error } = await storeSupabase.from("store_stage_posters")
+      .select("slot_key,title,image_url,active").eq("active", true);
+    if (error) throw error;
+    stagePosters = Object.fromEntries((Array.isArray(data) ? data : [])
+      .filter(item => item.image_url).map(item => [item.slot_key, item]));
+  } catch (error) {
+    stagePosters = {};
+    console.warn("تعذر تحميل بانرات المراحل:", error);
+  }
 }
 
 async function loadAppCoupons() {
@@ -321,18 +329,24 @@ function renderProducts() {
   const hasPreparatory = !query && filtered.some(isPreparatory);
   const shouldShowClassAVip = hasPreparatory || (!query && preparatorySelected);
   const slotLabels = {
-    "primary-english-before": "موضع بوستر كتب اللغة الإنجليزية للمرحلة الابتدائية",
-    "primary-before": "موضع بوستر كتب المرحلة الابتدائية",
-    "preparatory-before": "موضع بوستر كتب المرحلة الإعدادية",
-    "preparatory-after": "موضع بوستر بعد كتب المرحلة الإعدادية"
+    "primary-english-before": "بانر كتب اللغة الإنجليزية للمرحلة الابتدائية",
+    "primary-before": "بانر كتب المرحلة الابتدائية",
+    "preparatory-before": "بانر كتب المرحلة الإعدادية",
+    "preparatory-after": "بانر إضافي بعد كتب المرحلة الإعدادية"
   };
   const insertedSlots = new Set();
   const appendPosterSlot = key => {
-    if (insertedSlots.has(key)) return;
+    const poster = stagePosters[key];
+    if (insertedSlots.has(key) || !poster?.active || !poster.image_url) return;
     const slot = document.createElement("div");
     slot.className = "stage-poster-slot";
     slot.dataset.posterSlot = key;
-    slot.setAttribute("aria-label", slotLabels[key]);
+    slot.setAttribute("aria-label", poster.title || slotLabels[key]);
+    const image = document.createElement("img");
+    image.src = poster.image_url;
+    image.alt = poster.title || slotLabels[key];
+    image.loading = "lazy";
+    slot.append(image);
     productGrid.append(slot);
     insertedSlots.add(key);
   };
@@ -346,7 +360,7 @@ function renderProducts() {
   const lastPreparatoryIndex = shouldShowClassAVip ? filtered.reduce((last, product, index) => isPreparatory(product) ? index : last, -1) : -1;
   filtered.forEach((product, index) => {
     if (!query && isPrimary(product) && isEnglish(product)) appendPosterSlot("primary-english-before");
-    if (!query && isPrimary(product)) appendPosterSlot("primary-before");
+    if (!query && isPrimary(product) && !isEnglish(product)) appendPosterSlot("primary-before");
     if (!query && isPreparatory(product)) appendPosterSlot("preparatory-before");
     productGrid.append(createProductCard(product));
     if (index === lastPreparatoryIndex) {
@@ -370,9 +384,25 @@ function renderGiftProducts() {
 
 function getCartLines() {
   return state.cart.map(item => {
+    const quantity = Number(item.quantity) || 0;
+    if (quantity <= 0) return null;
     const product = state.products.find(candidate => String(candidate.id) === String(item.id));
-    return product ? { product, quantity: Number(item.quantity) || 0 } : null;
-  }).filter(line => line && line.quantity > 0);
+    if (product) return { product, quantity, itemType: "book" };
+    const id = String(item.id || "");
+    if (id.startsWith("coupon:")) {
+      const coupon = appCoupons.find(candidate => String(candidate.id) === id.slice(7));
+      if (!coupon) return null;
+      return {
+        product: {
+          id, name: coupon.title || "كوبون تطبيق سلاح التلميذ",
+          price: Number(coupon.price) || 0, stock: Number(coupon.stock) || 0,
+          itemType: "coupon", couponId: coupon.id
+        },
+        quantity, itemType: "coupon"
+      };
+    }
+    return null;
+  }).filter(Boolean);
 }
 
 function normalizeGiftCampaign(saved) {
@@ -416,7 +446,7 @@ function calculateGiftRewards(bookCount) {
 function renderGiftRewards() {
   const summary = document.querySelector("#giftRewardsSummary");
   if (!summary) return;
-  const bookCount = getCartLines().reduce((sum, line) => sum + line.quantity, 0);
+  const bookCount = getCartLines().filter(line => line.itemType === "book").reduce((sum, line) => sum + line.quantity, 0);
   const rewards = calculateGiftRewards(bookCount);
   if (!state.giftCampaign.enabled) {
     summary.hidden = true;
@@ -434,7 +464,6 @@ function renderGiftRewards() {
 
 function renderCart() {
   const lines = getCartLines();
-  state.cart = lines.map(({ product, quantity }) => ({ id: product.id, quantity }));
   const count = lines.reduce((sum, line) => sum + line.quantity, 0);
   const total = lines.reduce((sum, line) => sum + getItemPrice(line.product) * line.quantity, 0);
   const cartCount = document.querySelector("#cartCount");
@@ -500,9 +529,29 @@ function addToCart(id) {
   renderCart();
 }
 
+function addCouponToCart(couponId) {
+  const coupon = appCoupons.find(item => String(item.id) === String(couponId));
+  if (!coupon || !coupon.active || Number(coupon.price) <= 0 || Number(coupon.stock) <= 0) {
+    alert("هذا الكوبون غير متاح للشراء حاليًا. راجع السعر والمخزون مع إدارة المتجر.");
+    return;
+  }
+  const cartId = `coupon:${coupon.id}`;
+  const existing = state.cart.find(item => String(item.id) === cartId);
+  if (existing && Number(existing.quantity) >= Number(coupon.stock)) {
+    alert("الكمية المطلوبة أكبر من المتاح من هذا الكوبون.");
+    return;
+  }
+  if (existing) existing.quantity += 1;
+  else state.cart.push({ id: cartId, quantity: 1 });
+  saveState();
+  renderCart();
+  openCart();
+}
+
 function changeQuantity(id, amount) {
   const item = state.cart.find(candidate => String(candidate.id) === String(id));
-  const product = state.products.find(candidate => String(candidate.id) === String(id));
+  const line = getCartLines().find(candidate => String(candidate.product.id) === String(id));
+  const product = line?.product;
   if (!item || !product) return;
   const quantity = Number(item.quantity) + amount;
   if (quantity <= 0) state.cart = state.cart.filter(candidate => String(candidate.id) !== String(id));
@@ -596,7 +645,9 @@ async function init() {
 
   try {
     const { storeSupabase } = await import("./store-api.js");
-    await loadAppCoupons();
+    await Promise.all([loadAppCoupons(), loadStagePosters()]);
+    renderProducts();
+    renderCart();
     const { data, error } = await storeSupabase.rpc("storefront_orders_enabled");
     if (error) throw error;
     state.ordersEnabled = data === true;
@@ -644,24 +695,8 @@ async function init() {
 document.querySelector("#appCouponsGrid")?.addEventListener("click", event => {
   const button = event.target.closest("button");
   if (!button || button.disabled) return;
-  if (button.dataset.couponGrades) {
-    couponGradeFilter = button.dataset.couponGrades.split(",").map(Number);
-    if (searchInput) searchInput.value = "";
-    if (subjectFilter) subjectFilter.value = "";
-    if (stageFilter) {
-      const primaryStage = state.products.find(product =>
-        ["ابتدائي", "ابتدائى", "primary"].includes(String(product.stage || "").trim().toLocaleLowerCase("ar"))
-      )?.stage;
-      stageFilter.value = primaryStage || "";
-    }
-    const status = document.querySelector("#couponFilterStatus");
-    if (status) status.textContent = `تعرض الآن مواد الصفوف: ${couponGradeFilter.join("، ")}`;
-    const clear = document.querySelector("#clearCouponGradeFilter");
-    if (clear) clear.hidden = false;
-    renderProducts();
-    document.querySelector("#catalog")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  } else if (button.dataset.couponWhatsapp) {
-    openWhatsapp("أرغب في الاستفسار عن كوبون المادة الواحدة بسعر 20 جنيه وخصم 60% والهدايا المتاحة للطلاب.");
+  if (button.dataset.couponBuy) {
+    addCouponToCart(button.dataset.couponBuy);
   }
 });
 document.querySelector("#clearCouponGradeFilter")?.addEventListener("click", () => {
@@ -716,7 +751,7 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
     return;
   }
   if (!lines.length) {
-    alert("أضف كتابًا واحدًا على الأقل إلى السلة.");
+    alert("أضف كتابًا أو كوبونًا واحدًا على الأقل إلى السلة.");
     return;
   }
   if (!name || name.length < 2 || !phone || phone.length < 7 || !address || address.length < 3) {
@@ -730,20 +765,19 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
   }
 
   const total = lines.reduce((sum, line) => sum + getItemPrice(line.product) * line.quantity, 0);
-  const bookCount = lines.reduce((sum, line) => sum + line.quantity, 0);
-  if (!Number.isFinite(total) || total <= 0 || !Number.isInteger(bookCount) || bookCount <= 0) {
+  const bookCount = lines.filter(line => line.itemType === "book").reduce((sum, line) => sum + line.quantity, 0);
+  const couponCount = lines.filter(line => line.itemType === "coupon").reduce((sum, line) => sum + line.quantity, 0);
+  const totalQuantity = bookCount + couponCount;
+  if (!Number.isFinite(total) || total <= 0 || !Number.isInteger(totalQuantity) || totalQuantity <= 0) {
     alert("تعذر حساب إجمالي الطلب. راجع السلة وحاول مرة أخرى.");
     return;
   }
 
   const rewards = calculateGiftRewards(bookCount);
-  const items = lines.map(({ product, quantity }) => ({
-    product_id: String(product.id),
-    product_name: product.name,
-    quantity,
-    unit_price: getItemPrice(product)
-  }));
-  if (!confirm(`إرسال طلبك إلى المتجر للمراجعة؟\nعدد الكتب: ${bookCount}\nالإجمالي المبدئي: ${formatPrice(total)}\nسيُعرض الطلب على إدارة المتجر أولًا. لن يتم اعتماد البيع أو خصم المخزون قبل موافقة الإدارة.`)) {
+  const items = lines.map(({ product, quantity, itemType }) => itemType === "coupon"
+    ? { item_type: "coupon", coupon_id: String(product.couponId), product_name: product.name, quantity, unit_price: getItemPrice(product) }
+    : { item_type: "book", product_id: String(product.id), product_name: product.name, quantity, unit_price: getItemPrice(product) });
+  if (!confirm(`إرسال طلبك إلى المتجر للمراجعة؟\nعدد الكتب: ${bookCount}\nعدد الكوبونات: ${couponCount}\nالإجمالي المبدئي: ${formatPrice(total)}\nسيُعرض الطلب على إدارة المتجر أولًا. لن يتم اعتماد البيع أو خصم المخزون قبل موافقة الإدارة.`)) {
     return;
   }
 
@@ -781,7 +815,8 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
         "تم استلام طلبك وإصدار فاتورة مبدئية للمراجعة.",
         `رقم الطلب: ${invoice.id}`,
         ...invoiceLines,
-        `عدد الكتب: ${invoice.total_quantity}`,
+        `عدد الكتب: ${Number(invoice.book_quantity) || 0}`,
+        `عدد الكوبونات: ${Number(invoice.coupon_quantity) || 0}`,
         `الإجمالي: ${formatPrice(invoice.total)}`,
         "الحالة: في انتظار مراجعة وموافقة إدارة المتجر.",
         "لن يتم خصم المخزون أو اعتماد البيع قبل موافقة الإدارة."
