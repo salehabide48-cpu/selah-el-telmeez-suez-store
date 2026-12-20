@@ -596,3 +596,22 @@ footer{background:linear-gradient(110deg,#0d2747,#174b70)}
   #cartDrawer .cart-foot{max-height:60dvh}
   #cartDrawer .drawer-head h3{font-size:18px}
 }
+
+
+/* Final mobile UX correction: cart is a full-screen view, not a split-screen drawer. */
+@media(max-width:650px){
+  #cartDrawer.drawer{
+    inset:0;
+    left:0;
+    right:0;
+    width:100vw;
+    max-width:100vw;
+    height:100dvh;
+    border-radius:0;
+    padding:16px max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+    transform:translateX(-100%);
+    box-shadow:none;
+  }
+  #cartDrawer.drawer.open{transform:translateX(0)}
+  #cartDrawer .cart-foot{max-height:62dvh}
+}
