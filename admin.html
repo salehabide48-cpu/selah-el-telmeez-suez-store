@@ -33,15 +33,17 @@
 <section class="panel" id="aiAdmin"><h2>ربط Google Gemini بتوتي</h2><p class="muted">مفتاح Google لا يُكتب هنا ولا يُحفظ في المتصفح. يُضاف سرًا داخل Supabase فقط حتى لا يظهر لزوار الموقع أو في كود الصفحة.</p><div class="admin-actions" style="margin-top:12px"><a class="btn primary" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">فتح Google AI Studio وإنشاء مفتاح API</a><a class="btn secondary" href="https://supabase.com/dashboard/project/ysqmjfwddmztwtpwfnma/settings/functions" target="_blank" rel="noopener noreferrer">إعداد أسرار وظائف Supabase</a></div><p class="muted">في Supabase أضف اسم السر <code>GEMINI_API_KEY</code> وقيمته من Google AI Studio. لا تضع المفتاح في هذه الصفحة أو في كود المتصفح. لا تضف <code>GEMINI_FREE_TIER_CONFIRMED=true</code> إلا بعد التأكد بنفسك من عدم تفعيل الفوترة على مشروع Google.</p><div class="admin-actions"><button class="btn primary" id="testGeminiConnection" type="button">اختبار اتصال Gemini</button><span id="geminiConnectionStatus" class="muted" role="status">لم يتم اختبار الاتصال بعد.</span></div></section>
 <section class="panel" id="totiAdminPanel">
 <h2>توتي – المساعدة الذكية للإدارة</h2>
-<p class="muted">مساعدة خاصة بالمدير. الصوت يُحوّل إلى نص محليًا على جهازك، ثم يُرسل السؤال النصي إلى Gemini. النسخة الحالية للاستعلام والشرح فقط.</p>
+<p class="muted">مساعدة خاصة بالمدير. استخدم ميكروفون Gboard لإملاء السؤال كنص؛ لا يتم تشغيل ميكروفون الصفحة أو إرسال تسجيل صوتي. النسخة الحالية للاستعلام والشرح فقط.</p>
 
 <aside id="aiAssistant" class="ai-assistant" aria-hidden="true">
   <div class="ai-assistant-head"><div><strong>توتي</strong><small>مساعدة المدير – سلاح التلميذ</small></div><button id="aiAssistantClose" class="icon-btn" type="button" aria-label="إغلاق توتي">×</button></div>
   <div id="aiAssistantMessages" class="ai-assistant-messages" aria-live="polite"></div>
   <div class="ai-assistant-voice">
-    <button id="aiAssistantMic" type="button">ابدأ الاستماع المحلي</button>
-    <button id="aiAssistantMicStop" type="button" hidden>إيقاف الاستماع</button>
-    <small id="aiAssistantVoiceStatus" role="status">الصوت محلي على الجهاز؛ لن يُرسل التسجيل إلى Gemini.</small>
+    <small id="aiAssistantVoiceStatus" role="status">استخدم ميكروفون Gboard من لوحة المفاتيح لإملاء رسالتك. صفحة المتجر لا تفتح الميكروفون ولا تستخدم التعرف الصوتي المحلي.</small>
+    <label for="aiAssistantAutoSend" class="toti-option"><input id="aiAssistantAutoSend" type="checkbox"> إرسال تلقائي بعد توقف الإملاء 3.5 ثوانٍ</label>
+    <label for="aiAssistantVoiceSelect" class="toti-option">صوت توتي
+      <select id="aiAssistantVoiceSelect"><option value="">اختيار الصوت العربي تلقائيًا</option></select>
+    </label>
   </div>
   <form id="aiAssistantForm" class="ai-assistant-form">
     <input id="aiAssistantInput" type="text" autocomplete="off" placeholder="اسأل توتي عن المتجر…">
