@@ -679,3 +679,19 @@ body.cart-is-open{overflow:hidden}
 #cartDrawer .cart-foot{display:block!important;visibility:visible!important;flex:0 1 auto!important;max-height:58dvh!important;overflow-y:auto!important;background:#fff!important;color:#1e293b!important}
 #cartDrawer .cart-foot input,#cartDrawer .cart-foot select{width:100%!important}
 @media(prefers-reduced-motion:reduce){#cartDrawer.drawer{transition:none!important}}
+
+
+/* Cart drawer final positioning: keep it as a right-side panel on phones, not a full-screen centered sheet. */
+#cartDrawer.drawer{
+  top:0!important;right:0!important;bottom:0!important;left:auto!important;
+  width:min(420px,88vw)!important;max-width:88vw!important;
+  margin:0!important;border-radius:16px 0 0 16px!important;
+  transform:translate3d(105%,0,0)!important;
+}
+#cartDrawer.drawer.open{transform:translate3d(0,0,0)!important}
+@media(max-width:650px){
+  #cartDrawer.drawer{
+    width:88vw!important;max-width:88vw!important;height:100dvh!important;
+    padding:16px!important;border-radius:16px 0 0 16px!important;
+  }
+}
