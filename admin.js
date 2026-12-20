@@ -721,7 +721,7 @@ $("#coverManagerGrid")?.addEventListener("click", async event => {
     if (uploadError) throw uploadError;
     const { data: publicData } = storeSupabase.storage.from("store-book-covers").getPublicUrl(path);
     const { error: saveError } = await storeSupabase.from("store_book_covers").upsert({
-      product_id: Number(product.id),
+      product_id: String(product.id),
       image_url: publicData.publicUrl,
       updated_by: session.user.id,
       updated_at: new Date().toISOString()
