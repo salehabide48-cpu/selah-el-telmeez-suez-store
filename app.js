@@ -104,17 +104,30 @@ function createProductCard(product) {
   const card = document.createElement("article");
   card.className = "product-card";
 
-  if (product.image) {
+  const coverFrame = document.createElement("div");
+  coverFrame.className = "product-cover-frame";
+  const coverUrl = product.image || (String(product.id) === "19" ? "./arabic---prim-1.png" : "");
+  if (coverUrl) {
     const image = document.createElement("img");
-    image.src = product.image;
-    image.alt = `غلاف ${product.name}`;
-    card.append(image);
+    image.className = "product-cover-image";
+    image.src = coverUrl;
+    image.alt = `غلاف ${product.name || "كتاب سلاح التلميذ"}`;
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.onerror = () => {
+      const fallback = document.createElement("div");
+      fallback.className = "product-cover-placeholder";
+      fallback.textContent = product.name || "سلاح التلميذ";
+      coverFrame.replaceChildren(fallback);
+    };
+    coverFrame.append(image);
   } else {
-    const cover = document.createElement("div");
-    cover.className = "product-cover";
-    cover.textContent = product.name;
-    card.append(cover);
+    const fallback = document.createElement("div");
+    fallback.className = "product-cover-placeholder";
+    fallback.textContent = product.name || "سلاح التلميذ";
+    coverFrame.append(fallback);
   }
+  card.append(coverFrame);
 
   const body = document.createElement("div");
   body.className = "product-body";
@@ -137,9 +150,9 @@ function createProductCard(product) {
     price.append(" ", oldPrice);
   }
 
-  const stock = document.createElement("small");
-  stock.className = "muted";
-  stock.textContent = `المتاح: ${Number(product.stock)} نسخة`;
+  const availability = document.createElement("small");
+  availability.className = "product-availability";
+  availability.textContent = "متاح";
 
   const addButton = document.createElement("button");
   addButton.type = "button";
@@ -147,7 +160,7 @@ function createProductCard(product) {
   addButton.textContent = "أضف للسلة";
   addButton.dataset.add = String(product.id);
 
-  body.append(tags, title, price, stock, addButton);
+  body.append(tags, title, price, availability, addButton);
   card.append(body);
   return card;
 }
@@ -257,7 +270,7 @@ function renderAppCoupons() {
     const stock = document.createElement("small");
     stock.className = "app-coupon-stock";
     const available = Math.max(0, Number(coupon.stock) || 0);
-    stock.textContent = available > 0 ? `المتاح: ${available} كوبون` : "نفد المخزون حاليًا";
+    stock.textContent = available > 0 ? "متاح" : "نفد المخزون حاليًا";
     const action = document.createElement("button");
     action.type = "button";
     action.className = "btn primary app-coupon-buy";

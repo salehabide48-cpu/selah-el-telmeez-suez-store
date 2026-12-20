@@ -190,3 +190,97 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .app-coupon-buy{background:linear-gradient(100deg,#9c1745,#df543f);border:0;color:#fff;box-shadow:0 5px 14px #9c174433}
 .app-coupon-buy:disabled{background:#9aa4b2;box-shadow:none}
 @media(max-width:650px){.product-title{font-size:17px}.product-body .muted{font-size:14px}.stage-poster-link img{max-height:210px}.cart-items,.cart-foot{font-size:15px}}
+
+
+/* Unified premium book-cover presentation and customer availability label. */
+:root{
+  --navy:#17324d;
+  --blue:#315f85;
+  --gold:#c5a46d;
+  --bg:#f5f7f8;
+  --ink:#243447;
+  --muted:#63758a;
+  --line:#dce5eb;
+  --cover-bg:#f0f3f4;
+}
+.product-card{
+  border:1px solid #dce4e9;
+  border-radius:18px;
+  background:#fff;
+  overflow:hidden;
+  box-shadow:0 8px 22px rgba(23,50,77,.07);
+}
+.product-card:hover{
+  box-shadow:0 13px 30px rgba(23,50,77,.12);
+  transform:translateY(-2px);
+}
+.product-cover-frame{
+  width:100%;
+  height:218px;
+  display:grid;
+  place-items:center;
+  padding:14px;
+  background:linear-gradient(145deg,#eef2f3 0%,#f8f8f6 52%,#e9eef0 100%);
+  border-bottom:1px solid #e2e8eb;
+}
+.product-cover-image{
+  display:block;
+  width:100%;
+  height:100%;
+  max-width:100%;
+  max-height:100%;
+  object-fit:contain;
+  object-position:center;
+  background:transparent;
+  border-radius:8px;
+  box-shadow:0 5px 15px rgba(29,48,64,.12);
+}
+.product-cover-placeholder{
+  width:100%;
+  height:100%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:20px;
+  border:1px solid #e2e7e9;
+  border-radius:12px;
+  background:linear-gradient(145deg,#f9faf9,#e9eff0);
+  color:#31566b;
+  font-size:17px;
+  font-weight:900;
+  line-height:1.7;
+  text-align:center;
+}
+.product-body{padding:15px;gap:4px}
+.product-title{font-size:18px;line-height:1.65;font-weight:850;color:#17324d}
+.product-body .muted{font-size:14px;line-height:1.7}
+.price{font-size:20px;font-weight:900;color:#24566c}
+.old-price{font-size:14px;color:#89959d}
+.product-availability{
+  display:inline-flex;
+  align-items:center;
+  align-self:flex-start;
+  margin:5px 0 10px;
+  padding:4px 12px;
+  border-radius:999px;
+  border:1px solid #c7dfd5;
+  background:#edf7f1;
+  color:#28724d;
+  font-size:14px;
+  font-weight:850;
+}
+.product-body .btn{
+  min-height:46px;
+  font-size:16px;
+  border-radius:12px;
+  background:linear-gradient(110deg,#173d59,#286d78);
+  color:#fff;
+}
+@media(max-width:650px){
+  .product-cover-frame{height:178px;padding:10px}
+  .product-title{font-size:16px}
+  .product-body{padding:11px}
+  .product-body .muted{font-size:13px}
+  .price{font-size:18px}
+  .product-body .btn{font-size:15px;min-height:43px}
+}
