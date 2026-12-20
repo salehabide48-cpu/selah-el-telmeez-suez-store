@@ -1015,3 +1015,10 @@ footer a{color:#bfe5e2}
 @media(prefers-reduced-motion:reduce){
   #cartDrawer.drawer{transition:none!important}
 }
+
+
+/* Toti voice and dictation controls. */
+.ai-assistant-voice{display:grid;gap:10px;padding:10px;border-top:1px solid var(--line)}
+.toti-option{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:700}
+.toti-option input[type="checkbox"]{width:20px;height:20px;accent-color:var(--gold)}
+.toti-option select{margin-top:5px}

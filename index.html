@@ -3,16 +3,21 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b2545"><title>سلاح التلميذ | سوبر ستور السويس</title>
-<link rel="stylesheet" href="styles.css?v=20261220-cart-drawer-v5">
-<link rel="stylesheet" href="storefront-layout.css?v=20261220-rtl-centering-v3">
+<link rel="stylesheet" href="styles.css?v=20261221-readable-sections">
+<link rel="stylesheet" href="storefront-layout.css?v=20261221-sections-readable">
 </head>
 <body>
 
 <header class="topbar"><a class="brand" href="./index.html" aria-label="العودة إلى الصفحة الرئيسية"><span class="brand-mark">س</span><span><b>سلاح التلميذ</b><small>سوبر ستور – السويس</small></span></a><a class="btn secondary admin-entry" href="./admin.html">الإدارة</a><button class="btn gold cart-open-btn" id="cartOpen" type="button" aria-controls="cartDrawer" aria-label="فتح سلة المشتريات"><span class="cart-icon" aria-hidden="true">🛒</span><span>السلة</span><span class="cart-count" id="cartCount" aria-live="polite">0</span></button></header>
 <section class="hero" aria-labelledby="homeHeroTitle"><div class="hero-inner"><div class="hero-copy"><span class="eyebrow">كل كتبك المدرسية في مكان واحد</span><h1 id="homeHeroTitle">كتب سلاح التلميذ لكل مرحلة</h1><p>اختَر كتبك وكوبوناتك بسهولة، وأرسل طلبك للمراجعة، ثم تؤكد الإدارة الفاتورة والتوصيل داخل محافظة السويس.</p><div class="hero-actions"><a class="btn gold" href="#catalog">تصفح الكتب</a><a class="btn hero-secondary" href="#couponBanner">اكتشف العروض</a></div></div><img id="heroBannerImage" class="hero-image" src="arabic---prim-1.png" alt="كتاب سلاح التلميذ للغة العربية للصف الأول الابتدائي" width="990" height="990" fetchpriority="high"></div></section>
 <main class="wrap">
-<nav class="storefront-quicknav" aria-label="روابط سريعة">
-  <a href="#catalog">الكتب</a><a href="#appCouponsSection">الكوبونات والعروض</a><a href="#teacherTitle">خدمات المعلمين</a><a href="#storeDevelopmentSurvey">قيّم تجربتك</a>
+<nav class="storefront-quicknav storefront-category-nav" aria-label="أقسام المتجر">
+  <button type="button" data-store-category="all">كل الكتب</button>
+  <button type="button" data-store-category="primary">المرحلة الابتدائية</button>
+  <button type="button" data-store-category="preparatory">المرحلة الإعدادية</button>
+  <button type="button" data-store-category="english">كتب اللغة الإنجليزية</button>
+  <a href="#appCouponsSection">الكوبونات والعروض</a>
+  <a href="#storeDevelopmentSurvey">برنامج الولاء والتقييم</a>
 </nav>
 <p class="intro-note">📚 كتب وكوبونات سلاح التلميذ متاحة للطلب داخل محافظة السويس. أضف اختياراتك إلى السلة وأرسل بياناتك، وستراجع الإدارة الفاتورة قبل اعتمادها.</p>
 <div id="slot-after-hero"></div>
@@ -74,6 +79,6 @@
 <div id="backdrop" class="backdrop"></div><aside id="cartDrawer" class="drawer" aria-hidden="true"><div class="drawer-head"><h3>سلة المشتريات</h3><button class="icon-btn" id="cartClose" type="button" aria-label="إغلاق السلة">×</button></div><div id="cartItems" class="cart-items"></div><div class="cart-foot"><b>الإجمالي: <span id="cartTotal">0 ج.م</span></b><label>الاسم<input id="buyerName" autocomplete="name" placeholder="اسم العميل"></label><label>رقم الهاتف<input id="buyerPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx"></label><label>العنوان<input id="buyerAddress" autocomplete="street-address" placeholder="المنطقة والعنوان"></label><label for="paymentMethod">طريقة الدفع<select id="paymentMethod"><option value="cod">الدفع عند الاستلام</option><option value="instapay">إنستاباي</option><option value="vodafone">فودافون كاش</option></select></label><p id="paymentDetails" class="payment-details" aria-live="polite"></p><div id="giftRewardsSummary" class="gift-rewards" hidden></div><button id="checkout" class="btn primary full" type="button">إرسال الطلب للمراجعة</button><p id="checkoutResult" class="payment-details" role="status" aria-live="polite" hidden></p><small class="muted">سيتم عرض الفاتورة على إدارة المتجر أولًا. لا يتم خصم المخزون أو اعتماد البيع قبل موافقة الإدارة.</small></div></aside>
 <script src="banner-media.js"></script>
 <script src="class-a-vip.js?v=class-a-vip-20261220"></script>
-<script src="app.js?v=20261220-invoice-layout"></script>
+<script src="app.js?v=20261221-store-sections"></script>
 <script type="module" src="store-survey.js?v=store-survey-poster-slots-20261220-v2"></script>
 </body></html>
