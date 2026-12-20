@@ -601,6 +601,7 @@ function changeQuantity(id, amount) {
 
 function openCart() {
   renderCart();
+  document.body.classList.add("cart-is-open");
   cartDrawer?.classList.add("open");
   backdrop?.classList.add("show");
   cartDrawer?.setAttribute("aria-hidden", "false");
@@ -609,6 +610,7 @@ function openCart() {
 function closeCart() {
   cartDrawer?.classList.remove("open");
   backdrop?.classList.remove("show");
+  document.body.classList.remove("cart-is-open");
   cartDrawer?.setAttribute("aria-hidden", "true");
 }
 
