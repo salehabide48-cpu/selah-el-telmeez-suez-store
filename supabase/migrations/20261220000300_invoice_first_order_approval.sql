@@ -405,14 +405,16 @@ alter table public.store_cash_drawer_sessions enable row level security;
 alter table public.store_cash_drawer_movements enable row level security;
 revoke all on public.store_cash_drawer_sessions, public.store_cash_drawer_movements from anon, authenticated;
 grant select on public.store_cash_drawer_sessions, public.store_cash_drawer_movements to authenticated;
+drop policy if exists "Verified admins can read cash drawer sessions" on public.store_cash_drawer_sessions;
+drop policy if exists "Verified admins can read cash drawer movements" on public.store_cash_drawer_movements;
 drop policy if exists "MFA admins can view cash drawer sessions" on public.store_cash_drawer_sessions;
 create policy "MFA admins can view cash drawer sessions"
   on public.store_cash_drawer_sessions for select to authenticated
-  using (public.has_store_admin_mfa());
+  using (public.is_store_admin() and public.has_store_admin_mfa());
 drop policy if exists "MFA admins can view cash drawer movements" on public.store_cash_drawer_movements;
 create policy "MFA admins can view cash drawer movements"
   on public.store_cash_drawer_movements for select to authenticated
-  using (public.has_store_admin_mfa());
+  using (public.is_store_admin() and public.has_store_admin_mfa());
 
 create or replace function public.admin_open_cash_drawer(p_opening_balance numeric, p_note text default '')
 returns uuid language plpgsql security definer set search_path = '' as $$
