@@ -195,6 +195,24 @@ function addRemoteManagementPanel() {
     const button = event.target.closest("[data-save-app-coupon]");
     if (button) saveAppCoupon(button);
   });
+  $("#stagePostersAdminList")?.addEventListener("click", event => {
+    const button = event.target.closest("[data-save-stage-poster]");
+    if (button) saveStagePoster(button);
+  });
+  $("#testGeminiConnection")?.addEventListener("click", async event => {
+    const button = event.currentTarget, status = $("#geminiConnectionStatus");
+    button.disabled = true;
+    if (status) status.textContent = "جارٍ اختبار اتصال توتي بـ Gemini…";
+    try {
+      if (!storeSupabase || !remoteAdminReady) throw new Error("سجّل دخول المدير بالبصمة أولًا.");
+      const { data, error } = await storeSupabase.functions.invoke("toti-chat", { body: { message: "اختبار اتصال توتي" } });
+      if (error) throw error;
+      if (!data?.reply) throw new Error(data?.error || "لم يصل رد من Gemini.");
+      if (status) status.textContent = "اتصال Gemini ناجح. توتي استقبلت ردًا من النموذج.";
+    } catch (error) {
+      if (status) status.textContent = error.message || "تعذر اختبار Gemini. راجع إعداد المفتاح وحالة الحصة المجانية.";
+    } finally { button.disabled = false; }
+  });
 
   $("#refreshOrders").addEventListener("click", async () => {
     try {
@@ -261,6 +279,13 @@ function addRemoteManagementPanel() {
 
 
 let remoteAppCoupons = [];
+let remoteStagePosters = [];
+const STAGE_POSTER_SLOTS = [
+  { key: "primary-english-before", title: "قبل كتب اللغة الإنجليزية للمرحلة الابتدائية" },
+  { key: "primary-before", title: "قبل بقية كتب المرحلة الابتدائية" },
+  { key: "preparatory-before", title: "قبل كتب المرحلة الإعدادية" },
+  { key: "preparatory-after", title: "بعد كتب المرحلة الإعدادية" }
+];
 
 function escapeCouponAdminText(value) {
   return String(value ?? "").replace(/[&<>"']/g, character => ({
@@ -369,6 +394,95 @@ async function saveAppCoupon(button) {
   } finally {
     button.disabled = false;
   }
+}
+
+function renderStagePostersAdmin() {
+  const list = $("#stagePostersAdminList");
+  if (!list) return;
+  list.replaceChildren();
+  STAGE_POSTER_SLOTS.forEach(slot => {
+    const poster = remoteStagePosters.find(item => item.slot_key === slot.key);
+    const card = document.createElement("article");
+    card.className = "stage-poster-admin-card";
+    card.dataset.posterSlot = slot.key;
+    const preview = document.createElement("img");
+    preview.className = "stage-poster-admin-preview";
+    preview.alt = poster?.title || slot.title;
+    preview.src = poster?.image_url || "";
+    preview.hidden = !poster?.image_url;
+    const fields = document.createElement("div");
+    fields.className = "stage-poster-admin-fields";
+    fields.innerHTML = `
+      <h4>${slot.title}</h4>
+      <label>عنوان البانر<input data-poster-title maxlength="120" value="${escapeCouponAdminText(poster?.title || slot.title)}"></label>
+      <label>صورة البانر<input data-stage-poster-image type="file" accept="image/png,image/jpeg,image/webp"></label>
+      <label class="app-coupon-active"><input data-poster-active type="checkbox" ${poster?.active && poster?.image_url ? "checked" : ""}> إظهار البانر للعملاء</label>
+      <button class="btn primary" type="button" data-save-stage-poster="${slot.key}">حفظ البانر</button>
+    `;
+    card.append(preview, fields);
+    list.append(card);
+  });
+}
+
+async function loadStagePostersAdmin() {
+  const status = $("#stagePostersAdminStatus");
+  if (!storeSupabase) return;
+  try {
+    const { data, error } = await storeSupabase.from("store_stage_posters")
+      .select("slot_key,title,image_url,active,updated_at").order("slot_key");
+    if (error) throw error;
+    remoteStagePosters = Array.isArray(data) ? data : [];
+    renderStagePostersAdmin();
+    if (status) status.textContent = `تم تحميل ${remoteStagePosters.length} من مواضع البانرات.`;
+  } catch (error) {
+    console.error("تعذر تحميل بانرات المراحل:", error);
+    if (status) status.textContent = "تعذر تحميل مواضع البانرات. تحقق من ترحيل قاعدة البيانات وصلاحيات المدير.";
+  }
+}
+
+async function saveStagePoster(button) {
+  const slotKey = button.dataset.saveStagePoster;
+  const slot = STAGE_POSTER_SLOTS.find(item => item.key === slotKey);
+  const card = button.closest("[data-poster-slot]");
+  if (!slot || !card) return;
+  const title = card.querySelector("[data-poster-title]")?.value.trim() || slot.title;
+  const active = card.querySelector("[data-poster-active]")?.checked === true;
+  const file = card.querySelector("[data-stage-poster-image]")?.files?.[0];
+  const existing = remoteStagePosters.find(item => item.slot_key === slotKey);
+  let imageUrl = existing?.image_url || null;
+  if (file && (!["image/png","image/jpeg","image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024)) {
+    alert("اختر صورة PNG أو JPG أو WebP لا تتجاوز 5 ميجابايت.");
+    return;
+  }
+  if (active && !file && !imageUrl) {
+    alert("ارفع صورة للبانر قبل تفعيله.");
+    return;
+  }
+  button.disabled = true;
+  const status = $("#stagePostersAdminStatus");
+  if (status) status.textContent = "جارٍ حفظ البانر…";
+  try {
+    const { data: { user }, error: userError } = await storeSupabase.auth.getUser();
+    if (userError || !user?.id) throw new Error("تعذر التحقق من جلسة المدير.");
+    if (file) {
+      const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+      const path = `${user.id}/stage-posters/${slotKey}/${crypto.randomUUID()}.${extension}`;
+      const { error: uploadError } = await storeSupabase.storage.from("store-book-covers")
+        .upload(path, file, { contentType: file.type, upsert: false });
+      if (uploadError) throw uploadError;
+      imageUrl = storeSupabase.storage.from("store-book-covers").getPublicUrl(path).data.publicUrl;
+    }
+    const { error } = await storeSupabase.from("store_stage_posters").upsert({
+      slot_key: slotKey, title, image_url: imageUrl, active,
+      updated_at: new Date().toISOString(), updated_by: user.id
+    }, { onConflict: "slot_key" });
+    if (error) throw error;
+    if (status) status.textContent = "تم حفظ البانر على قاعدة البيانات المشتركة.";
+    await loadStagePostersAdmin();
+  } catch (error) {
+    console.error("تعذر حفظ بانر المرحلة:", error);
+    if (status) status.textContent = error.message || "تعذر حفظ البانر.";
+  } finally { button.disabled = false; }
 }
 
 async function loadSurveyComplaints(notifyNew = false) {
@@ -517,6 +631,7 @@ async function initializeRemoteManagement() {
     if (session) {
       await loadRemoteStoreData();
       await loadAppCouponsAdmin();
+      await loadStagePostersAdmin();
       await loadSurveyComplaints(false);
       if (!surveyComplaintPollTimer) surveyComplaintPollTimer = window.setInterval(() => loadSurveyComplaints(true), 45000);
     }
