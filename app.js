@@ -270,7 +270,7 @@ function renderAppCoupons() {
     const stock = document.createElement("small");
     stock.className = "app-coupon-stock";
     const available = Math.max(0, Number(coupon.stock) || 0);
-    stock.textContent = available > 0 ? `المتاح: ${available} كوبون` : "نفد المخزون حاليًا";
+    stock.textContent = available > 0 ? "متاح" : "نفد المخزون حاليًا";
     const action = document.createElement("button");
     action.type = "button";
     action.className = "btn primary app-coupon-buy";
