@@ -743,31 +743,7 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
     quantity,
     unit_price: getItemPrice(product)
   }));
-  const makeWhatsappMessage = orderId => [
-    "طلب جديد من متجر سلاح التلميذ – السويس",
-    `رقم الطلب: ${orderId}`,
-    `الاسم: ${name}`,
-    `الهاتف: ${phone}`,
-    `العنوان: ${address}`,
-    `طريقة الدفع المفضلة: ${payment.label}`,
-    ...(paymentMethod.value === "cod" ? [] : [`بيانات التحويل: ${payment.details}`, "يرجى عدم التحويل قبل تأكيد الطلب."]),
-    "",
-    ...lines.map(({ product, quantity }) => `- ${product.name} × ${quantity} — ${formatPrice(getItemPrice(product) * quantity)}`),
-    `الإجمالي التقريبي: ${formatPrice(total)}`,
-    "",
-    "تفاصيل هدايا شركة سلاح التلميذ:",
-    `عدد الكتب: ${bookCount}`,
-    `هدية المدرس: ${rewards.teacher}`,
-    `هدية كل طالب: ${rewards.student}`,
-    rewards.studentGiftCount
-      ? `عدد هدايا الطلاب: ${rewards.studentGiftCount} هدية`
-      : "لا توجد هدية طلاب بالفئة الحالية.",
-    "مكان تسليم الهدايا: مع الطلبية إلى مدرس الدرس في السنتر.",
-    "الاستحقاق نهائي بعد تأكيد الطلب والسداد حسب سياسة الشركة.",
-    "يرجى تأكيد التوفر والسعر والتوصيل."
-  ].join("\n");
-
-  if (!confirm(`تأكيد تسجيل طلبك؟\nعدد الكتب: ${bookCount}\nالإجمالي التقريبي: ${formatPrice(total)}\nسيتم تسجيل الطلب أولًا ثم فتح واتساب برقم الطلب.`)) {
+  if (!confirm(`إرسال طلبك إلى المتجر للمراجعة؟\nعدد الكتب: ${bookCount}\nالإجمالي المبدئي: ${formatPrice(total)}\nسيُعرض الطلب على إدارة المتجر أولًا. لن يتم اعتماد البيع أو خصم المخزون قبل موافقة الإدارة.`)) {
     return;
   }
 
@@ -785,7 +761,7 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
   checkoutButton.textContent = "جارٍ تأكيد الطلب…";
   try {
     const { storeSupabase } = await import("./store-api.js");
-    const { data: orderId, error } = await storeSupabase.rpc("submit_store_order", {
+    const { data: invoice, error } = await storeSupabase.rpc("submit_store_order", {
       p_request_id: pendingOrderAttempt.id,
       p_customer_name: name,
       p_customer_phone: phone,
@@ -794,9 +770,27 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
       p_items: items
     });
     if (error) throw error;
-    if (!orderId) throw new Error("لم يرجع النظام رقمًا للطلب.");
+    if (!invoice?.id || invoice.status !== "pending_approval") throw new Error("لم يرجع النظام فاتورة معلّقة صحيحة.");
+    const invoiceLines = (Array.isArray(invoice.items) ? invoice.items : []).map(item =>
+      `• ${item.product_name} × ${item.quantity} — ${formatPrice(Number(item.unit_price) * Number(item.quantity))}`
+    );
+    const result = document.querySelector("#checkoutResult");
+    if (result) {
+      result.hidden = false;
+      result.textContent = [
+        "تم استلام طلبك وإصدار فاتورة مبدئية للمراجعة.",
+        `رقم الطلب: ${invoice.id}`,
+        ...invoiceLines,
+        `عدد الكتب: ${invoice.total_quantity}`,
+        `الإجمالي: ${formatPrice(invoice.total)}`,
+        "الحالة: في انتظار مراجعة وموافقة إدارة المتجر.",
+        "لن يتم خصم المخزون أو اعتماد البيع قبل موافقة الإدارة."
+      ].join("\\n");
+    }
     pendingOrderAttempt = null;
-    window.location.href = `https://wa.me/?text=${encodeURIComponent(makeWhatsappMessage(orderId))}`;
+    state.cart = [];
+    saveState();
+    renderCart();
   } catch (error) {
     console.error("تعذر تسجيل طلب المتجر:", error);
     alert("لم يتم تأكيد الطلب أو إرساله إلى واتساب لأن تسجيله في النظام لم ينجح. راجع اتصال الإنترنت ثم اضغط تأكيد الطلب مرة أخرى؛ سيُعاد استخدام رقم المحاولة لمنع تكرار الطلب.");
