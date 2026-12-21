@@ -35,47 +35,14 @@ async function isAuthorizedAdmin() {
 }
 const voicePicker = $("#aiAssistantVoice");
 const VOICE_STORAGE_KEY = "selah_toti_voice_name";
-function availableVoices() {
-  if (!("speechSynthesis" in window)) return [];
-  return window.speechSynthesis.getVoices().slice().sort((a, b) => {
-    const aArabic = /^ar([_-]|$)/i.test(a.lang) ? 0 : 1;
-    const bArabic = /^ar([_-]|$)/i.test(b.lang) ? 0 : 1;
-    return aArabic - bArabic || a.lang.localeCompare(b.lang);
-  });
+const TOTI_VOICE = "shihab:eg-f3"; // نورهان فقط
+try { localStorage.setItem(VOICE_STORAGE_KEY, TOTI_VOICE); } catch (_) {}
+if (voicePicker) {
+  voicePicker.replaceChildren(new Option("نورهان — الصوت المصري الثابت", TOTI_VOICE));
+  voicePicker.value = TOTI_VOICE;
+  voicePicker.disabled = true;
 }
-function refreshVoicePicker() {
-  if (!voicePicker) return;
-  const voices = availableVoices();
-  let selected = voicePicker.value;
-  if (!selected) { try { selected = localStorage.getItem(VOICE_STORAGE_KEY) || ""; } catch (_) {} }
-  voicePicker.replaceChildren(new Option("الصوت العربي التلقائي (من الجهاز)", ""));
-  voicePicker.add(new Option("نورهان — صوت بنت مصرية", "shihab:eg-f3"));
-  voicePicker.add(new Option("حبيبة — صوت بنت مصرية", "shihab:eg-f4"));
-  voicePicker.add(new Option("— أصوات الجهاز —", "__device_separator"));
-  voices.forEach(voice => {
-    const isArabic = /^ar([_-]|$)/i.test(voice.lang);
-    voicePicker.add(new Option(`${isArabic ? "عربي" : "لغة أخرى"}: ${voice.name} — ${voice.lang}`, voice.name));
-  });
-  const valid = selected === "" || selected === "shihab:eg-f3" || selected === "shihab:eg-f4" || voices.some(voice => voice.name === selected);
-  voicePicker.value = valid ? selected : "";
-  voicePicker.disabled = !("speechSynthesis" in window) && !window.fetch;
-  if (!voices.length) {
-    sayStatus("تقدر تختار نورهان أو حبيبة للصوت المصري بعد إضافة مفتاح Shihab في أسرار Supabase. أصوات الجهاز تظل بديلًا.");
-  } else {
-    sayStatus("اختار نورهان أو حبيبة للصوت المصري، أو أي صوت من الجهاز. الصوت المصري يحتاج إعداد مفتاح الخدمة في Supabase.");
-  }
-}
-voicePicker?.addEventListener("change", () => {
-  try { localStorage.setItem(VOICE_STORAGE_KEY, voicePicker.value); } catch (_) {}
-});
-voicePicker?.addEventListener("focus", refreshVoicePicker);
-voicePicker?.addEventListener("pointerdown", refreshVoicePicker);
-if ("speechSynthesis" in window) {
-  refreshVoicePicker();
-  window.speechSynthesis.addEventListener?.("voiceschanged", refreshVoicePicker);
-  setTimeout(refreshVoicePicker, 500);
-  setTimeout(refreshVoicePicker, 1500);
-}
+sayStatus("صوت توتي ثابت على نورهان باللهجة المصرية.");
 let remoteTotiAudio = null;
 function finishRemoteAudio() {
   if (remoteTotiAudio) {
@@ -86,27 +53,6 @@ function finishRemoteAudio() {
   }
   speaking = false;
   resumeListening();
-}
-function speakLocal(text) {
-  if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
-    speaking = false;
-    sayStatus("الصوت المصري غير متاح حاليًا، والمتصفح لا يوفر صوتًا محليًا بديلًا.");
-    return;
-  }
-  const utterance = new SpeechSynthesisUtterance(text);
-  const voices = availableVoices();
-  let selectedName = "";
-  try { selectedName = localStorage.getItem(VOICE_STORAGE_KEY) || ""; } catch (_) {}
-  const chosenVoice = voices.find(v => v.name === selectedName)
-    || voices.find(v => /^ar-EG$/i.test(v.lang))
-    || voices.find(v => /^ar([_-]|$)/i.test(v.lang))
-    || null;
-  utterance.voice = chosenVoice;
-  utterance.lang = chosenVoice?.lang || "ar-EG";
-  utterance.rate = 0.96; utterance.pitch = 1.08;
-  utterance.onend = () => { speaking = false; resumeListening(); };
-  utterance.onerror = () => { speaking = false; resumeListening(); };
-  window.speechSynthesis.speak(utterance);
 }
 async function speak(text) {
   if (!text) return;
@@ -119,40 +65,33 @@ async function speak(text) {
     previousAudio.pause();
     if (previousAudio.dataset.objectUrl) URL.revokeObjectURL(previousAudio.dataset.objectUrl);
   }
-  speaking = true;
-  let selectedName = "";
-  try { selectedName = localStorage.getItem(VOICE_STORAGE_KEY) || ""; } catch (_) {}
-  if (selectedName === "shihab:eg-f3" || selectedName === "shihab:eg-f4") {
-    try {
-      sayStatus("توتي بتحضّر الرد بصوت مصري…");
-      const { data, error } = await storeSupabase.functions.invoke("toti-voice", {
-        body: { text: String(text).slice(0, 1000), voice: selectedName.slice("shihab:".length) },
-        responseType: "blob"
-      });
-      if (error) {
-        let detail = error.message || "تعذر توليد الصوت المصري.";
-        try {
-          const payload = await error.context?.clone?.().json();
-          if (typeof payload?.error === "string") detail = payload.error;
-        } catch (_) {}
-        throw new Error(detail);
-      }
-      if (!(data instanceof Blob) || !data.size) throw new Error("لم يصل ملف الصوت المصري.");
-      const objectUrl = URL.createObjectURL(data);
-      const audio = new Audio(objectUrl);
-      audio.dataset.objectUrl = objectUrl;
-      remoteTotiAudio = audio;
-      audio.onended = finishRemoteAudio;
-      audio.onerror = finishRemoteAudio;
-      sayStatus("توتي بتتكلم باللهجة المصرية.");
-      await audio.play();
-      return;
-    } catch (error) {
-      finishRemoteAudio();
-      sayStatus((error?.message || "الصوت المصري غير متاح الآن.") + " رجعت للصوت الموجود على الجهاز.");
+  try {
+    sayStatus("توتي بتحضّر الرد بصوت نورهان…");
+    const { data, error } = await storeSupabase.functions.invoke("toti-voice", {
+      body: { text: String(text).slice(0, 1000), voice: "eg-f3" },
+      responseType: "blob"
+    });
+    if (error) {
+      let detail = error.message || "تعذر توليد صوت نورهان.";
+      try {
+        const payload = await error.context?.clone?.().json();
+        if (typeof payload?.error === "string") detail = payload.error;
+      } catch (_) {}
+      throw new Error(detail);
     }
+    if (!(data instanceof Blob) || !data.size) throw new Error("لم يصل ملف صوت نورهان.");
+    const objectUrl = URL.createObjectURL(data);
+    const audio = new Audio(objectUrl);
+    audio.dataset.objectUrl = objectUrl;
+    remoteTotiAudio = audio;
+    audio.onended = finishRemoteAudio;
+    audio.onerror = finishRemoteAudio;
+    sayStatus("توتي بتتكلم بصوت نورهان.");
+    await audio.play();
+  } catch (error) {
+    finishRemoteAudio();
+    sayStatus((error?.message || "صوت نورهان غير متاح الآن.") + " الرد النصي ما زال ظاهرًا؛ لن يتم التحويل إلى صوت آخر.");
   }
-  speakLocal(text);
 }
 window.addEventListener("toti:cash-reminder", event => {
   const detail=event.detail||{};
