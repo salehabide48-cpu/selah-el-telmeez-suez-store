@@ -1,3 +1,4 @@
+import { buildTeacherCoverageSummary } from "./teacher-summary.mjs";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
@@ -90,6 +91,7 @@ Deno.serve(async (req: Request) => {
       { data: coupons, error: couponsError },
       { count: complaintsCount, error: complaintsError },
       { data: positiveCount, error: positiveError },
+      teacherRows,
     ] = await Promise.all([
       client.rpc("store_sales_summary"),
       client.from("store_settings").select("target,orders_enabled").eq("id", true).single(),
@@ -98,8 +100,11 @@ Deno.serve(async (req: Request) => {
       client.from("store_app_coupons").select("title,price,discount_percent,stock,active").eq("active", true).order("sort_order", { ascending: true }),
       client.from("store_product_surveys").select("id", { count: "exact", head: true }).lte("rating", 3),
       client.rpc("get_store_product_survey_positive_count"),
+      readAll((from, to) => client.from("primary_delivery_teachers")
+        .select("administration,stage,grade_group,student_count")
+        .range(from, to)),
     ]);
-    if (salesError || settingsError || couponsError || complaintsError || positiveError || soldBooks == null || !settings || !Array.isArray(coupons)) {
+    if (salesError || settingsError || couponsError || complaintsError || positiveError || soldBooks == null || !settings || !Array.isArray(coupons) || !Array.isArray(teacherRows)) {
       console.error("Toti read-only summary lookup failed.");
       return json({ error: "تعذر قراءة ملخص المتجر المحمي. لم يتم تعديل أي بيانات." }, 503);
     }
@@ -114,6 +119,9 @@ Deno.serve(async (req: Request) => {
       current.stock += Math.max(0, Number(row.Stock) || 0);
       stockByEducation.set(stage, current);
     }
+    // The query intentionally selects aggregate dimensions and counts only; teacher names,
+    // phone numbers, teacher codes, centers and addresses are never loaded into this payload.
+    const teacherCoverage = buildTeacherCoverageSummary(teacherRows);
     const summary = {
       generated_at: new Date().toISOString(),
       source: "production",
@@ -139,6 +147,7 @@ Deno.serve(async (req: Request) => {
         discount_percent: row.discount_percent == null ? null : Number(row.discount_percent),
         stock: Number(row.stock || 0),
       })),
+      teacher_coverage: teacherCoverage,
       feedback: {
         positive_counter: Math.max(4, Number(positiveCount) || 4),
         complaints_count: complaintsCount || 0,
@@ -150,7 +159,10 @@ Deno.serve(async (req: Request) => {
       "تحدثي بلهجة مصرية مهذبة وودودة، وخاطبي المدير بصيغة المذكر.",
       "أجيبي بإيجاز ووضوح اعتمادًا على ملخص Production الحالي المرفق فقط.",
       "إجمالي النسخ في الطلبات المسجلة ليس دليلًا على التحصيل أو البيع النهائي؛ لا تصفيه بأنه مبيعات محصلة.",
-      "الأرقام مجمعة ومقروءة فقط؛ لا توجد لديك أسماء أو هواتف أو عناوين أو أرقام طلبات أو تفاصيل كتب مشتراة أو ملاحظات الشكاوى.",
+      "بيانات المدرسين المعروضة لك إحصاءات مجمعة حسب الإدارة والصف والمرحلة فقط. لا توجد لديك أسماء أو أرقام هواتف أو أكواد مدرسين أو عناوين أو أسماء مراكز.",
+      "مجموع أعداد الطلاب هو مجموع القيم المسجلة في سجلات المدرسين، وليس عددًا فريدًا مؤكّدًا للطلاب؛ قد توجد تداخلات بين سجلات المدرسين. صفّي الأرقام بهذه الصفة ولا تسميها عدد طلاب فريدًا.",
+      "احتفظي بمسميات الصفوف كما وردت في المصدر. إذا ظهرت فئات غير معتادة مثل تأسيس أو الابتدائية داخل حقل الصف، اذكريها كتصنيف وارد بالمصدر ولا تعيدي تصنيفها من نفسك.",
+      "لا تذكري أو تستنتجي أي اسم مدرس أو رقم هاتف أو كود مدرس حتى لو طلب منك ذلك؛ هذه البيانات لم تُرسل إليك أصلًا.",
       "لا تخترعي أرقامًا أو أسماء أو مواعيد. إذا سُئلتِ عن معلومة غير موجودة فقولي إنها غير متاحة في الملخص الحالي.",
       "لا تصفي أي مبلغ بأنه متأخر؛ بيانات تواريخ الاستحقاق غير متاحة في هذا الملخص.",
       "هذه النسخة للقراءة والتقارير فقط: لا تعدلي الأسعار أو المخزون أو الطلبات أو الكوبونات، ولا ترسلي رسائل أو تنفذي معاملات.",
