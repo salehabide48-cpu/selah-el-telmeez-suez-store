@@ -33,6 +33,30 @@ async function isAuthorizedAdmin() {
   ]);
   return !adminError && !mfaError && admin === true && mfa === true;
 }
+const voicePicker = $("#aiAssistantVoice");
+const VOICE_STORAGE_KEY = "selah_toti_voice_name";
+function availableArabicVoices() {
+  if (!("speechSynthesis" in window)) return [];
+  return window.speechSynthesis.getVoices().filter(voice => /^ar([_-]|$)/i.test(voice.lang));
+}
+function refreshVoicePicker() {
+  if (!voicePicker) return;
+  const voices = availableArabicVoices();
+  const selected = voicePicker.value || (() => { try { return localStorage.getItem(VOICE_STORAGE_KEY) || ""; } catch (_) { return ""; } })();
+  voicePicker.replaceChildren(new Option("الصوت العربي التلقائي", ""));
+  voices.forEach(voice => voicePicker.add(new Option(`${voice.name} — ${voice.lang}`, voice.name)));
+  voicePicker.value = voices.some(voice => voice.name === selected) ? selected : "";
+  voicePicker.disabled = voices.length === 0;
+  if (!voices.length) voicePicker.add(new Option("لا توجد أصوات عربية مثبتة على الجهاز", ""));
+}
+voicePicker?.addEventListener("change", () => {
+  try { localStorage.setItem(VOICE_STORAGE_KEY, voicePicker.value); } catch (_) {}
+});
+if ("speechSynthesis" in window) {
+  refreshVoicePicker();
+  window.speechSynthesis.addEventListener?.("voiceschanged", refreshVoicePicker);
+  window.speechSynthesis.onvoiceschanged = refreshVoicePicker;
+}
 function speak(text) {
   if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return;
   speaking = true;
@@ -40,8 +64,12 @@ function speak(text) {
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = "ar-EG"; utterance.rate = 0.96; utterance.pitch = 1.08;
-  const voices = window.speechSynthesis.getVoices();
-  utterance.voice = voices.find(v => /^ar-EG$/i.test(v.lang)) || voices.find(v => /^ar([_-]|$)/i.test(v.lang)) || null;
+  const voices = availableArabicVoices();
+  let selectedName = "";
+  try { selectedName = localStorage.getItem(VOICE_STORAGE_KEY) || ""; } catch (_) {}
+  utterance.voice = voices.find(v => v.name === selectedName)
+    || voices.find(v => /^ar-EG$/i.test(v.lang))
+    || voices[0] || null;
   utterance.onend = () => { speaking = false; resumeListening(); };
   utterance.onerror = () => { speaking = false; };
   window.speechSynthesis.speak(utterance);
