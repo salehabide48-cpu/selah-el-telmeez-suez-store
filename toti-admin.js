@@ -48,19 +48,21 @@ function refreshVoicePicker() {
   const voices = availableVoices();
   let selected = voicePicker.value;
   if (!selected) { try { selected = localStorage.getItem(VOICE_STORAGE_KEY) || ""; } catch (_) {} }
-  voicePicker.replaceChildren(new Option("الصوت العربي التلقائي", ""));
+  voicePicker.replaceChildren(new Option("الصوت العربي التلقائي (من الجهاز)", ""));
+  voicePicker.add(new Option("نورهان — صوت بنت مصرية", "shihab:eg-f3"));
+  voicePicker.add(new Option("حبيبة — صوت بنت مصرية", "shihab:eg-f4"));
+  voicePicker.add(new Option("— أصوات الجهاز —", "__device_separator"));
   voices.forEach(voice => {
     const isArabic = /^ar([_-]|$)/i.test(voice.lang);
     voicePicker.add(new Option(`${isArabic ? "عربي" : "لغة أخرى"}: ${voice.name} — ${voice.lang}`, voice.name));
   });
-  voicePicker.value = voices.some(voice => voice.name === selected) ? selected : "";
-  voicePicker.disabled = !("speechSynthesis" in window);
+  const valid = selected === "" || selected === "shihab:eg-f3" || selected === "shihab:eg-f4" || voices.some(voice => voice.name === selected);
+  voicePicker.value = valid ? selected : "";
+  voicePicker.disabled = !("speechSynthesis" in window) && !window.fetch;
   if (!voices.length) {
-    voicePicker.add(new Option("جارٍ تحميل أصوات الجهاز…", "__loading"));
-    voicePicker.value = "";
-    sayStatus("لم يُحمّل الهاتف قائمة الأصوات بعد. افتح القائمة مرة أخرى بعد لحظة، أو راجع أصوات تحويل النص إلى كلام في إعدادات Android.");
+    sayStatus("تقدر تختار نورهان أو حبيبة للصوت المصري بعد إضافة مفتاح Shihab في أسرار Supabase. أصوات الجهاز تظل بديلًا.");
   } else {
-    sayStatus("اختر أي صوت متاح؛ الأصوات العربية تظهر أولًا. الصوت العربي التلقائي هو الاختيار الافتراضي.");
+    sayStatus("اختار نورهان أو حبيبة للصوت المصري، أو أي صوت من الجهاز. الصوت المصري يحتاج إعداد مفتاح الخدمة في Supabase.");
   }
 }
 voicePicker?.addEventListener("change", () => {
@@ -74,11 +76,23 @@ if ("speechSynthesis" in window) {
   setTimeout(refreshVoicePicker, 500);
   setTimeout(refreshVoicePicker, 1500);
 }
-function speak(text) {
-  if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return;
-  speaking = true;
-  if (listening) { try { recognition?.stop(); } catch (_) {} }
-  window.speechSynthesis.cancel();
+let remoteTotiAudio = null;
+function finishRemoteAudio() {
+  if (remoteTotiAudio) {
+    const old = remoteTotiAudio;
+    remoteTotiAudio = null;
+    old.pause();
+    if (old.dataset.objectUrl) URL.revokeObjectURL(old.dataset.objectUrl);
+  }
+  speaking = false;
+  resumeListening();
+}
+function speakLocal(text) {
+  if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+    speaking = false;
+    sayStatus("الصوت المصري غير متاح حاليًا، والمتصفح لا يوفر صوتًا محليًا بديلًا.");
+    return;
+  }
   const utterance = new SpeechSynthesisUtterance(text);
   const voices = availableVoices();
   let selectedName = "";
@@ -91,8 +105,49 @@ function speak(text) {
   utterance.lang = chosenVoice?.lang || "ar-EG";
   utterance.rate = 0.96; utterance.pitch = 1.08;
   utterance.onend = () => { speaking = false; resumeListening(); };
-  utterance.onerror = () => { speaking = false; };
+  utterance.onerror = () => { speaking = false; resumeListening(); };
   window.speechSynthesis.speak(utterance);
+}
+async function speak(text) {
+  if (!text) return;
+  speaking = true;
+  if (listening) { try { recognition?.stop(); } catch (_) {} }
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  finishRemoteAudio();
+  speaking = true;
+  let selectedName = "";
+  try { selectedName = localStorage.getItem(VOICE_STORAGE_KEY) || ""; } catch (_) {}
+  if (selectedName === "shihab:eg-f3" || selectedName === "shihab:eg-f4") {
+    try {
+      sayStatus("توتي بتحضّر الرد بصوت مصري…");
+      const { data, error } = await storeSupabase.functions.invoke("toti-voice", {
+        body: { text: String(text).slice(0, 1000), voice: selectedName.slice("shihab:".length) },
+        responseType: "blob"
+      });
+      if (error) {
+        let detail = error.message || "تعذر توليد الصوت المصري.";
+        try {
+          const payload = await error.context?.clone?.().json();
+          if (typeof payload?.error === "string") detail = payload.error;
+        } catch (_) {}
+        throw new Error(detail);
+      }
+      if (!(data instanceof Blob) || !data.size) throw new Error("لم يصل ملف الصوت المصري.");
+      const objectUrl = URL.createObjectURL(data);
+      const audio = new Audio(objectUrl);
+      audio.dataset.objectUrl = objectUrl;
+      remoteTotiAudio = audio;
+      audio.onended = finishRemoteAudio;
+      audio.onerror = finishRemoteAudio;
+      sayStatus("توتي بتتكلم باللهجة المصرية.");
+      await audio.play();
+      return;
+    } catch (error) {
+      finishRemoteAudio();
+      sayStatus((error?.message || "الصوت المصري غير متاح الآن.") + " رجعت للصوت الموجود على الجهاز.");
+    }
+  }
+  speakLocal(text);
 }
 window.addEventListener("toti:cash-reminder", event => {
   const detail=event.detail||{};
