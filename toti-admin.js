@@ -3,8 +3,8 @@ import { storeSupabase } from "./store-api.js";
 const $ = (selector) => document.querySelector(selector);
 const toggle = $("#aiAssistantToggle");
 const panel = $("#aiAssistant");
-// Keep the floating assistant attached to the viewport, outside admin panels.
-if (panel && panel.parentElement !== document.body) document.body.append(panel);
+// Place Toti directly after its toggle in the admin document flow.
+if (toggle && panel && panel.previousElementSibling !== toggle) toggle.insertAdjacentElement("afterend", panel);
 const messages = $("#aiAssistantMessages");
 const form = $("#aiAssistantForm");
 const input = $("#aiAssistantInput");
