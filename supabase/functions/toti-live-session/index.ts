@@ -109,7 +109,7 @@ Deno.serve(async (req: Request) => {
       voice: "Kore",
       expiresAt: tokenData.expires_at || null,
       dataMode: "voice-only-test-no-store-no-store-data",
-    });
+    }, 200, origin);
   } catch (error) {
     console.error("toti-live-session:", error);
     return json({ error: "تعذر تجهيز جلسة توتي Live. حاول مرة أخرى." }, 500, origin);
