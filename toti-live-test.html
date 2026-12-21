@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>تجربة توتي Live – سلاح التلميذ</title>
+  <style>
+    :root{color-scheme:light;font-family:Tahoma,Arial,sans-serif;background:#f5f7fb;color:#182230}
+    *{box-sizing:border-box}body{margin:0;padding:24px;min-height:100vh;display:grid;place-items:center}
+    main{width:min(100%,620px);background:#fff;border:1px solid #dce3ec;border-radius:18px;padding:24px;box-shadow:0 12px 40px #18223012}
+    h1{font-size:1.35rem;margin:0 0 8px}p{line-height:1.8;color:#526174}
+    .notice{background:#fff8e7;border:1px solid #f1d79b;border-radius:12px;padding:12px;color:#654b16;font-size:.92rem}
+    .status{min-height:48px;padding:12px;border-radius:10px;background:#f1f5f9;margin:16px 0;line-height:1.7}
+    .transcript{min-height:110px;max-height:240px;overflow:auto;border:1px solid #e2e8f0;border-radius:12px;padding:12px;white-space:pre-wrap;line-height:1.8}
+    .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+    button{border:0;border-radius:10px;padding:12px 18px;font-weight:700;font-size:1rem;cursor:pointer}
+    button:disabled{opacity:.5;cursor:not-allowed}.start{background:#126b50;color:#fff}.stop{background:#e8edf3;color:#182230}
+    audio{width:100%;margin-top:14px}
+    small{display:block;color:#64748b;line-height:1.8;margin-top:12px}
+  </style>
+</head>
+<body>
+<main>
+  <h1>تجربة توتي Live الصوتية</h1>
+  <p>محادثة مباشرة مع Gemini: تتكلم، وتسمع رد توتي من غير تحويل كلامك إلى نص ثم إرساله في طلب منفصل.</p>
+  <div class="notice"><strong>نسخة اختبار منفصلة:</strong> لا تقرأ بيانات المتجر أو المدرسين أو المبيعات، ولا تغيّر توتي الحالية. صوت هذه التجربة صوت Gemini تجريبي وليس صوت نورهان المعتمد.</div>
+  <div id="status" class="status" role="status" aria-live="polite">جارٍ التحقق من جلسة المدير…</div>
+  <div id="transcript" class="transcript" aria-live="polite">سيظهر هنا نص الحوار عند توفره.</div>
+  <audio id="remoteAudio" autoplay playsinline></audio>
+  <div class="actions">
+    <button id="start" class="start" type="button">ابدأ تجربة الكلام المباشر</button>
+    <button id="stop" class="stop" type="button" disabled>إنهاء المحادثة</button>
+  </div>
+  <small>عند بدء التجربة، يُرسل صوت الميكروفون مباشرة إلى Google Gemini Live. وظيفة Supabase تتحقق من صلاحية المدير وتصدر رمز اتصال مؤقتًا فقط. وضع Google المجاني قد يستخدم محتوى التفاعل لتحسين منتجاته؛ لذلك لا تذكر أسرارًا أو بيانات مدرسين أو عملاء أو أرقام مبيعات في هذه التجربة. لا توجد فوترة مفعّلة من هذه الصفحة.</small>
+</main>
+<script type="module" src="./toti-live-test.js"></script>
+</body>
+</html>
