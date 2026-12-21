@@ -55,6 +55,7 @@ Deno.serve(async (req: Request) => {
     if (voice !== ALLOWED_VOICE) return json({ error: "الصوت المعتمد لتوتي هو نورهان فقط." }, 400);
 
     requestInFlight = true;
+    let streamOwnsLock = false;
     try {
       const balanceResponse = await fetch("https://api.shihab.co.uk/v1/balance", {
         headers: { Authorization: `Bearer ${SHIHAB_API_KEY}` },
@@ -107,8 +108,38 @@ Deno.serve(async (req: Request) => {
         }, status);
       }
       if (!speechResponse.body) return json({ error: "لم يصل بث صوتي من Shihab." }, 502);
-      // Pipe the provider stream directly to the browser instead of buffering the whole MP3.
-      return new Response(speechResponse.body, {
+      // Keep the per-isolate lock until the browser finishes reading or cancels the audio stream.
+      const upstreamReader = speechResponse.body.getReader();
+      let lockReleased = false;
+      const releaseStreamLock = () => {
+        if (lockReleased) return;
+        lockReleased = true;
+        requestInFlight = false;
+      };
+      const streamedBody = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          try {
+            const { done, value } = await upstreamReader.read();
+            if (done) {
+              controller.close();
+              releaseStreamLock();
+            } else {
+              controller.enqueue(value);
+            }
+          } catch (streamError) {
+            controller.error(streamError);
+            releaseStreamLock();
+          }
+        },
+        async cancel(reason) {
+          try {
+            await upstreamReader.cancel(reason);
+          } finally {
+            releaseStreamLock();
+          }
+        },
+      });
+      const streamedResponse = new Response(streamedBody, {
         status: 200,
         headers: {
           ...corsHeaders,
@@ -119,8 +150,10 @@ Deno.serve(async (req: Request) => {
           "X-Request-Id": speechResponse.headers.get("x-request-id") || "",
         },
       });
+      streamOwnsLock = true;
+      return streamedResponse;
     } finally {
-      requestInFlight = false;
+      if (!streamOwnsLock) requestInFlight = false;
     }
   } catch (error) {
     console.error("toti-voice error:", error instanceof Error ? error.message : "unknown error");
