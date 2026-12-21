@@ -30,6 +30,7 @@ let storeReady = false;
 let awaitingSuggestion = false;
 let appCoupons = [];
 let appCouponsLoaded = false;
+let appCouponsLoadSucceeded = false;
 let stagePosters = [];
 let couponGradeFilter = null;
 
@@ -307,11 +308,13 @@ async function loadAppCoupons() {
     if (error) throw error;
     appCoupons = Array.isArray(data) ? data : [];
     appCouponsLoaded = true;
+    appCouponsLoadSucceeded = true;
     renderAppCoupons();
     renderCart();
   } catch (error) {
     console.error("تعذر تحميل كوبونات التطبيق:", error);
     appCouponsLoaded = true;
+    appCouponsLoadSucceeded = false;
     if (grid) {
       grid.replaceChildren();
       const message = document.createElement("p");
@@ -524,7 +527,8 @@ function renderGiftRewards() {
 
 function renderCart() {
   const lines = getCartLines();
-  if (appCouponsLoaded) state.cart = lines.map(({ product, quantity }) => ({ id: product.id, quantity }));
+  // Never discard saved coupon cart lines when the coupon request failed; prune only after a successful authoritative load.
+  if (appCouponsLoaded && appCouponsLoadSucceeded) state.cart = lines.map(({ product, quantity }) => ({ id: product.id, quantity }));
   const count = lines.reduce((sum, line) => sum + line.quantity, 0);
   const total = lines.reduce((sum, line) => sum + getItemPrice(line.product) * line.quantity, 0);
   const cartCount = document.querySelector("#cartCount");
