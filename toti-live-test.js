@@ -1,4 +1,4 @@
-import { storeSupabase, SUPABASE_PUBLISHABLE_KEY } from "./store-api.js";
+import { storeSupabase } from "./store-api.js";
 
 const STAGING_URL = "https://asgrkljcnruvnqlfavnq.supabase.co";
 const STAGING_PUBLISHABLE_KEY = "sb_publishable__cLEY_VfGcxWgWY29CHfMA_JpkGt78K";
