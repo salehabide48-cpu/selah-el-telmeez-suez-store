@@ -1,4 +1,6 @@
 const STORAGE_KEY = "selah_store_state_v1";
+// Supabase is the canonical source for administrator-uploaded book covers.
+const bookCoversByProductId = new Map();
 
 const state = {
   products: [],
@@ -107,7 +109,7 @@ function createProductCard(product) {
 
   const coverFrame = document.createElement("div");
   coverFrame.className = "product-cover-frame";
-  const coverUrl = product.image || (String(product.id) === "1" ? "./arabic---prim-1.png" : "");
+  const coverUrl = bookCoversByProductId.get(String(product.id)) || product.image || (String(product.id) === "1" ? "./arabic---prim-1.png" : "");
   if (coverUrl) {
     const image = document.createElement("img");
     image.className = "product-cover-image";
@@ -326,9 +328,12 @@ async function loadBookCovers() {
     const { storeSupabase } = await import("./store-api.js");
     const { data, error } = await storeSupabase.from("store_book_covers").select("product_id,image_url");
     if (error) throw error;
-    const covers = new Map((data || []).map(row => [String(row.product_id), row.image_url]));
+    bookCoversByProductId.clear();
+    (data || []).forEach(row => {
+      if (row?.product_id != null && row.image_url) bookCoversByProductId.set(String(row.product_id), row.image_url);
+    });
     state.products.forEach(product => {
-      const imageUrl = covers.get(String(product.id));
+      const imageUrl = bookCoversByProductId.get(String(product.id));
       if (imageUrl) product.image = imageUrl;
     });
     renderProducts();
