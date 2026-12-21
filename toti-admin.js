@@ -1,4 +1,4 @@
-import { storeSupabase } from "./store-api.js";
+import { storeSupabase, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./store-api.js";
 
 const $ = (selector) => document.querySelector(selector);
 const toggle = $("#aiAssistantToggle");
@@ -54,6 +54,69 @@ function finishRemoteAudio() {
   speaking = false;
   resumeListening();
 }
+async function playTotiAudioStream(response) {
+  if (!response.body || !window.MediaSource || !MediaSource.isTypeSupported("audio/mpeg")) {
+    const blob = await response.blob();
+    if (!blob.size) throw new Error("لم يصل ملف صوت نورهان.");
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    audio.dataset.objectUrl = url;
+    remoteTotiAudio = audio;
+    audio.onended = finishRemoteAudio;
+    audio.onerror = finishRemoteAudio;
+    sayStatus("توتي بتتكلم بصوت نورهان.");
+    await audio.play();
+    return;
+  }
+  const mediaSource = new MediaSource();
+  const url = URL.createObjectURL(mediaSource);
+  const audio = new Audio();
+  audio.preload = "auto";
+  audio.src = url;
+  audio.dataset.objectUrl = url;
+  remoteTotiAudio = audio;
+  audio.onended = finishRemoteAudio;
+  audio.onerror = finishRemoteAudio;
+  await new Promise((resolve, reject) => {
+    mediaSource.addEventListener("sourceopen", resolve, { once: true });
+    mediaSource.addEventListener("error", () => reject(new Error("تعذر فتح بث الصوت.")), { once: true });
+  });
+  const sourceBuffer = mediaSource.addSourceBuffer("audio/mpeg");
+  const reader = response.body.getReader();
+  let firstChunk = true;
+  let receivedBytes = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value?.byteLength) continue;
+      receivedBytes += value.byteLength;
+      await new Promise((resolve, reject) => {
+        const onUpdate = () => { cleanup(); resolve(); };
+        const onError = () => { cleanup(); reject(new Error("تعذر تجهيز جزء من الصوت.")); };
+        const cleanup = () => {
+          sourceBuffer.removeEventListener("updateend", onUpdate);
+          sourceBuffer.removeEventListener("error", onError);
+        };
+        sourceBuffer.addEventListener("updateend", onUpdate, { once: true });
+        sourceBuffer.addEventListener("error", onError, { once: true });
+        try { sourceBuffer.appendBuffer(value); }
+        catch (error) { cleanup(); reject(error); }
+      });
+      if (firstChunk) {
+        firstChunk = false;
+        sayStatus("توتي بتتكلم بصوت نورهان.");
+        await audio.play();
+      }
+    }
+    if (!receivedBytes) throw new Error("وصل بث صوتي فارغ.");
+    if (mediaSource.readyState === "open") mediaSource.endOfStream();
+  } catch (error) {
+    try { await reader.cancel(); } catch (_) {}
+    throw error;
+  }
+}
+
 async function speak(text) {
   if (!text) return;
   speaking = true;
@@ -66,28 +129,28 @@ async function speak(text) {
     if (previousAudio.dataset.objectUrl) URL.revokeObjectURL(previousAudio.dataset.objectUrl);
   }
   try {
-    sayStatus("توتي بتحضّر الرد بصوت نورهان…");
-    const { data, error } = await storeSupabase.functions.invoke("toti-voice", {
-      body: { text: String(text).slice(0, 1000), voice: "eg-f3" },
-      responseType: "blob"
+    sayStatus("توتي بتحضّر صوت نورهان…");
+    const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
+    if (sessionError || !session?.access_token) throw new Error("انتهت جلسة المدير. سجّل الدخول مرة أخرى.");
+    const response = await fetch(`${SUPABASE_URL}/functions/v1/toti-voice`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${session.access_token}`,
+        "apikey": SUPABASE_PUBLISHABLE_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ text: String(text).slice(0, 1000), voice: "eg-f3" }),
+      signal: AbortSignal.timeout(35000)
     });
-    if (error) {
-      let detail = error.message || "تعذر توليد صوت نورهان.";
+    if (!response.ok) {
+      let detail = "تعذر توليد صوت نورهان.";
       try {
-        const payload = await error.context?.clone?.().json();
+        const payload = await response.clone().json();
         if (typeof payload?.error === "string") detail = payload.error;
       } catch (_) {}
       throw new Error(detail);
     }
-    if (!(data instanceof Blob) || !data.size) throw new Error("لم يصل ملف صوت نورهان.");
-    const objectUrl = URL.createObjectURL(data);
-    const audio = new Audio(objectUrl);
-    audio.dataset.objectUrl = objectUrl;
-    remoteTotiAudio = audio;
-    audio.onended = finishRemoteAudio;
-    audio.onerror = finishRemoteAudio;
-    sayStatus("توتي بتتكلم بصوت نورهان.");
-    await audio.play();
+    await playTotiAudioStream(response);
   } catch (error) {
     finishRemoteAudio();
     sayStatus((error?.message || "صوت نورهان غير متاح الآن.") + " الرد النصي ما زال ظاهرًا؛ لن يتم التحويل إلى صوت آخر.");
