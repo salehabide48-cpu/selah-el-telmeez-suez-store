@@ -15,16 +15,7 @@ let recognition = null;
 let listening = false;
 let speaking = false;
 let busy = false;
-let resumeListeningTimer = null;
-const LISTENING_RESUME_DELAY_MS = 1600;
-function scheduleResumeListening() {
-  if (resumeListeningTimer) window.clearTimeout(resumeListeningTimer);
-  if (!listening) return;
-  resumeListeningTimer = window.setTimeout(() => {
-    resumeListeningTimer = null;
-    if (listening && !speaking && !busy) resumeListening();
-  }, LISTENING_RESUME_DELAY_MS);
-}
+// الاستماع يدوي فقط: لا نعيد فتح الميكروفون تلقائيًا بعد أي رسالة أو رد.
 
 function sayStatus(text) { if (voiceStatus) voiceStatus.textContent = text; }
 function addMessage(text, user = false) {
@@ -64,7 +55,6 @@ function finishRemoteAudio() {
     if (old.dataset.objectUrl) URL.revokeObjectURL(old.dataset.objectUrl);
   }
   speaking = false;
-  scheduleResumeListening();
 }
 async function playTotiAudioStream(response) {
   let playbackError = null;
@@ -138,7 +128,7 @@ async function playTotiAudioStream(response) {
 async function speak(text) {
   if (!text) return;
   speaking = true;
-  if (listening) { try { recognition?.stop(); } catch (_) {} }
+  stopListening();
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   if (remoteTotiAbortController) { remoteTotiAbortController.abort(); remoteTotiAbortController = null; }
   if (remoteTotiAudio) {
@@ -241,6 +231,8 @@ async function handleCashDrawerCommand(question) {
 
 async function askToti(question) {
   if (busy || !question.trim()) return;
+  // أوقف الميكروفون فور وصول الرسالة، سواء جاءت من الصوت أو الكتابة.
+  stopListening();
   busy = true; addMessage(question, true);
   const pending = document.createElement("div"); pending.className = "ai-message"; pending.textContent = "توتي بتفكر…"; messages?.append(pending);
   try {
@@ -261,7 +253,6 @@ async function askToti(question) {
     pending.remove(); addMessage(message);
   } finally {
     busy = false;
-    scheduleResumeListening();
   }
 }
 function stopListening() {
@@ -275,11 +266,6 @@ function stopListening() {
   try { recognition?.stop(); } catch (_) {}
   sayStatus("تم إيقاف الاستماع الصوتي.");
 }
-function resumeListening() {
-  if (!listening || speaking || busy || !recognition || recognitionActive) return;
-  try { recognition.start(); } catch (_) {}
-}
-
 let recognitionActive = false;
 
 async function startListening() {
@@ -334,9 +320,7 @@ async function startListening() {
     };
     instance.onend = () => {
       recognitionActive = false;
-      if (listening && !speaking && !busy && recognition === instance) {
-        scheduleResumeListening();
-      }
+      // لا إعادة تشغيل تلقائية؛ يبدأ الاستماع فقط بزر التسجيل.
     };
     recognition = instance;
     listening = true;
