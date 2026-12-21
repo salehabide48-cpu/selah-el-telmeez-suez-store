@@ -1,0 +1,4 @@
+[build]
+  # This repository is a static HTML/CSS/JS site; no npm build is required.
+  command = "echo 'Static site: no build step required'"
+  publish = "."
