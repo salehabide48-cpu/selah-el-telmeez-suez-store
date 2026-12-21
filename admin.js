@@ -1192,7 +1192,8 @@ function showAdminAuth(message = "") {
   $("#adminAuthError").textContent = message;
   $("#adminAuthForm").hidden = false;
   $("#adminWebAuthnStep").hidden = true;
-  $("#adminAuthPin")?.focus();
+  // Avoid forcing the mobile keyboard/viewport zoom when the auth dialog appears.
+  if (!window.matchMedia("(max-width: 760px)").matches) $("#adminAuthPin")?.focus();
 }
 
 function lockAdminPanel(message = "سجّل الدخول بحساب المدير للمتابعة.") {
@@ -1354,10 +1355,16 @@ async function openAdminAfterAuthentication() {
   }
   // Release focus from the PIN/passkey flow before revealing the dashboard.
   if (document.activeElement && typeof document.activeElement.blur === "function") document.activeElement.blur();
+  // Re-establish the page origin after Android closes its native biometric sheet.
+  const viewportMeta = document.querySelector('meta[name="viewport"]');
+  const originalViewport = viewportMeta?.content;
+  if (viewportMeta) viewportMeta.content = "width=device-width, initial-scale=1";
   $("#adminAuthBackdrop").classList.remove("show");
   $("#adminAuthBackdrop").setAttribute("aria-hidden", "true");
   $("#adminMain").hidden = false;
   window.scrollTo(0, 0);
+  requestAnimationFrame(() => window.scrollTo(0, 0));
+  if (viewportMeta && originalViewport) setTimeout(() => { viewportMeta.content = originalViewport; }, 300);
   if (!adminInitialized) {
     adminInitialized = true;
     await init();
@@ -1400,6 +1407,8 @@ $("#adminAuthForm").addEventListener("submit", async event => {
     });
     if (error) throw error;
     $("#adminAuthPin").value = "";
+    // Release the PIN field before opening the native biometric prompt.
+    if (document.activeElement && typeof document.activeElement.blur === "function") document.activeElement.blur();
     await prepareWebAuthnStep();
   } catch (error) {
     console.error("فشل التحقق من PIN:", error);
