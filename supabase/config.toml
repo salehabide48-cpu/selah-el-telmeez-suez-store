@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.toti-chat]
 verify_jwt = true
+
+[functions.toti-voice]
+verify_jwt = true
