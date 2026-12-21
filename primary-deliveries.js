@@ -113,7 +113,7 @@ async function handleCommand(question){
  if(!grades.length)return {handled:true,reply:"حدد الصفوف بوضوح؛ العلوم والدراسات متاحتان للصفوف الرابع والخامس والسادس."};
  let name=q.replace(/(الأستاذ|الاستاذ|أستاذ|استاذ|المدرس|مدرس|استلمت|استلم|تسلم|تسليم|انجليزي|إنجليزي|الانجليزية|الإنجليزية|رياضة|رياضيات|علوم|دراسات|عربي|اللغة العربية|اولى|أولى|الأولى|الاولى|الأول|الاول|اول|تانية|ثانية|الثانية|التانية|الثاني|التاني|تالتة|ثالثة|الثالثة|التالتة|الثالث|التالت|رابعة|الرابعة|الرابع|خامسة|الخامسة|الخامس|سادسة|السادسة|السادس|[0-9٠-٩])/g," ").replace(/[،,؛;.!؟?]/g," ").replace(/\s+/g," ").replace(/(?:^|\s)و(?=\s|$)/g," ").replace(/\s+/g," ").trim();
  if(name.length<3)return {handled:true,reply:"اكتب اسم المدرس بوضوح، مثل: الأستاذ أحمد محمد استلم عربي أولى وتانية."};
- const {data,error}=await storeSupabase.from("primary_delivery_teachers").select("id,import_id,teacher_name,teacher_code,specialty").eq("import_id",activeImport.id).ilike("teacher_name","%"+name+"%").limit(5);
+ const {data,error}=await storeSupabase.from("primary_delivery_teachers").select("id,import_id,teacher_name,teacher_code,specialty").eq("import_id",activeImport.id).or("teacher_name.ilike.%"+name+"%,teacher_code.ilike.%"+name+"%").limit(5);
  if(error)throw error;if(data.length!==1)return {handled:true,reply:data.length?"وجدت أكثر من مدرس مطابق. استخدم الاسم الثلاثي أو كود المدرس حتى لا أسجل للشخص الخطأ.":"لم أجد المدرس «"+name+"» في آخر ملف مستورد."};
  const t=data[0], list=grades.map(n=>gradeNames[n-1]).join(" و");
  const different=!!t.specialty&&!t.specialty.includes(subject)&&!(t.specialty==="عربي ودراسات"&&(subject==="عربي"||subject==="دراسات"))&&!(t.specialty==="رياضة وعلوم"&&(subject==="رياضة"||subject==="علوم"));
