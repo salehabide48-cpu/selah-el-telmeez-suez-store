@@ -5,7 +5,7 @@ const fileInput=$("#primaryDeliveriesFile"), importButton=$("#primaryDeliveriesI
 const searchInput=$("#primaryDeliveryTeacherSearch"), results=$("#primaryDeliveryTeacherResults");
 const selectedNode=$("#primaryDeliverySelectedTeacher"), subjectSelect=$("#primaryDeliverySubject");
 const gradesNode=$("#primaryDeliveryGrades"), dateInput=$("#primaryDeliveryDate"), saveButton=$("#primaryDeliverySave");
-const reportDate=$("#primaryDeliveryReportDate"), reportBody=$("#primaryDeliveryReportBody"), latestNode=$("#primaryDeliveryLatestImport");
+const reportDate=$("#primaryDeliveryReportDate"), reportBody=$("#primaryDeliveryReportBody"), latestNode=$("#primaryDeliveriesLatestImport");
 const gradeNames=["الأول","الثاني","الثالث","الرابع","الخامس","السادس"];
 const subjectGrades={"عربي":[1,2,3,4,5,6],"رياضة":[1,2,3,4,5,6],"لغة إنجليزية":[1,2,3,4,5,6],"علوم":[4,5,6],"دراسات":[4,5,6]};
 let authorized=false, activeImport=null, selectedTeacher=null, searchTimer=null;
