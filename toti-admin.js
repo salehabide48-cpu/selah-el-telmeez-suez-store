@@ -35,27 +35,44 @@ async function isAuthorizedAdmin() {
 }
 const voicePicker = $("#aiAssistantVoice");
 const VOICE_STORAGE_KEY = "selah_toti_voice_name";
-function availableArabicVoices() {
+function availableVoices() {
   if (!("speechSynthesis" in window)) return [];
-  return window.speechSynthesis.getVoices().filter(voice => /^ar([_-]|$)/i.test(voice.lang));
+  return window.speechSynthesis.getVoices().slice().sort((a, b) => {
+    const aArabic = /^ar([_-]|$)/i.test(a.lang) ? 0 : 1;
+    const bArabic = /^ar([_-]|$)/i.test(b.lang) ? 0 : 1;
+    return aArabic - bArabic || a.lang.localeCompare(b.lang);
+  });
 }
 function refreshVoicePicker() {
   if (!voicePicker) return;
-  const voices = availableArabicVoices();
-  const selected = voicePicker.value || (() => { try { return localStorage.getItem(VOICE_STORAGE_KEY) || ""; } catch (_) { return ""; } })();
+  const voices = availableVoices();
+  let selected = voicePicker.value;
+  if (!selected) { try { selected = localStorage.getItem(VOICE_STORAGE_KEY) || ""; } catch (_) {} }
   voicePicker.replaceChildren(new Option("الصوت العربي التلقائي", ""));
-  voices.forEach(voice => voicePicker.add(new Option(`${voice.name} — ${voice.lang}`, voice.name)));
+  voices.forEach(voice => {
+    const isArabic = /^ar([_-]|$)/i.test(voice.lang);
+    voicePicker.add(new Option(`${isArabic ? "عربي" : "لغة أخرى"}: ${voice.name} — ${voice.lang}`, voice.name));
+  });
   voicePicker.value = voices.some(voice => voice.name === selected) ? selected : "";
-  voicePicker.disabled = voices.length === 0;
-  if (!voices.length) voicePicker.add(new Option("لا توجد أصوات عربية مثبتة على الجهاز", ""));
+  voicePicker.disabled = !("speechSynthesis" in window);
+  if (!voices.length) {
+    voicePicker.add(new Option("جارٍ تحميل أصوات الجهاز…", "__loading"));
+    voicePicker.value = "";
+    sayStatus("لم يُحمّل الهاتف قائمة الأصوات بعد. افتح القائمة مرة أخرى بعد لحظة، أو راجع أصوات تحويل النص إلى كلام في إعدادات Android.");
+  } else {
+    sayStatus("اختر أي صوت متاح؛ الأصوات العربية تظهر أولًا. الصوت العربي التلقائي هو الاختيار الافتراضي.");
+  }
 }
 voicePicker?.addEventListener("change", () => {
   try { localStorage.setItem(VOICE_STORAGE_KEY, voicePicker.value); } catch (_) {}
 });
+voicePicker?.addEventListener("focus", refreshVoicePicker);
+voicePicker?.addEventListener("pointerdown", refreshVoicePicker);
 if ("speechSynthesis" in window) {
   refreshVoicePicker();
   window.speechSynthesis.addEventListener?.("voiceschanged", refreshVoicePicker);
-  window.speechSynthesis.onvoiceschanged = refreshVoicePicker;
+  setTimeout(refreshVoicePicker, 500);
+  setTimeout(refreshVoicePicker, 1500);
 }
 function speak(text) {
   if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return;
@@ -63,13 +80,16 @@ function speak(text) {
   if (listening) { try { recognition?.stop(); } catch (_) {} }
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "ar-EG"; utterance.rate = 0.96; utterance.pitch = 1.08;
-  const voices = availableArabicVoices();
+  const voices = availableVoices();
   let selectedName = "";
   try { selectedName = localStorage.getItem(VOICE_STORAGE_KEY) || ""; } catch (_) {}
-  utterance.voice = voices.find(v => v.name === selectedName)
+  const chosenVoice = voices.find(v => v.name === selectedName)
     || voices.find(v => /^ar-EG$/i.test(v.lang))
-    || voices[0] || null;
+    || voices.find(v => /^ar([_-]|$)/i.test(v.lang))
+    || null;
+  utterance.voice = chosenVoice;
+  utterance.lang = chosenVoice?.lang || "ar-EG";
+  utterance.rate = 0.96; utterance.pitch = 1.08;
   utterance.onend = () => { speaking = false; resumeListening(); };
   utterance.onerror = () => { speaking = false; };
   window.speechSynthesis.speak(utterance);
