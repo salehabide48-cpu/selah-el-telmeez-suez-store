@@ -3,8 +3,8 @@ import { storeSupabase } from "./store-api.js";
 const $ = (selector) => document.querySelector(selector);
 const toggle = $("#aiAssistantToggle");
 const panel = $("#aiAssistant");
-// Keep the floating assistant attached to the viewport, outside admin panels.
-if (panel && panel.parentElement !== document.body) document.body.append(panel);
+// Place Toti directly after its toggle in the admin document flow.
+if (toggle && panel && panel.previousElementSibling !== toggle) toggle.insertAdjacentElement("afterend", panel);
 const messages = $("#aiAssistantMessages");
 const form = $("#aiAssistantForm");
 const input = $("#aiAssistantInput");
@@ -42,7 +42,7 @@ function speak(text) {
   utterance.lang = "ar-EG"; utterance.rate = 0.96; utterance.pitch = 1.08;
   const voices = window.speechSynthesis.getVoices();
   utterance.voice = voices.find(v => /^ar-EG$/i.test(v.lang)) || voices.find(v => /^ar([_-]|$)/i.test(v.lang)) || null;
-  utterance.onend = () => { speaking = false; if (listening) { try { recognition?.start(); } catch (_) {} } };
+  utterance.onend = () => { speaking = false; resumeListening(); };
   utterance.onerror = () => { speaking = false; };
   window.speechSynthesis.speak(utterance);
 }
@@ -129,127 +129,90 @@ async function askToti(question) {
       }
     } catch (_) {}
     pending.remove(); addMessage(message);
-  } finally { busy = false; }
+  } finally { busy = false; resumeListening(); }
 }
 function stopListening() {
   listening = false;
   if (micStart) micStart.hidden = false;
   if (micStop) micStop.hidden = true;
   try { recognition?.stop(); } catch (_) {}
-  sayStatus("تم إيقاف الاستماع المحلي.");
+  sayStatus("تم إيقاف الاستماع الصوتي.");
 }
-let pendingArabicInstall = null;
+function resumeListening() {
+  if (!listening || speaking || busy || !recognition || recognitionActive) return;
+  try { recognition.start(); } catch (_) {}
+}
+
+let recognitionActive = false;
 
 async function startListening() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return sayStatus("هذا المتصفح لا يوفّر واجهة التعرف الصوتي المطلوبة. لم نفتح الميكروفون.");
-
-  // The second tap performs install() immediately, while the user's click
-  // still carries transient activation required by Chrome.
-  if (pendingArabicInstall) {
-    const language = pendingArabicInstall;
-    pendingArabicInstall = null;
-    let installPromise;
-    try {
-      installPromise = SR.install({ langs: [language] });
-    } catch (error) {
-      return sayStatus("تعذر بدء تنزيل حزمة العربية: " + (error?.message || "خطأ غير معروف"));
-    }
-    sayStatus("جارٍ تنزيل حزمة العربية داخل Chrome. انتظر اكتمال التنزيل…");
-    let installed = false;
-    try { installed = await installPromise; }
-    catch (error) {
-      return sayStatus("لم يكتمل تنزيل حزمة العربية: " + (error?.message || "حاول مرة أخرى."));
-    }
-    if (!installed) return sayStatus("Chrome لم يتمكن من تثبيت حزمة العربية المحلية. لم نستخدم التعرف عبر الإنترنت.");
-    sayStatus("تم تثبيت حزمة العربية محليًا. اضغط الميكروفون لبدء التسجيل.");
+  if (!SR) {
+    sayStatus("متصفحك لا يدعم خدمة التعرف الصوتي. جرّب Chrome المحدّث.");
     return;
   }
-
-  let language = "ar-EG";
-  let localModeVerified = false;
-
-  // Prefer the browser's explicit on-device speech-pack API when available.
-  if (typeof SR.available === "function" && typeof SR.install === "function") {
-    let availability;
-    try {
-      availability = await SR.available({ langs: [language], processLocally: true });
-      if (availability === "unavailable") {
-        language = "ar";
-        availability = await SR.available({ langs: [language], processLocally: true });
-      }
-    } catch (error) {
-      return sayStatus("تعذر فحص حزمة التعرف العربية المحلية في هذا المتصفح: " + (error?.message || "خطأ غير معروف"));
-    }
-
-    if (availability === "unavailable") {
-      return sayStatus("هذا المتصفح لا يوفّر حاليًا حزمة تعرف صوتي محلي للعربية على الجهاز. لم نشغّل الميكروفون ولم نرسل صوتك لأي جهة.");
-    }
-    if (availability === "downloadable") {
-      pendingArabicInstall = language;
-      return sayStatus("حزمة العربية المحلية قابلة للتنزيل. اضغط زر الميكروفون مرة ثانية لبدء التنزيل على الجهاز.");
-    }
-    if (availability === "downloading") {
-      return sayStatus("حزمة العربية المحلية قيد التنزيل بالفعل. انتظر قليلًا ثم اضغط الميكروفون مرة أخرى.");
-    }
-    if (availability !== "available") {
-      return sayStatus("حالة حزمة العربية المحلية غير معروفة: " + String(availability));
-    }
-    localModeVerified = true;
-  } else if (SR.prototype && "processLocally" in SR.prototype) {
-    // Some browsers expose processLocally but not the pack-management methods.
-    // Requiring this flag prevents a silent fallback to remote speech recognition.
-    localModeVerified = true;
-  } else {
-    return sayStatus("هذا المتصفح لا يعلن دعم التعرف الصوتي المحلي الإلزامي. لم نفتح الميكروفون ولم نرسل أي صوت.");
+  if (!window.isSecureContext) {
+    sayStatus("يلزم فتح لوحة الإدارة عبر اتصال HTTPS آمن قبل استخدام الميكروفون.");
+    return;
   }
-
-  if (!localModeVerified) {
-    return sayStatus("تعذر التأكد من أن التعرف الصوتي سيعمل محليًا. لم نفتح الميكروفون.");
-  }
-
-  const instance = new SR();
-  instance.lang = language;
-  instance.continuous = true;
-  instance.interimResults = true;
-  instance.processLocally = true;
-  instance.onstart = () => sayStatus("الميكروفون يعمل؛ تحدث بالعربية وسيظهر النص هنا.");
-  instance.onresult = event => {
-    let latestText = "";
-    let finalPhrase = "";
-    for (let i = event.resultIndex; i < event.results.length; i++) {
-      const result = event.results[i];
-      const transcript = result?.[0]?.transcript?.trim() || "";
-      if (!transcript) continue;
-      latestText += (latestText ? " " : "") + transcript;
-      if (result.isFinal) finalPhrase = transcript;
-    }
-    if (latestText && input) input.value = latestText;
-    if (finalPhrase) {
-      if (input) input.value = finalPhrase;
-      sayStatus("تم التعرف على كلامك محليًا؛ توتي تجهز الرد.");
-      askToti(finalPhrase);
-    }
-  };
-  instance.onerror = event => {
-    const errors = {
-      "not-allowed": "اسمح لهذا المتصفح باستخدام الميكروفون من إعدادات الموقع.",
-      "language-not-supported": "محرك التعرف المحلي في هذا المتصفح لا يدعم حزمة العربية على الجهاز.",
-      "no-speech": "لم أسمع كلامًا؛ قرّب الهاتف وتحدث بوضوح.",
-      "audio-capture": "تعذر الوصول إلى ميكروفون الهاتف.",
-      "network": "حدث خطأ في محرك التعرف المحلي؛ لم نرسل التسجيل إلى خدمة خارجية."
+  try {
+    const instance = new SR();
+    instance.lang = "ar-EG";
+    instance.continuous = true;
+    instance.interimResults = true;
+    instance.onstart = () => {
+      recognitionActive = true;
+      sayStatus("توتي تستمع بالعربية. قد يعالج المتصفح الصوت عبر خدمة التعرف الصوتي؛ التسجيل لا يُرسل إلى Gemini، بل يُرسل النص الناتج فقط.");
     };
+    instance.onresult = event => {
+      let interim = "";
+      let finalText = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = event.results[i]?.[0]?.transcript?.trim() || "";
+        if (!transcript) continue;
+        if (event.results[i].isFinal) finalText += (finalText ? " " : "") + transcript;
+        else interim += (interim ? " " : "") + transcript;
+      }
+      if (interim && input) input.value = interim;
+      if (finalText) {
+        if (input) input.value = "";
+        sayStatus("وصل كلامك. توتي بتحضّر الرد…");
+        try { instance.stop(); } catch (_) {}
+        askToti(finalText);
+      }
+    };
+    instance.onerror = event => {
+      const errors = {
+        "not-allowed": "لم يُسمح باستخدام الميكروفون. فعّل إذن الميكروفون لهذا الموقع.",
+        "service-not-allowed": "خدمة التعرف الصوتي غير مسموح بها في المتصفح أو الجهاز.",
+        "language-not-supported": "خدمة التعرف الصوتي لا تدعم العربية على هذا المتصفح.",
+        "no-speech": "لم أسمع كلامًا. سأحاول الاستماع مرة أخرى.",
+        "audio-capture": "تعذر الوصول إلى ميكروفون الهاتف.",
+        "network": "تعذر الاتصال بخدمة التعرف الصوتي. تحقق من الإنترنت وحاول مرة أخرى."
+      };
+      if (event.error === "not-allowed" || event.error === "service-not-allowed" || event.error === "audio-capture") {
+        stopListening();
+      }
+      sayStatus(errors[event.error] || ("تعذر التعرف على الكلام: " + event.error));
+    };
+    instance.onend = () => {
+      recognitionActive = false;
+      if (listening && !speaking && !busy && recognition === instance) {
+        window.setTimeout(resumeListening, 250);
+      }
+    };
+    recognition = instance;
+    listening = true;
+    if (micStart) micStart.hidden = true;
+    if (micStop) micStop.hidden = false;
+    sayStatus("تم تشغيل المحادثة الصوتية. تحدث بالعربية؛ سيُعالج الصوت بواسطة خدمة التعرف في المتصفح، ويصل النص فقط إلى Gemini.");
+    instance.start();
+  } catch (error) {
     stopListening();
-    sayStatus(errors[event.error] || ("تعذر التعرف على الكلام: " + event.error));
-  };
-  instance.onend = () => { if (listening && !speaking && recognition === instance) { try { instance.start(); } catch (_) {} } };
-  recognition = instance;
-  listening = true;
-  if (micStart) micStart.hidden = true;
-  if (micStop) micStop.hidden = false;
-  sayStatus("توتي تستمع بالعربية محليًا. قل: اختبار توتي.");
-  try { instance.start(); } catch (_) { stopListening(); sayStatus("تعذر تشغيل الميكروفون."); }
+    sayStatus("تعذر تشغيل الميكروفون: " + (error?.message || "تحقق من إذن الميكروفون."));
+  }
 }
+
 toggle?.addEventListener("click", async () => {
   if (!await isAuthorizedAdmin()) { addMessage("افتح توتي بعد إكمال تسجيل الدخول والتحقق بالبصمة."); return; }
   const open = panel.classList.toggle("open");
@@ -258,6 +221,7 @@ toggle?.addEventListener("click", async () => {
   if (open && !messages?.children.length) addMessage("أهلًا بك، أنا توتي. أقدر أساعدك في الاستعلام عن المتجر والتقارير. لن أنفذ تغييرات أو معاملات دون موافقة منفصلة.");
 });
 $("#aiAssistantClose")?.addEventListener("click", () => {
+  stopListening();
   panel?.classList.remove("open"); panel?.setAttribute("aria-hidden", "true"); toggle?.setAttribute("aria-expanded", "false");
 });
 form?.addEventListener("submit", event => {
