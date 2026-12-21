@@ -629,7 +629,7 @@ async function init() {
   let baseCoupons = [];
   let loadError = null;
   const [productsResult, couponsResult] = await Promise.allSettled([
-    loadJson(new URL("./data/products.json", document.baseURI).href),
+    loadJson(new URL("./data/products.json?v=20261221-subjects-canonical", document.baseURI).href),
     loadJson(new URL("./data/coupons.json", document.baseURI).href)
   ]);
 
