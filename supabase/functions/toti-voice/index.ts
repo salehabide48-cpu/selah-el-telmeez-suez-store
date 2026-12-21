@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const PUBLISHABLE_KEYS = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}");
 const SUPABASE_KEY = PUBLISHABLE_KEYS.default || Deno.env.get("SUPABASE_ANON_KEY") || "";
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const SHIHAB_API_KEY = Deno.env.get("SHIHAB_API_KEY") || "";
 const WEB_ORIGIN = "https://salehabide48-cpu.github.io";
 const ALLOWED_VOICES = new Set(["eg-f3", "eg-f4"]);
@@ -25,7 +26,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
   if (req.headers.get("origin") !== WEB_ORIGIN) return json({ error: "مصدر الطلب غير مسموح." }, 403);
-  if (!SUPABASE_URL || !SUPABASE_KEY) return json({ error: "إعداد اتصال Supabase غير مكتمل." }, 503);
+  if (!SUPABASE_URL || !SUPABASE_KEY || !SUPABASE_SERVICE_ROLE_KEY) return json({ error: "إعداد اتصال Supabase غير مكتمل." }, 503);
   if (!SHIHAB_API_KEY || /\s/.test(SHIHAB_API_KEY)) return json({ error: "الصوت المصري لم يُفعّل بعد. استخدم صوت الجهاز مؤقتًا." }, 503);
   if (requestInFlight) return json({ error: "توتي تنطق ردًا آخر الآن. انتظر لحظة." }, 429);
 
@@ -69,6 +70,22 @@ Deno.serve(async (req: Request) => {
       const estimatedCost = text.length * 0.00003;
       if (balanceUsd < estimatedCost + SAFETY_RESERVE_USD) {
         return json({ error: "رصيد Shihab المجاني غير كافٍ لهذا الرد. لم أرسل طلب توليد الصوت، وسأستخدم صوت الجهاز." }, 402);
+      }
+
+      // Atomic server-side character caps: 5,000/day and 100,000/month.
+      const serviceClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data: usageRows, error: usageError } = await serviceClient.rpc("reserve_toti_voice_usage", {
+        p_characters: text.length,
+      });
+      const usage = Array.isArray(usageRows) ? usageRows[0] : usageRows;
+      if (usageError || !usage || usage.allowed !== true) {
+        return json({
+          error: usageError
+            ? "تعذر التأكد من حد الاستخدام الآمن. أوقفت الصوت المصري لحماية رصيدك."
+            : "توتي وصلت للحد الآمن للصوت المصري: 5,000 حرف يوميًا أو 100,000 حرف شهريًا. استخدم صوت الجهاز مؤقتًا.",
+        }, usageError ? 503 : 429);
       }
 
       const speechResponse = await fetch("https://api.shihab.co.uk/v1/speak", {
