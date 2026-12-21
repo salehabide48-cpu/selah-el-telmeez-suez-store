@@ -3,7 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const PRODUCTION_URL = "https://ysqmjfwddmztwtpwfnma.supabase.co";
 const PRODUCTION_PUBLISHABLE_KEY = "sb_publishable_kF_gfmZ91FsNDHUMSt4h_A_7cW5953d";
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") || "";
-const FREE_TIER_CONFIRMED = Deno.env.get("GEMINI_FREE_TIER_CONFIRMED") === "true";
+const FREE_TIER_CONFIRMED = Deno.env.get("GEMINI_FREE_TIER_CONFIRMED") === "true" && Deno.env.get("GEMINI_LIVE_FREE_TRIAL_ENABLED") === "true";
 const ALLOWED_ORIGIN = "https://salehabide48-cpu.github.io";
 const recentSessions = new Map<string, number>();
 
