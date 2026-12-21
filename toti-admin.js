@@ -237,6 +237,12 @@ async function askToti(question) {
   const pending = document.createElement("div"); pending.className = "ai-message"; pending.textContent = "توتي بتفكر…"; messages?.append(pending);
   try {
     if (!await isAuthorizedAdmin()) throw new Error("الدخول لتوتي يتطلب إكمال PIN والتحقق بالبصمة من لوحة الإدارة.");
+    const deliveryCommand = await window.primaryDeliveries?.handleCommand(question);
+    if (deliveryCommand?.handled) {
+      pending.remove();
+      if (deliveryCommand.reply) { addMessage(deliveryCommand.reply); speak(deliveryCommand.reply); }
+      return;
+    }
     if (await handleCashDrawerCommand(question)) { pending.remove(); return; }
     const { data, error } = await storeSupabase.functions.invoke("toti-chat", { body: { message: question } });
     if (error) throw error;
