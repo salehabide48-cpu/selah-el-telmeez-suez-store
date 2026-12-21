@@ -9,7 +9,7 @@ const reportDate=$("#primaryDeliveryReportDate"), reportBody=$("#primaryDelivery
 const gradeNames=["الأول","الثاني","الثالث","الرابع","الخامس","السادس"];
 const subjectGrades={"عربي":[1,2,3,4,5,6],"رياضة":[1,2,3,4,5,6],"لغة إنجليزية":[1,2,3,4,5,6],"علوم":[4,5,6],"دراسات":[4,5,6]};
 let authorized=false, activeImport=null, selectedTeacher=null, searchTimer=null;
-const today=()=>new Date().toLocaleDateString("en-CA");
+const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
 const clean=v=>String(v??"").trim().replace(/\s+/g," ");
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function say(msg,bad=false){if(statusNode){statusNode.textContent=msg;statusNode.style.color=bad?"#a12626":"";}}
@@ -110,11 +110,11 @@ function ensureReportActions(){
 }
 function makeWorkbook(){
  if(!window.XLSX)throw Error("مكتبة Excel غير متاحة.");
- const {day,daily}=lastReportData;
+ const {day,daily,all}=lastReportData;
  const detail=daily.map(x=>{const t=x.primary_delivery_teachers||{};return {"المدرس":t.teacher_name||"—","كود المدرس":t.teacher_code||"","عدد الطلاب":t.student_count??"غير مسجل","المندوب":t.representative_name||"","المادة":x.subject,"الصف":gradeNames[x.grade-1]||x.grade,"عدد النسخ للجرد":1,"تاريخ التسليم":day,"وقت التسجيل":new Date(x.created_at).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"})};});
- const inventory=new Map();for(const x of daily){const k=x.subject+"|"+x.grade;inventory.set(k,(inventory.get(k)||0)+1);}
+ const inventory=new Map();for(const x of all){const k=x.subject+"|"+x.grade;inventory.set(k,(inventory.get(k)||0)+1);}
  const inventoryRows=[...inventory.entries()].sort((a,b)=>a[0].localeCompare(b[0],"ar")).map(([k,count])=>{const [subject,grade]=k.split("|");return {"المادة":subject,"الصف":gradeNames[Number(grade)-1],"إجمالي النسخ للجرد":count};});
- const teachers=new Map();for(const x of daily){const t=x.primary_delivery_teachers||{},key=x.teacher_id;const prev=teachers.get(key)||{name:t.teacher_name||"—",code:t.teacher_code||"",students:t.student_count??"غير مسجل",count:0};prev.count+=1;teachers.set(key,prev);}
+ const teachers=new Map();for(const x of all){const t=x.primary_delivery_teachers||{},key=x.teacher_id;const prev=teachers.get(key)||{name:t.teacher_name||"—",code:t.teacher_code||"",students:t.student_count??"غير مسجل",count:0};prev.count+=1;teachers.set(key,prev);}
  const teacherRows=[...teachers.values()].sort((a,b)=>a.name.localeCompare(b.name,"ar")).map(t=>({"المدرس":t.name,"كود المدرس":t.code,"عدد الطلاب":t.students,"إجمالي اختيارات المادة والصف":t.count}));
  const wb=XLSX.utils.book_new();
  const add=(rows,name,headers)=>{const ws=XLSX.utils.json_to_sheet(rows,{header:headers});XLSX.utils.book_append_sheet(wb,ws,name);};
@@ -168,9 +168,8 @@ async function handleCommand(question){
  const different=!!t.specialty&&!t.specialty.includes(subject)&&!(t.specialty==="عربي ودراسات"&&(subject==="عربي"||subject==="دراسات"))&&!(t.specialty==="رياضة وعلوم"&&(subject==="رياضة"||subject==="علوم"));
  const ok=window.confirm("تأكيد التسليم؟\nالمدرس: "+t.teacher_name+"\nالمادة: "+subject+"\nالصفوف: "+list+"\nالتاريخ: "+today()+(different?"\nالتخصص المسجل: "+t.specialty+"\nسيتم تحديثه إلى: "+subject:""));
  if(!ok)return {handled:true,reply:"تمام، لم أسجل أي بيانات."};
- if(different){const u=await storeSupabase.from("primary_delivery_teachers").update({specialty:subject}).eq("id",t.id);if(u.error)throw u.error;}
- const count=await saveRows(t,subject,grades,today(),different);await report();
- return {handled:true,reply:"تم تسجيل "+count+" تسليم جديد للأستاذ "+t.teacher_name+" — "+subject+" "+list+(different?"، وتم تحديث التخصص إلى "+subject:"")+(count<grades.length?"، والصفوف المسجلة مسبقًا لم تتكرر.":".")};
+ const count=await saveRows(t,subject,grades,today(),false);await report();
+ return {handled:true,reply:"تم تسجيل "+count+" تسليم جديد للأستاذ "+t.teacher_name+" — "+subject+" "+list+(different?"، مع الاحتفاظ بالتخصص الأصلي المسجل للمدرس دون تغييره":"")+(count<grades.length?"، والصفوف المسجلة مسبقًا لم تتكرر.":".")};
 }
 async function initialize(){
  if(!panel||panel.hidden)return;
