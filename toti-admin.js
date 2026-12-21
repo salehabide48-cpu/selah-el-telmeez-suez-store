@@ -257,10 +257,6 @@ async function askToti(question) {
 }
 function stopListening() {
   listening = false;
-  if (resumeListeningTimer) {
-    window.clearTimeout(resumeListeningTimer);
-    resumeListeningTimer = null;
-  }
   if (micStart) micStart.hidden = false;
   if (micStop) micStop.hidden = true;
   try { recognition?.stop(); } catch (_) {}
