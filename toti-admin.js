@@ -298,10 +298,13 @@ function finishVoiceCapture(captureId, instance) {
   listening = false;
   voiceFinalizeRequested = true;
   updateMicControls(false);
-  sayStatus("انتهى التسجيل. جاري إرسال كلامك إلى توتي…");
-  try { instance.stop(); } catch (_) {}
-  // Fallback for browsers that occasionally omit the final onend event.
-  window.setTimeout(() => completeVoiceCapture(captureId), 1200);
+  sayStatus("انتهى كلامك. بنقفل الميكروفون ونتأكد من إغلاقه قبل إرسال الرسالة…");
+  // Do not send on a timer: wait for SpeechRecognition.onend, which signals
+  // that the browser recognition session (and its microphone capture) ended.
+  try { instance.stop(); }
+  catch (_) {
+    try { instance.abort(); } catch (_) {}
+  }
 }
 
 function scheduleVoiceSilence(captureId, instance, delay) {
@@ -309,8 +312,14 @@ function scheduleVoiceSilence(captureId, instance, delay) {
   silenceTimer = window.setTimeout(() => {
     if (captureId !== voiceCaptureId || !listening || recognition !== instance) return;
     if (!voiceFinalText && !voiceInterimText) {
-      resetVoiceCaptureStatus("لم أسمع كلامًا. اضغط زر التسجيل عندما تكون جاهزًا.");
-      try { instance.stop(); } catch (_) {}
+      listening = false;
+      voiceFinalizeRequested = true;
+      updateMicControls(false);
+      sayStatus("لم أسمع كلامًا. بنقفل الميكروفون أولًا…");
+      // Abort immediately when the user said nothing; onend performs cleanup.
+      try { instance.abort(); } catch (_) {
+        try { instance.stop(); } catch (_) {}
+      }
       return;
     }
     finishVoiceCapture(captureId, instance);
@@ -367,7 +376,9 @@ async function startListening() {
       scheduleVoiceSilence(captureId, instance, VOICE_NO_SPEECH_MS);
     };
     instance.onresult = event => {
-      if (captureId !== voiceCaptureId || !listening) return;
+      // Some browsers deliver the final transcript after stop() was requested.
+      // Keep accepting that final result until onend confirms session closure.
+      if (captureId !== voiceCaptureId || (!listening && !voiceFinalizeRequested)) return;
       const finalParts = [];
       const interimParts = [];
       for (let i = 0; i < event.results.length; i++) {
@@ -380,7 +391,7 @@ async function startListening() {
       voiceInterimText = interimParts.join(" ").trim();
       const preview = [voiceFinalText, voiceInterimText].filter(Boolean).join(" ").trim();
       if (input && preview) input.value = preview;
-      if (preview) {
+      if (preview && listening) {
         sayStatus("توتي تسجل كلامك… ستُرسل الرسالة بعد انتهاء السكوت.");
         scheduleVoiceSilence(captureId, instance, VOICE_SILENCE_MS);
       }
@@ -407,6 +418,8 @@ async function startListening() {
       if (voiceFinalizeRequested) {
         completeVoiceCapture(captureId);
       } else if (listening) {
+        // The browser ended the capture unexpectedly; it is now safe to send.
+        listening = false;
         const preview = [voiceFinalText, voiceInterimText].filter(Boolean).join(" ").trim();
         if (preview) {
           voiceFinalizeRequested = true;
