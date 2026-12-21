@@ -111,7 +111,7 @@ $("#primaryDeliveryLoadReport")?.addEventListener("click",()=>report().catch(e=>
 async function handleCommand(question){
  if(!authorized||!activeImport)return {handled:false};
  const q=clean(question);
- if(!/(استلم|استلمت|تسلم|تسليم|كرر الزيارة|تكرار الزيارة|زيارة)/.test(q))return {handled:false};
+ if(!/(استلم|استلمت|تسلم|تسليم|سجل|سجلي|تسجيل|كرر|نكرر|تكرار|زيارة|حط|هنحط|ضيف|أضيف|اضيف)/.test(q))return {handled:false};
  const allSubjects=/(كل المواد|جميع المواد|كل المواد ما عدا الانجليزي|كل المواد ما عدا الإنجليزي)/.test(q);
  const subjectPatterns=[
   ["لغة إنجليزية",/(انجليزي|إنجليزي|الانجليزية|الإنجليزية)/],
@@ -129,7 +129,7 @@ async function handleCommand(question){
  if(!requestedGrades.length)return {handled:true,reply:"حدد الصفوف بوضوح قبل التسجيل. مثال: كرري الزيارة للأستاذ أحمد محمد وسجلي عربي ودراسات للصف الرابع والخامس."};
  const subjectEntries=subjects.map(subject=>({subject,grades:requestedGrades.filter(n=>subjectGrades[subject].includes(n))})).filter(x=>x.grades.length);
  if(!subjectEntries.length)return {handled:true,reply:"الصفوف المذكورة غير متاحة للمواد المطلوبة. العلوم والدراسات متاحتان للصفوف الرابع والخامس والسادس."};
- const removable=/(الأستاذ|الاستاذ|أستاذ|استاذ|المدرس|مدرس|استلمت|استلم|تسلم|تسليم|كرر|كرري|تكرار|الزيارة|زيارة|كل المواد|جميع المواد|ما عدا|انجليزي|إنجليزي|الانجليزية|الإنجليزية|رياضة|رياضيات|علوم|دراسات|عربي|اللغة العربية|اولى|أولى|الأولى|الاولى|الأول|الاول|اول|تانية|ثانية|الثانية|التانية|الثاني|التاني|تالتة|ثالثة|الثالثة|التالتة|الثالث|التالت|رابعة|الرابعة|الرابع|خامسة|الخامسة|الخامس|سادسة|السادسة|السادس|[0-9٠-٩])/g;
+ const removable=/(الأستاذ|الاستاذ|أستاذ|استاذ|المدرس|مدرس|استلمت|استلم|تسلم|تسليم|سجل|سجلي|تسجيل|كرر|كرري|نكرر|تكرار|الزيارة|زيارة|حط|هنحط|ضيف|أضيف|اضيف|معاه|معه|مثلاً|مثلا|كل المواد|جميع المواد|ما عدا|انجليزي|إنجليزي|الانجليزية|الإنجليزية|رياضة|رياضيات|علوم|دراسات|عربي|اللغة العربية|اولى|أولى|الأولى|الاولى|الأول|الاول|اول|تانية|ثانية|الثانية|التانية|الثاني|التاني|تالتة|ثالثة|الثالثة|التالتة|الثالث|التالت|رابعة|الرابعة|الرابع|خامسة|الخامسة|الخامس|سادسة|السادسة|السادس|[0-9٠-٩])/g;
  let name=q.replace(removable," ").replace(/[،,؛;.!؟?]/g," ").replace(/\s+/g," ").replace(/(?:^|\s)و(?=\s|$)/g," ").replace(/\s+/g," ").trim();
  if(name.length<3)return {handled:true,reply:"اكتب اسم المدرس بوضوح، مثل: كرري الزيارة للأستاذ أحمد محمد وسجلي عربي ودراسات للصف الرابع."};
  const {data,error}=await storeSupabase.from("primary_delivery_teachers").select("id,import_id,teacher_name,teacher_code,specialty").eq("import_id",activeImport.id).or("teacher_name.ilike.%"+name+"%,teacher_code.ilike.%"+name+"%").limit(5);
