@@ -4,14 +4,13 @@ const PRODUCTION_URL = "https://ysqmjfwddmztwtpwfnma.supabase.co";
 const PRODUCTION_PUBLISHABLE_KEY = "sb_publishable_kF_gfmZ91FsNDHUMSt4h_A_7cW5953d";
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") || "";
 const FREE_TIER_CONFIRMED = Deno.env.get("GEMINI_FREE_TIER_CONFIRMED") === "true" && Deno.env.get("GEMINI_LIVE_FREE_TRIAL_ENABLED") === "true";
-const ALLOWED_ORIGINS = new Set([
-  "https://salehabide48-cpu.github.io",
-  "https://selah-el-telmeez-suez-store-preview-git-dcc04e-salehabide48-cpu.vercel.app",
-]);
+const isAllowedOrigin = (origin: string | null) =>
+  origin === "https://salehabide48-cpu.github.io" ||
+  Boolean(origin && /^https:\/\/selah-el-telmeez-suez-store-preview-[a-z0-9-]+-salehabide48-cpu\.vercel\.app$/.test(origin));
 const recentSessions = new Map<string, number>();
 
 const corsHeaders = (origin: string | null) => ({
-  "Access-Control-Allow-Origin": origin && ALLOWED_ORIGINS.has(origin) ? origin : "null",
+  "Access-Control-Allow-Origin": origin && isAllowedOrigin(origin) ? origin : "null",
   "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Vary": "Origin",
@@ -25,7 +24,7 @@ Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin");
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(origin) });
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405, origin);
-  if (!origin || !ALLOWED_ORIGINS.has(origin)) return json({ error: "مصدر الطلب غير مسموح." }, 403, origin);
+  if (!origin || !isAllowedOrigin(origin)) return json({ error: "مصدر الطلب غير مسموح." }, 403, origin);
 
   const authorization = req.headers.get("authorization") || "";
   const accessToken = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
