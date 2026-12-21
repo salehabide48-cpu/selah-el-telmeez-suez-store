@@ -166,7 +166,7 @@ async function handleCommand(question){
  if(error)throw error;if(data.length!==1)return {handled:true,reply:data.length?"وجدت أكثر من مدرس مطابق. استخدم الاسم الثلاثي أو كود المدرس حتى لا أسجل للشخص الخطأ.":"لم أجد المدرس «"+name+"» في آخر ملف مستورد."};
  const t=data[0], list=grades.map(n=>gradeNames[n-1]).join(" و");
  const different=!!t.specialty&&!t.specialty.includes(subject)&&!(t.specialty==="عربي ودراسات"&&(subject==="عربي"||subject==="دراسات"))&&!(t.specialty==="رياضة وعلوم"&&(subject==="رياضة"||subject==="علوم"));
- const ok=window.confirm("تأكيد التسليم؟\nالمدرس: "+t.teacher_name+"\nالمادة: "+subject+"\nالصفوف: "+list+"\nالتاريخ: "+today()+(different?"\nالتخصص المسجل: "+t.specialty+"\nسيتم تحديثه إلى: "+subject:""));
+ const ok=window.confirm("تأكيد التسليم؟\nالمدرس: "+t.teacher_name+"\nالمادة: "+subject+"\nالصفوف: "+list+"\nالتاريخ: "+today()+(different?"\nالتخصص المسجل: "+t.specialty+"\nلن يتم تغيير التخصص الأصلي للمدرس.":""));
  if(!ok)return {handled:true,reply:"تمام، لم أسجل أي بيانات."};
  const count=await saveRows(t,subject,grades,today(),false);await report();
  return {handled:true,reply:"تم تسجيل "+count+" تسليم جديد للأستاذ "+t.teacher_name+" — "+subject+" "+list+(different?"، مع الاحتفاظ بالتخصص الأصلي المسجل للمدرس دون تغييره":"")+(count<grades.length?"، والصفوف المسجلة مسبقًا لم تتكرر.":".")};
