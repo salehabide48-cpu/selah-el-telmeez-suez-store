@@ -287,9 +287,28 @@ async function startListening() {
     return;
   }
   try {
+    if (typeof SR.available !== "function" || typeof SR.install !== "function") {
+      sayStatus("هذا المتصفح لا يوفّر فحص وتجهيز حزمة التعرف العربي المحلي. لم نشغّل الميكروفون ولم نرسل صوتك لأي جهة.");
+      return;
+    }
+    sayStatus("بنتأكد من توافر حزمة التعرف العربي المحلي قبل تشغيل الميكروفون…");
+    let availability = await SR.available({ langs: ["ar-EG"], processLocally: true });
+    if (availability === "downloadable") {
+      sayStatus("حزمة العربية المحلية متاحة للتجهيز. جاري تجهيزها على الجهاز فقط؛ لن نرسل أي تسجيل صوتي.");
+      const installed = await SR.install({ langs: ["ar-EG"] });
+      if (!installed) {
+        sayStatus("لم تكتمل حزمة التعرف العربي المحلي. لم نشغّل الميكروفون.");
+        return;
+      }
+      availability = await SR.available({ langs: ["ar-EG"], processLocally: true });
+    }
+    if (availability !== "available") {
+      sayStatus("حزمة التعرف الصوتي العربي المحلي غير متاحة على هذا الجهاز أو المتصفح. لم نشغّل الميكروفون ولم نرسل صوتك لأي جهة.");
+      return;
+    }
     const instance = new SR();
     if (!("processLocally" in instance)) {
-      sayStatus("هذا المتصفح لا يدعم التعرف الصوتي المحلي بالعربية على الجهاز. لم نشغّل الميكروفون ولم نرسل صوتك لأي جهة.");
+      sayStatus("التعرف المحلي غير مدعوم في هذا المتصفح. لم نشغّل الميكروفون ولم نرسل صوتك لأي جهة.");
       return;
     }
     instance.lang = "ar-EG";
@@ -339,7 +358,7 @@ async function startListening() {
     listening = true;
     if (micStart) micStart.hidden = true;
     if (micStop) micStop.hidden = false;
-    sayStatus("تم تشغيل المحادثة الصوتية. تحدث بالعربية؛ سيُعالج الصوت بواسطة خدمة التعرف في المتصفح، ويصل النص فقط إلى Gemini.");
+    sayStatus("تم تشغيل التعرف العربي المحلي على الجهاز. يصل النص الناتج فقط إلى توتي؛ لا نرسل التسجيل الصوتي.");
     instance.start();
   } catch (error) {
     stopListening();
