@@ -70,3 +70,7 @@ with check(bucket_id='primary-promotional-deliveries' and public.is_store_admin(
 drop policy if exists "MFA admins delete primary delivery files" on storage.objects;
 create policy "MFA admins delete primary delivery files" on storage.objects for delete to authenticated
 using(bucket_id='primary-promotional-deliveries' and public.is_store_admin() and public.has_store_admin_mfa() and (storage.foldername(name))[1]=(select auth.uid())::text);
+
+create index if not exists primary_delivery_imports_imported_by_idx on public.primary_delivery_imports(imported_by);
+create index if not exists primary_delivery_items_import_id_idx on public.primary_delivery_items(import_id);
+create index if not exists primary_delivery_items_recorded_by_idx on public.primary_delivery_items(recorded_by);
