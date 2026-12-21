@@ -6,7 +6,7 @@ const SUPABASE_KEY = PUBLISHABLE_KEYS.default || Deno.env.get("SUPABASE_ANON_KEY
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const SHIHAB_API_KEY = Deno.env.get("SHIHAB_API_KEY") || "";
 const WEB_ORIGIN = "https://salehabide48-cpu.github.io";
-const ALLOWED_VOICES = new Set(["eg-f3", "eg-f4"]);
+const ALLOWED_VOICE = "eg-f3"; // نورهان فقط
 const MAX_TEXT_CHARS = 1000;
 const SAFETY_RESERVE_USD = 0.01;
 let requestInFlight = false;
@@ -27,7 +27,7 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
   if (req.headers.get("origin") !== WEB_ORIGIN) return json({ error: "مصدر الطلب غير مسموح." }, 403);
   if (!SUPABASE_URL || !SUPABASE_KEY || !SUPABASE_SERVICE_ROLE_KEY) return json({ error: "إعداد اتصال Supabase غير مكتمل." }, 503);
-  if (!SHIHAB_API_KEY || /\s/.test(SHIHAB_API_KEY)) return json({ error: "الصوت المصري لم يُفعّل بعد. استخدم صوت الجهاز مؤقتًا." }, 503);
+  if (!SHIHAB_API_KEY || /\s/.test(SHIHAB_API_KEY)) return json({ error: "الصوت المصري غير متاح حاليًا. الرد النصي فقط؛ لا يوجد تحويل إلى صوت آخر." }, 503);
   if (requestInFlight) return json({ error: "توتي تنطق ردًا آخر الآن. انتظر لحظة." }, 429);
 
   const authorization = req.headers.get("authorization") || "";
@@ -50,9 +50,9 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json().catch(() => ({}));
     const text = typeof body.text === "string" ? body.text.trim() : "";
-    const voice = typeof body.voice === "string" ? body.voice : "eg-f3";
+    const voice = typeof body.voice === "string" ? body.voice : ALLOWED_VOICE;
     if (!text || text.length > MAX_TEXT_CHARS) return json({ error: "النص المطلوب نطقه يجب ألا يتجاوز 1000 حرف." }, 400);
-    if (!ALLOWED_VOICES.has(voice)) return json({ error: "الصوت المختار غير مسموح." }, 400);
+    if (voice !== ALLOWED_VOICE) return json({ error: "الصوت المعتمد لتوتي هو نورهان فقط." }, 400);
 
     requestInFlight = true;
     try {
@@ -69,7 +69,7 @@ Deno.serve(async (req: Request) => {
       if (!Number.isFinite(balanceUsd)) return json({ error: "تعذر قراءة رصيد Shihab. أوقفت الطلب لحمايتك." }, 503);
       const estimatedCost = text.length * 0.00003;
       if (balanceUsd < estimatedCost + SAFETY_RESERVE_USD) {
-        return json({ error: "رصيد Shihab المجاني غير كافٍ لهذا الرد. لم أرسل طلب توليد الصوت، وسأستخدم صوت الجهاز." }, 402);
+        return json({ error: "رصيد Shihab المجاني غير كافٍ لهذا الرد. لم أرسل طلب توليد الصوت؛ الرد النصي فقط." }, 402);
       }
 
       // Atomic server-side character caps: 5,000/day and 100,000/month.
@@ -84,7 +84,7 @@ Deno.serve(async (req: Request) => {
         return json({
           error: usageError
             ? "تعذر التأكد من حد الاستخدام الآمن. أوقفت الصوت المصري لحماية رصيدك."
-            : "توتي وصلت للحد الآمن للصوت المصري: 5,000 حرف يوميًا أو 100,000 حرف شهريًا. استخدم صوت الجهاز مؤقتًا.",
+            : "توتي وصلت للحد الآمن للصوت المصري: 5,000 حرف يوميًا أو 100,000 حرف شهريًا. الرد النصي فقط.",
         }, usageError ? 503 : 429);
       }
 
@@ -101,8 +101,8 @@ Deno.serve(async (req: Request) => {
           error: status === 402
             ? "انتهى رصيد Shihab المجاني. لم يتم شحن الرصيد أو التحويل إلى خدمة مدفوعة."
             : status === 429
-              ? "خدمة الصوت مشغولة حاليًا. استخدم صوت الجهاز وحاول لاحقًا."
-              : "تعذر توليد الصوت المصري. استخدم صوت الجهاز مؤقتًا.",
+              ? "خدمة الصوت مشغولة حاليًا. الرد النصي فقط؛ لا يوجد تحويل إلى صوت آخر."
+              : "تعذر توليد الصوت المصري. الرد النصي فقط؛ لا يوجد تحويل إلى صوت آخر.",
           providerCode: typeof providerError.code === "string" ? providerError.code : undefined,
         }, status);
       }
@@ -124,6 +124,6 @@ Deno.serve(async (req: Request) => {
     }
   } catch (error) {
     console.error("toti-voice error:", error instanceof Error ? error.message : "unknown error");
-    return json({ error: "تعذر تشغيل الصوت المصري. استخدم صوت الجهاز مؤقتًا." }, 500);
+    return json({ error: "تعذر تشغيل الصوت المصري. الرد النصي فقط؛ لا يوجد تحويل إلى صوت آخر." }, 500);
   }
 });
