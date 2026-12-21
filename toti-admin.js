@@ -15,6 +15,15 @@ let recognition = null;
 let listening = false;
 let speaking = false;
 let busy = false;
+let recognitionActive = false;
+let silenceTimer = null;
+let voiceCaptureId = 0;
+let voiceFinalText = "";
+let voiceInterimText = "";
+let voiceFinalizeRequested = false;
+let voiceSendStarted = false;
+const VOICE_SILENCE_MS = 2400;
+const VOICE_NO_SPEECH_MS = 7000;
 
 function sayStatus(text) { if (voiceStatus) voiceStatus.textContent = text; }
 function addMessage(text, user = false) {
@@ -54,7 +63,6 @@ function finishRemoteAudio() {
     if (old.dataset.objectUrl) URL.revokeObjectURL(old.dataset.objectUrl);
   }
   speaking = false;
-  resumeListening();
 }
 async function playTotiAudioStream(response) {
   if (!response.body || !window.MediaSource || !MediaSource.isTypeSupported("audio/mpeg")) {
@@ -122,7 +130,7 @@ async function playTotiAudioStream(response) {
 async function speak(text) {
   if (!text) return;
   speaking = true;
-  if (listening) { try { recognition?.stop(); } catch (_) {} }
+  if (listening) stopListening();
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   if (remoteTotiAbortController) { remoteTotiAbortController.abort(); remoteTotiAbortController = null; }
   if (remoteTotiAudio) {
@@ -243,23 +251,105 @@ async function askToti(question) {
       }
     } catch (_) {}
     pending.remove(); addMessage(message);
-  } finally { busy = false; resumeListening(); }
-}
-function stopListening() {
-  listening = false;
-  if (micStart) micStart.hidden = false;
-  if (micStop) micStop.hidden = true;
-  try { recognition?.stop(); } catch (_) {}
-  sayStatus("تم إيقاف الاستماع الصوتي.");
-}
-function resumeListening() {
-  if (!listening || speaking || busy || !recognition || recognitionActive) return;
-  try { recognition.start(); } catch (_) {}
+  } finally { busy = false; }
 }
 
-let recognitionActive = false;
+function clearVoiceSilenceTimer() {
+  if (silenceTimer !== null) {
+    window.clearTimeout(silenceTimer);
+    silenceTimer = null;
+  }
+}
+
+function updateMicControls(recording) {
+  if (micStart) micStart.hidden = recording;
+  if (micStop) {
+    micStop.hidden = !recording;
+    micStop.textContent = recording ? "إنهاء وإرسال" : "إيقاف الاستماع";
+  }
+}
+
+function resetVoiceCaptureStatus(message) {
+  clearVoiceSilenceTimer();
+  listening = false;
+  recognitionActive = false;
+  voiceFinalizeRequested = false;
+  voiceSendStarted = false;
+  recognition = null;
+  updateMicControls(false);
+  if (message) sayStatus(message);
+}
+
+function completeVoiceCapture(captureId) {
+  if (captureId !== voiceCaptureId || !voiceFinalizeRequested || voiceSendStarted) return;
+  voiceSendStarted = true;
+  const text = [voiceFinalText, voiceInterimText].filter(Boolean).join(" ").replace(/\\s+/g, " ").trim();
+  resetVoiceCaptureStatus(text
+    ? "انتهى التسجيل. توتي بتحضّر الرد…"
+    : "لم أسمع كلامًا واضحًا. اضغط زر التسجيل وحاول مرة أخرى.");
+  if (!text) return;
+  if (input) input.value = "";
+  askToti(text);
+}
+
+function finishVoiceCapture(captureId, instance) {
+  if (captureId !== voiceCaptureId || !listening || recognition !== instance) return;
+  clearVoiceSilenceTimer();
+  listening = false;
+  voiceFinalizeRequested = true;
+  updateMicControls(false);
+  sayStatus("انتهى كلامك. بنقفل الميكروفون ونتأكد من إغلاقه قبل إرسال الرسالة…");
+  // Do not send on a timer: wait for SpeechRecognition.onend, which signals
+  // that the browser recognition session (and its microphone capture) ended.
+  try { instance.stop(); }
+  catch (_) {
+    try { instance.abort(); } catch (_) {}
+  }
+}
+
+function scheduleVoiceSilence(captureId, instance, delay) {
+  clearVoiceSilenceTimer();
+  silenceTimer = window.setTimeout(() => {
+    if (captureId !== voiceCaptureId || !listening || recognition !== instance) return;
+    if (!voiceFinalText && !voiceInterimText) {
+      listening = false;
+      voiceFinalizeRequested = true;
+      updateMicControls(false);
+      sayStatus("لم أسمع كلامًا. بنقفل الميكروفون أولًا…");
+      // Abort immediately when the user said nothing; onend performs cleanup.
+      try { instance.abort(); } catch (_) {
+        try { instance.stop(); } catch (_) {}
+      }
+      return;
+    }
+    finishVoiceCapture(captureId, instance);
+  }, delay);
+}
+
+function stopListening() {
+  const instance = recognition;
+  voiceCaptureId += 1;
+  clearVoiceSilenceTimer();
+  listening = false;
+  voiceFinalizeRequested = false;
+  voiceSendStarted = false;
+  recognitionActive = false;
+  recognition = null;
+  updateMicControls(false);
+  try { instance?.stop(); } catch (_) {}
+  sayStatus("تم إيقاف التسجيل. الميكروفون مغلق.");
+}
+
+function finishCurrentVoiceCapture() {
+  if (!listening || !recognition) return;
+  finishVoiceCapture(voiceCaptureId, recognition);
+}
 
 async function startListening() {
+  if (listening || voiceFinalizeRequested || busy || speaking) {
+    sayStatus("توتي ما زالت تعالج الرسالة أو تنطق الرد. اضغط التسجيل بعد انتهاء ردها.");
+    return;
+  }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
     sayStatus("متصفحك لا يدعم خدمة التعرف الصوتي. جرّب Chrome المحدّث.");
@@ -271,55 +361,78 @@ async function startListening() {
   }
   try {
     const instance = new SR();
+    const captureId = ++voiceCaptureId;
+    voiceFinalText = "";
+    voiceInterimText = "";
+    voiceFinalizeRequested = false;
+    voiceSendStarted = false;
     instance.lang = "ar-EG";
     instance.continuous = true;
     instance.interimResults = true;
     instance.onstart = () => {
+      if (captureId !== voiceCaptureId) return;
       recognitionActive = true;
-      sayStatus("توتي تستمع بالعربية. قد يعالج المتصفح الصوت عبر خدمة التعرف الصوتي؛ التسجيل لا يُرسل إلى Gemini، بل يُرسل النص الناتج فقط.");
+      sayStatus("توتي تسجل بالعربية. ستُرسل الرسالة تلقائيًا بعد 2.4 ثانية من السكوت. قد يعالج المتصفح الصوت عبر خدمة التعرف الصوتي؛ التسجيل لا يُرسل إلى Gemini، بل يُرسل النص الناتج فقط.");
+      scheduleVoiceSilence(captureId, instance, VOICE_NO_SPEECH_MS);
     };
     instance.onresult = event => {
-      let interim = "";
-      let finalText = "";
-      for (let i = event.resultIndex; i < event.results.length; i++) {
+      // Some browsers deliver the final transcript after stop() was requested.
+      // Keep accepting that final result until onend confirms session closure.
+      if (captureId !== voiceCaptureId || (!listening && !voiceFinalizeRequested)) return;
+      const finalParts = [];
+      const interimParts = [];
+      for (let i = 0; i < event.results.length; i++) {
         const transcript = event.results[i]?.[0]?.transcript?.trim() || "";
         if (!transcript) continue;
-        if (event.results[i].isFinal) finalText += (finalText ? " " : "") + transcript;
-        else interim += (interim ? " " : "") + transcript;
+        if (event.results[i].isFinal) finalParts.push(transcript);
+        else interimParts.push(transcript);
       }
-      if (interim && input) input.value = interim;
-      if (finalText) {
-        if (input) input.value = "";
-        sayStatus("وصل كلامك. توتي بتحضّر الرد…");
-        try { instance.stop(); } catch (_) {}
-        askToti(finalText);
+      voiceFinalText = finalParts.join(" ").trim();
+      voiceInterimText = interimParts.join(" ").trim();
+      const preview = [voiceFinalText, voiceInterimText].filter(Boolean).join(" ").trim();
+      if (input && preview) input.value = preview;
+      if (preview && listening) {
+        sayStatus("توتي تسجل كلامك… ستُرسل الرسالة بعد انتهاء السكوت.");
+        scheduleVoiceSilence(captureId, instance, VOICE_SILENCE_MS);
       }
     };
     instance.onerror = event => {
+      if (captureId !== voiceCaptureId) return;
       const errors = {
         "not-allowed": "لم يُسمح باستخدام الميكروفون. فعّل إذن الميكروفون لهذا الموقع.",
         "service-not-allowed": "خدمة التعرف الصوتي غير مسموح بها في المتصفح أو الجهاز.",
         "language-not-supported": "خدمة التعرف الصوتي لا تدعم العربية على هذا المتصفح.",
-        "no-speech": "لم أسمع كلامًا. سأحاول الاستماع مرة أخرى.",
+        "no-speech": "لم أسمع كلامًا. اضغط زر التسجيل وحاول مرة أخرى.",
         "audio-capture": "تعذر الوصول إلى ميكروفون الهاتف.",
         "network": "تعذر الاتصال بخدمة التعرف الصوتي. تحقق من الإنترنت وحاول مرة أخرى."
       };
-      if (event.error === "not-allowed" || event.error === "service-not-allowed" || event.error === "audio-capture") {
+      if (event.error === "not-allowed" || event.error === "service-not-allowed" || event.error === "audio-capture" || event.error === "language-not-supported") {
         stopListening();
+      } else if (event.error !== "no-speech" && event.error !== "aborted") {
+        sayStatus(errors[event.error] || ("تعذر التعرف على الكلام: " + event.error));
       }
-      sayStatus(errors[event.error] || ("تعذر التعرف على الكلام: " + event.error));
     };
     instance.onend = () => {
+      if (captureId !== voiceCaptureId) return;
       recognitionActive = false;
-      if (listening && !speaking && !busy && recognition === instance) {
-        window.setTimeout(resumeListening, 250);
+      if (voiceFinalizeRequested) {
+        completeVoiceCapture(captureId);
+      } else if (listening) {
+        // The browser ended the capture unexpectedly; it is now safe to send.
+        listening = false;
+        const preview = [voiceFinalText, voiceInterimText].filter(Boolean).join(" ").trim();
+        if (preview) {
+          voiceFinalizeRequested = true;
+          completeVoiceCapture(captureId);
+        } else {
+          resetVoiceCaptureStatus("انتهى التسجيل دون التقاط كلام. اضغط زر التسجيل وحاول مرة أخرى.");
+        }
       }
     };
     recognition = instance;
     listening = true;
-    if (micStart) micStart.hidden = true;
-    if (micStop) micStop.hidden = false;
-    sayStatus("تم تشغيل المحادثة الصوتية. تحدث بالعربية؛ سيُعالج الصوت بواسطة خدمة التعرف في المتصفح، ويصل النص فقط إلى Gemini.");
+    updateMicControls(true);
+    sayStatus("جاري فتح الميكروفون… تحدث بالعربية، وسيُرسل كلامك تلقائيًا بعد السكوت.");
     instance.start();
   } catch (error) {
     stopListening();
@@ -342,7 +455,7 @@ form?.addEventListener("submit", event => {
   event.preventDefault(); const question = input?.value.trim(); if (!question) return; input.value = ""; askToti(question);
 });
 micStart?.addEventListener("click", startListening);
-micStop?.addEventListener("click", stopListening);
+micStop?.addEventListener("click", finishCurrentVoiceCapture);
 
 
 const geminiTestButton = $("#testGeminiConnection");
