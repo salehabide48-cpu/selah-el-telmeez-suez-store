@@ -113,6 +113,6 @@ Deno.serve(async (req: Request) => {
     });
   } catch (error) {
     console.error("toti-live-session:", error);
-    return json({ error: "تعذر تجهيز جلسة توتي Live. حاول مرة أخرى." }, 500);
+    return json({ error: "تعذر تجهيز جلسة توتي Live. حاول مرة أخرى." }, 500, origin);
   }
 });
