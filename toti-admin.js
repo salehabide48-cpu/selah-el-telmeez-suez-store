@@ -331,6 +331,11 @@ function stopListening() {
   sayStatus("تم إيقاف التسجيل. الميكروفون مغلق.");
 }
 
+function finishCurrentVoiceCapture() {
+  if (!listening || !recognition) return;
+  finishVoiceCapture(voiceCaptureId, recognition);
+}
+
 async function startListening() {
   if (listening || voiceFinalizeRequested || busy || speaking) {
     sayStatus("توتي ما زالت تعالج الرسالة أو تنطق الرد. اضغط التسجيل بعد انتهاء ردها.");
@@ -437,7 +442,7 @@ form?.addEventListener("submit", event => {
   event.preventDefault(); const question = input?.value.trim(); if (!question) return; input.value = ""; askToti(question);
 });
 micStart?.addEventListener("click", startListening);
-micStop?.addEventListener("click", stopListening);
+micStop?.addEventListener("click", finishCurrentVoiceCapture);
 
 
 const geminiTestButton = $("#testGeminiConnection");
