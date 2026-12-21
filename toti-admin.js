@@ -15,6 +15,16 @@ let recognition = null;
 let listening = false;
 let speaking = false;
 let busy = false;
+let resumeListeningTimer = null;
+const LISTENING_RESUME_DELAY_MS = 1600;
+function scheduleResumeListening() {
+  if (resumeListeningTimer) window.clearTimeout(resumeListeningTimer);
+  if (!listening) return;
+  resumeListeningTimer = window.setTimeout(() => {
+    resumeListeningTimer = null;
+    if (listening && !speaking && !busy) resumeListening();
+  }, LISTENING_RESUME_DELAY_MS);
+}
 
 function sayStatus(text) { if (voiceStatus) voiceStatus.textContent = text; }
 function addMessage(text, user = false) {
@@ -54,7 +64,7 @@ function finishRemoteAudio() {
     if (old.dataset.objectUrl) URL.revokeObjectURL(old.dataset.objectUrl);
   }
   speaking = false;
-  resumeListening();
+  scheduleResumeListening();
 }
 async function playTotiAudioStream(response) {
   let playbackError = null;
@@ -249,10 +259,17 @@ async function askToti(question) {
       }
     } catch (_) {}
     pending.remove(); addMessage(message);
-  } finally { busy = false; resumeListening(); }
+  } finally {
+    busy = false;
+    scheduleResumeListening();
+  }
 }
 function stopListening() {
   listening = false;
+  if (resumeListeningTimer) {
+    window.clearTimeout(resumeListeningTimer);
+    resumeListeningTimer = null;
+  }
   if (micStart) micStart.hidden = false;
   if (micStop) micStop.hidden = true;
   try { recognition?.stop(); } catch (_) {}
@@ -318,7 +335,7 @@ async function startListening() {
     instance.onend = () => {
       recognitionActive = false;
       if (listening && !speaking && !busy && recognition === instance) {
-        window.setTimeout(resumeListening, 250);
+        scheduleResumeListening();
       }
     };
     recognition = instance;
