@@ -29,7 +29,11 @@ function drawGrades(){
 }
 subjectSelect?.addEventListener("change",drawGrades);
 async function doImport(){
- if(!authorized)throw Error("يلزم تسجيل الدخول بحساب مدير المتجر.");
+ // Re-check the live Supabase session at action time; the module can initialize
+ // before the admin login flow finishes persisting its session.
+ authorized=await auth();
+ if(!authorized)throw Error("جلسة مدير المتجر غير متاحة الآن. حدّث لوحة الإدارة وسجّل الدخول مرة أخرى.");
+ if(!activeImport)await latest();
  const file=fileInput.files?.[0];if(!file)throw Error("اختر ملف Excel.");
  if(!/\.xlsx$/i.test(file.name))throw Error("اختر ملف XLSX.");
  if(file.size>5242880)throw Error("الحد الأقصى 5 ميجابايت.");
@@ -85,7 +89,8 @@ async function saveRows(teacher,subject,grades,date,specialtyUpdated=false){
  if(error)throw error;return data.length;
 }
 async function manualSave(){
- if(!authorized||!selectedTeacher)throw Error("اختر مدرسًا أولًا.");
+ authorized=await auth();
+ if(!authorized||!selectedTeacher)throw Error("جلسة مدير المتجر غير متاحة أو لم يتم اختيار مدرس.");
  const grades=[...gradesNode.querySelectorAll("input:checked")].map(x=>Number(x.value));if(!grades.length)throw Error("حدد صفًا واحدًا على الأقل.");
  const count=await saveRows(selectedTeacher,subjectSelect.value,grades,dateInput.value||today());
  say("تم تسجيل "+count+" تسليم جديد. لم نكرر أي مادة وصف في اليوم نفسه.");await report();
