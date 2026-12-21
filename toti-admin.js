@@ -67,8 +67,13 @@ async function playTotiAudioStream(response) {
     remoteTotiAudio = audio;
     audio.onended = finishRemoteAudio;
     audio.onerror = finishRemoteAudio;
+    const playbackFinished = new Promise((resolve, reject) => {
+      audio.addEventListener("ended", resolve, { once: true });
+      audio.addEventListener("error", () => reject(new Error("انقطع تشغيل صوت نورهان.")), { once: true });
+    });
     sayStatus("توتي بتتكلم بصوت نورهان.");
     await audio.play();
+    await playbackFinished;
     return;
   }
   const mediaSource = new MediaSource();
@@ -80,6 +85,10 @@ async function playTotiAudioStream(response) {
   remoteTotiAudio = audio;
   audio.onended = finishRemoteAudio;
   audio.onerror = finishRemoteAudio;
+  const playbackFinished = new Promise((resolve, reject) => {
+    audio.addEventListener("ended", resolve, { once: true });
+    audio.addEventListener("error", () => reject(new Error("انقطع تشغيل صوت نورهان.")), { once: true });
+  });
   await new Promise((resolve, reject) => {
     mediaSource.addEventListener("sourceopen", resolve, { once: true });
     mediaSource.addEventListener("error", () => reject(new Error("تعذر فتح بث الصوت.")), { once: true });
@@ -119,6 +128,8 @@ async function playTotiAudioStream(response) {
     if (!receivedBytes) throw new Error("وصل بث صوتي فارغ.");
     if (mediaSource.readyState === "open") mediaSource.endOfStream();
     if (playbackError) throw playbackError;
+    // Keep the speech queue occupied until the current audio actually finishes playing.
+    await playbackFinished;
   } catch (error) {
     try { await reader.cancel(); } catch (_) {}
     throw error;
