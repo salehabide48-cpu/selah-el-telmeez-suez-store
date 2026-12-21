@@ -1352,9 +1352,12 @@ async function openAdminAfterAuthentication() {
     showAdminAuth("تعذر إنشاء جلسة مدير صالحة بعد التحقق من PIN. راجع إعداد ADMIN_LOGIN_EMAIL وعضوية الحساب في store_admins.");
     return;
   }
+  // Release focus from the PIN/passkey flow before revealing the dashboard.
+  if (document.activeElement && typeof document.activeElement.blur === "function") document.activeElement.blur();
   $("#adminAuthBackdrop").classList.remove("show");
   $("#adminAuthBackdrop").setAttribute("aria-hidden", "true");
   $("#adminMain").hidden = false;
+  window.scrollTo(0, 0);
   if (!adminInitialized) {
     adminInitialized = true;
     await init();
