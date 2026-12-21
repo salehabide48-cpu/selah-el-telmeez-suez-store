@@ -28,3 +28,13 @@ The function never reads customer names, phone numbers, addresses, order item de
 3. Ask: `قولي ملخص المتجر والمخزون والتارجت`.
 4. Tap the microphone and say a short Arabic sentence. The recognized text should appear in the input and be sent after final recognition.
 5. If local Arabic recognition is unavailable, Toti must show an error without falling back to remote speech recognition.
+
+
+## Egyptian Arabic text-to-speech (optional)
+- Edge Function: `toti-voice` (JWT required); it verifies the signed-in store admin and current MFA session before calling Shihab Voice.
+- Provider key is server-side only as `SHIHAB_API_KEY`; never place it in browser code, GitHub, or chat.
+- Supported Egyptian female voices: Nourhan (`eg-f3`) and Habiba (`eg-f4`). The user can keep the device's local voice as a fallback.
+- The function checks the prepaid provider balance before each synthesis request and refuses requests if the estimated cost plus a safety reserve is not covered. It never creates a top-up or enables auto-recharge. The account owner must leave auto-recharge OFF in the Shihab console.
+- TTS sends only Toti's generated reply text to Shihab. Microphone audio remains outside this function and is not sent to Shihab or Gemini by it.
+- New Shihab accounts currently advertise $5 starter credit without a payment card; the provider documents prepaid billing and a possible small negative balance for a request already in flight. The preflight balance check reduces that risk but is not a mathematical guarantee against concurrent requests or provider-side billing changes. Keep auto-recharge disabled and do not add a payment method for the trial.
+- Setup: create a Shihab account, ensure auto-recharge is OFF and no payment method is attached, create an API key with `speak` and `usage:read` scopes, then add it in Supabase Function Secrets as `SHIHAB_API_KEY`. Until then, selecting an Egyptian voice safely falls back to the device voice.
