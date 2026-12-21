@@ -41,30 +41,60 @@
   }
 
   function speak(text) {
-    if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
-      setStatus("وصل رد توتي مكتوبًا. تحويل النص إلى صوت غير متاح في هذا المتصفح.");
-      return;
-    }
+    return new Promise(resolve => {
+      if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+        setStatus("وصل رد توتي مكتوبًا، لكن ميزة قراءة النص بصوت غير متاحة في هذا المتصفح.");
+        resolve(false);
+        return;
+      }
 
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "ar-EG";
-    utterance.rate = 0.96;
-    utterance.pitch = 1.05;
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "ar-EG";
+      utterance.rate = 0.94;
+      utterance.pitch = 1.02;
+      utterance.volume = 1;
 
-    const voices = window.speechSynthesis.getVoices();
-    const arabicVoice = voices.find(voice => /^ar[-_]EG$/i.test(voice.lang))
-      || voices.find(voice => /^ar([-_]|$)/i.test(voice.lang));
-    if (arabicVoice) utterance.voice = arabicVoice;
+      const voices = synth.getVoices();
+      const arabicVoice = voices.find(voice => /^ar[-_]EG$/i.test(voice.lang))
+        || voices.find(voice => /^ar([-_]|$)/i.test(voice.lang));
+      if (arabicVoice) utterance.voice = arabicVoice;
 
-    utterance.onstart = () => setStatus("توتي بتقرأ ردها بصوتها…");
-    utterance.onend = () => {
-      if (active && !processing) setStatus("توتي جاهزة لرسالتك التالية. استخدم ميكروفون Gboard أو اكتب.");
-    };
-    utterance.onerror = () => {
-      if (active) setStatus("رد توتي مكتوب وجاهز للقراءة، لكن تعذّر تشغيل الصوت.");
-    };
-    window.speechSynthesis.speak(utterance);
+      let settled = false;
+      const finish = ok => {
+        if (settled) return;
+        settled = true;
+        resolve(ok);
+      };
+
+      utterance.onstart = () => {
+        if (active) setStatus("توتي بتتكلم الآن… انتظر حتى تنتهي قبل إرسال رسالة جديدة.");
+      };
+      utterance.onend = () => {
+        if (active) setStatus("انتهى رد توتي. استخدم ميكروفون Gboard لإملاء رسالتك التالية أو اكتبها.");
+        finish(true);
+      };
+      utterance.onerror = event => {
+        if (active) setStatus("تعذّر تشغيل الرد الصوتي (" + (event.error || "خطأ صوت") + "). الرد ما زال ظاهرًا مكتوبًا.");
+        finish(false);
+      };
+
+      try {
+        synth.speak(utterance);
+        // بعض متصفحات Android قد تترك قائمة النطق معلّقة؛ لا نُبقي واجهة توتي في حالة انتظار إلى الأبد.
+        window.setTimeout(() => {
+          if (!settled && synth.speaking) return;
+          if (!settled) {
+            if (active) setStatus("لم يبدأ نطق الرد. جرّب رفع صوت الوسائط أو إعادة فتح جلسة توتي.");
+            finish(false);
+          }
+        }, 12000);
+      } catch (error) {
+        if (active) setStatus("تعذّر بدء الصوت. الرد متاح مكتوبًا.");
+        finish(false);
+      }
+    });
   }
 
   async function authenticateAdmin() {
@@ -132,7 +162,7 @@
       if (!active) return;
       replyBox.value = reply;
       input.value = "";
-      speak(reply);
+      await speak(reply);
     } catch (error) {
       if (!active) return;
       const messageText = error && error.message ? error.message : "حدث خطأ غير متوقع.";
