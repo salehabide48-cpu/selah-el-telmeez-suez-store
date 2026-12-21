@@ -29,7 +29,7 @@ Deno.serve(async (req: Request) => {
 
   const authorization = req.headers.get("authorization") || "";
   const accessToken = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-  if (!accessToken) return json({ error: "افتح لوحة الإدارة وسجّل الدخول أولًا." }, 401);
+  if (!accessToken) return json({ error: "افتح لوحة الإدارة وسجّل الدخول أولًا." }, 401, origin);
 
   try {
     // Authenticate against the production admin identity only. No production business data is read or changed.
@@ -38,25 +38,25 @@ Deno.serve(async (req: Request) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data: userData, error: userError } = await adminClient.auth.getUser(accessToken);
-    if (userError || !userData.user) return json({ error: "جلسة المدير غير صالحة. سجّل الدخول مرة أخرى." }, 401);
+    if (userError || !userData.user) return json({ error: "جلسة المدير غير صالحة. سجّل الدخول مرة أخرى." }, 401, origin);
 
     const [{ data: isAdmin, error: adminError }, { data: hasMfa, error: mfaError }] = await Promise.all([
       adminClient.rpc("is_store_admin"),
       adminClient.rpc("has_store_admin_access"),
     ]);
-    if (adminError || isAdmin !== true) return json({ error: "هذه التجربة متاحة لمدير المتجر فقط." }, 403);
-    if (mfaError || hasMfa !== true) return json({ error: "أكمل التحقق بالبصمة قبل تشغيل توتي Live." }, 401);
+    if (adminError || isAdmin !== true) return json({ error: "هذه التجربة متاحة لمدير المتجر فقط." }, 403, origin);
+    if (mfaError || hasMfa !== true) return json({ error: "أكمل التحقق بالبصمة قبل تشغيل توتي Live." }, 401, origin);
 
     const now = Date.now();
     const last = recentSessions.get(userData.user.id) || 0;
-    if (now - last < 15_000) return json({ error: "انتظر 15 ثانية قبل بدء جلسة صوتية جديدة." }, 429);
+    if (now - last < 15_000) return json({ error: "انتظر 15 ثانية قبل بدء جلسة صوتية جديدة." }, 429, origin);
     recentSessions.set(userData.user.id, now);
 
     if (!FREE_TIER_CONFIRMED) {
-      return json({ error: "التجربة متوقفة للحماية: لم يتم تأكيد إعداد Gemini على الخطة المجانية في أسرار Supabase." }, 503);
+      return json({ error: "التجربة متوقفة للحماية: لم يتم تأكيد إعداد Gemini على الخطة المجانية في أسرار Supabase." }, 503, origin);
     }
     if (!GEMINI_API_KEY) {
-      return json({ error: "مفتاح GEMINI_API_KEY غير موجود في أسرار مشروع Supabase التجريبي." }, 503);
+      return json({ error: "مفتاح GEMINI_API_KEY غير موجود في أسرار مشروع Supabase التجريبي." }, 503, origin);
     }
 
     const systemInstruction = [
@@ -88,7 +88,7 @@ Deno.serve(async (req: Request) => {
         error: createResponse.status === 429
           ? "وصل Gemini إلى حد الطلبات المجاني حاليًا. جرّب لاحقًا."
           : "تعذر إنشاء جلسة Gemini Live. راجع حالة المفتاح وإتاحة النموذج.",
-      }, createResponse.status === 429 ? 429 : 502);
+      }, createResponse.status === 429 ? 429 : 502, origin);
     }
 
     const tokenResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/interactions/${encodeURIComponent(created.id)}/auth_tokens`, {
@@ -100,7 +100,7 @@ Deno.serve(async (req: Request) => {
     const tokenData = await tokenResponse.json().catch(() => ({}));
     if (!tokenResponse.ok || typeof tokenData.auth_token !== "string") {
       console.error("toti-live-session token status:", tokenResponse.status);
-      return json({ error: "تم إنشاء جلسة Gemini لكن تعذر إصدار رمز الاتصال المؤقت." }, 502);
+      return json({ error: "تم إنشاء جلسة Gemini لكن تعذر إصدار رمز الاتصال المؤقت." }, 502, origin);
     }
 
     return json({
