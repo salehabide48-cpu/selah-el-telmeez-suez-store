@@ -70,12 +70,10 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   <div id="aiAssistantMessages" class="ai-assistant-messages" aria-live="polite"></div>
   <div class="ai-assistant-voice">
     <label for="aiAssistantVoice">صوت توتي</label>
-    <select id="aiAssistantVoice" aria-label="اختيار صوت توتي">
-      <option value="">الصوت العربي التلقائي</option>
-    </select>
+    <select id="aiAssistantVoice" aria-label="صوت توتي الثابت" disabled><option value="shihab:eg-f3">نورهان — الصوت المصري الثابت</option></select>
     <button id="aiAssistantMic" type="button">ابدأ المحادثة الصوتية</button>
     <button id="aiAssistantMicStop" type="button" hidden>إيقاف الاستماع</button>
-    <small id="aiAssistantVoiceStatus" role="status">اختار نورهان أو حبيبة للصوت المصري بعد إعداد مفتاح Shihab في أسرار Supabase، أو استخدم صوت الجهاز كبديل. صوتك المسجل لا يُرسل لخدمة توليد الصوت.</small>
+    <small id="aiAssistantVoiceStatus" role="status">توتي تستخدم صوت نورهان المصري فقط. عند تعذر توليد الصوت سيظل الرد النصي ظاهرًا دون التحويل إلى صوت آخر. صوتك المسجل لا يُرسل لخدمة توليد الصوت.</small>
   </div>
   <form id="aiAssistantForm" class="ai-assistant-form">
     <input id="aiAssistantInput" type="text" autocomplete="off" placeholder="اسأل توتي عن المتجر…">
