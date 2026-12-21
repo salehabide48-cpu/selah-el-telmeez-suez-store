@@ -57,6 +57,7 @@ function finishRemoteAudio() {
   resumeListening();
 }
 async function playTotiAudioStream(response) {
+  let playbackError = null;
   if (!response.body || !window.MediaSource || !MediaSource.isTypeSupported("audio/mpeg")) {
     const blob = await response.blob();
     if (!blob.size) throw new Error("لم يصل ملف صوت نورهان.");
@@ -107,12 +108,17 @@ async function playTotiAudioStream(response) {
       });
       if (firstChunk) {
         firstChunk = false;
-        sayStatus("توتي بتتكلم بصوت نورهان.");
-        await audio.play();
+        sayStatus("وصل أول جزء من صوت نورهان؛ جاري تشغيله واستقبال بقية الصوت…");
+        // Do not block the reader on audio.play(): some mobile browsers resolve
+        // this promise only after more media data is buffered. Keep appending
+        // incoming chunks while playback is starting.
+        const playback = audio.play();
+        playback.catch(error => { playbackError = error; });
       }
     }
     if (!receivedBytes) throw new Error("وصل بث صوتي فارغ.");
     if (mediaSource.readyState === "open") mediaSource.endOfStream();
+    if (playbackError) throw playbackError;
   } catch (error) {
     try { await reader.cancel(); } catch (_) {}
     throw error;
