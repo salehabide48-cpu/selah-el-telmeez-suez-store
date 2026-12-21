@@ -430,6 +430,8 @@ geminiTestButton?.addEventListener("click", async () => {
     const success = "اتصال Gemini ناجح. " + (data.model ? "النموذج: " + data.model : "");
     if (geminiConnectionStatus) geminiConnectionStatus.textContent = success;
     addMessage("نتيجة اختبار Gemini: " + data.reply);
+    // Speak the actual Gemini test reply through the approved Noorhan voice.
+    await speak(data.reply);
   } catch (error) {
     const message = error?.message || "فشل اختبار الاتصال.";
     if (geminiConnectionStatus) geminiConnectionStatus.textContent = message;
