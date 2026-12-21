@@ -353,9 +353,21 @@ const geminiConnectionStatus = $("#geminiConnectionStatus");
 geminiTestButton?.addEventListener("click", async () => {
   if (busy) return;
   geminiTestButton.disabled = true;
-  if (geminiConnectionStatus) geminiConnectionStatus.textContent = "جارٍ اختبار اتصال Gemini بأمان…";
+  if (geminiConnectionStatus) geminiConnectionStatus.textContent = "جارٍ تشغيل توتي واختبار اتصال Gemini…";
   try {
     if (!await isAuthorizedAdmin()) throw new Error("يلزم إكمال PIN والتحقق بالبصمة أولًا.");
+
+    // زر الاختبار هو نقطة تشغيل تجربة توتي: افتح نافذة المحادثة أولًا.
+    panel?.classList.add("open");
+    panel?.setAttribute("aria-hidden", "false");
+    toggle?.setAttribute("aria-expanded", "true");
+
+    // أوقف أي تسجيل سابق، ثم اعرض ترحيب توتي وشغّله بصوت نورهان.
+    stopListening();
+    const greeting = "أهلاً وسهلاً يا صالح، أنا توتي، مساعدتك في إدارة متجر سلاح التلميذ. جاهزة أساعدك.";
+    addMessage(greeting);
+    speak(greeting);
+
     const { data, error } = await storeSupabase.functions.invoke("toti-chat", {
       body: { message: "اختبار اتصال توتي. أجيبي بجملة قصيرة تؤكد نجاح الاختبار." }
     });
@@ -370,10 +382,11 @@ geminiTestButton?.addEventListener("click", async () => {
     if (!data?.reply) throw new Error(data?.error || "لم يصل رد من Gemini.");
     const success = "اتصال Gemini ناجح. " + (data.model ? "النموذج: " + data.model : "");
     if (geminiConnectionStatus) geminiConnectionStatus.textContent = success;
-    addMessage("اختبار الاتصال: " + data.reply);
-    speak(data.reply);
+    addMessage("نتيجة اختبار Gemini: " + data.reply);
   } catch (error) {
-    if (geminiConnectionStatus) geminiConnectionStatus.textContent = error?.message || "فشل اختبار الاتصال.";
+    const message = error?.message || "فشل اختبار الاتصال.";
+    if (geminiConnectionStatus) geminiConnectionStatus.textContent = message;
+    addMessage("تعذر إكمال اختبار Gemini: " + message);
   } finally {
     geminiTestButton.disabled = false;
   }
