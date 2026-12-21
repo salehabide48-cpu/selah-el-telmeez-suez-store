@@ -56,7 +56,7 @@ async function doImport(){
  if(!rows.length)throw Error("لم أجد سجلات للمرحلة الابتدائية.");
  const {data:{session}}=await storeSupabase.auth.getSession(), id=crypto.randomUUID();
  const filename=file.name.replace(/[^\p{L}\p{N}._-]+/gu,"_").slice(0,100)||"teachers.xlsx";
- const path=session.user.id+"/"+id+"/"+filename;
+ const path=session.user.id+"/"+id+"/primary-teachers.xlsx";
  say("جارٍ رفع الملف إلى المساحة الخاصة…");
  const up=await storeSupabase.storage.from("primary-promotional-deliveries").upload(path,file,{contentType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",upsert:false});
  if(up.error)throw up.error;
