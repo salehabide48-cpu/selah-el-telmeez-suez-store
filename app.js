@@ -106,7 +106,7 @@ function createProductCard(product) {
 
   const coverFrame = document.createElement("div");
   coverFrame.className = "product-cover-frame";
-  const coverUrl = product.image || (String(product.id) === "19" ? "./arabic---prim-1.png" : "");
+  const coverUrl = product.image || (String(product.id) === "1" ? "./arabic---prim-1.png" : "");
   if (coverUrl) {
     const image = document.createElement("img");
     image.className = "product-cover-image";
