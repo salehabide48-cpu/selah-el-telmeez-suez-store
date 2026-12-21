@@ -44,7 +44,9 @@ if (voicePicker) {
 }
 sayStatus("صوت توتي ثابت على نورهان باللهجة المصرية.");
 let remoteTotiAudio = null;
+let remoteTotiAbortController = null;
 function finishRemoteAudio() {
+  if (remoteTotiAbortController) { remoteTotiAbortController.abort(); remoteTotiAbortController = null; }
   if (remoteTotiAudio) {
     const old = remoteTotiAudio;
     remoteTotiAudio = null;
@@ -122,6 +124,7 @@ async function speak(text) {
   speaking = true;
   if (listening) { try { recognition?.stop(); } catch (_) {} }
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  if (remoteTotiAbortController) { remoteTotiAbortController.abort(); remoteTotiAbortController = null; }
   if (remoteTotiAudio) {
     const previousAudio = remoteTotiAudio;
     remoteTotiAudio = null;
@@ -132,6 +135,7 @@ async function speak(text) {
     sayStatus("توتي بتحضّر صوت نورهان…");
     const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
     if (sessionError || !session?.access_token) throw new Error("انتهت جلسة المدير. سجّل الدخول مرة أخرى.");
+    remoteTotiAbortController = new AbortController();
     const response = await fetch(`${SUPABASE_URL}/functions/v1/toti-voice`, {
       method: "POST",
       headers: {
@@ -140,7 +144,7 @@ async function speak(text) {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({ text: String(text).slice(0, 1000), voice: "eg-f3" }),
-      signal: AbortSignal.timeout(35000)
+      signal: AbortSignal.any([remoteTotiAbortController.signal, AbortSignal.timeout(35000)])
     });
     if (!response.ok) {
       let detail = "تعذر توليد صوت نورهان.";
