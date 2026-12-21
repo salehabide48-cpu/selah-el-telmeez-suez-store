@@ -95,7 +95,7 @@ Deno.serve(async (req: Request) => {
         status: 200,
         headers: {
           ...corsHeaders,
-          "Content-Type": "audio/mpeg",
+          "Content-Type": "application/octet-stream",
           "Cache-Control": "no-store",
           "X-Toti-Voice": voice,
           "X-Toti-Estimated-Cost-Usd": estimatedCost.toFixed(6),
