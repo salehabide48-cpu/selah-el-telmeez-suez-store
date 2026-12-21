@@ -110,23 +110,44 @@ async function report(){
 $("#primaryDeliveryLoadReport")?.addEventListener("click",()=>report().catch(e=>say(e.message,true)));
 async function handleCommand(question){
  if(!authorized||!activeImport)return {handled:false};
- const q=clean(question);if(!/(استلم|استلمت|تسلم|تسليم)/.test(q))return {handled:false};
- const choices=[["لغة إنجليزية",/(انجليزي|إنجليزي|الانجليزية|الإنجليزية)/],["رياضة",/(رياضة|رياضيات)/],["علوم",/علوم/],["دراسات",/دراسات/],["عربي",/(عربي|اللغة العربية)/]];
- const found=choices.find(x=>x[1].test(q));if(!found)return {handled:false};
- const subject=found[0], regs=[/(اولى|أولى|الأولى|الاولى|الأول|الاول|اول|1|١)/,/(تانية|ثانية|الثانية|التانية|الثاني|التاني|2|٢)/,/(تالتة|ثالثة|الثالثة|التالتة|الثالث|التالت|3|٣)/,/(رابعة|الرابعة|الرابع|4|٤)/,/(خامسة|الخامسة|الخامس|5|٥)/,/(سادسة|السادسة|السادس|6|٦)/];
- const grades=regs.map((r,i)=>r.test(q)?i+1:null).filter(Boolean).filter(n=>subjectGrades[subject].includes(n));
- if(!grades.length)return {handled:true,reply:"حدد الصفوف بوضوح؛ العلوم والدراسات متاحتان للصفوف الرابع والخامس والسادس."};
- let name=q.replace(/(الأستاذ|الاستاذ|أستاذ|استاذ|المدرس|مدرس|استلمت|استلم|تسلم|تسليم|انجليزي|إنجليزي|الانجليزية|الإنجليزية|رياضة|رياضيات|علوم|دراسات|عربي|اللغة العربية|اولى|أولى|الأولى|الاولى|الأول|الاول|اول|تانية|ثانية|الثانية|التانية|الثاني|التاني|تالتة|ثالثة|الثالثة|التالتة|الثالث|التالت|رابعة|الرابعة|الرابع|خامسة|الخامسة|الخامس|سادسة|السادسة|السادس|[0-9٠-٩])/g," ").replace(/[،,؛;.!؟?]/g," ").replace(/\s+/g," ").replace(/(?:^|\s)و(?=\s|$)/g," ").replace(/\s+/g," ").trim();
- if(name.length<3)return {handled:true,reply:"اكتب اسم المدرس بوضوح، مثل: الأستاذ أحمد محمد استلم عربي أولى وتانية."};
+ const q=clean(question);
+ if(!/(استلم|استلمت|تسلم|تسليم|كرر الزيارة|تكرار الزيارة|زيارة)/.test(q))return {handled:false};
+ const allSubjects=/(كل المواد|جميع المواد|كل المواد ما عدا الانجليزي|كل المواد ما عدا الإنجليزي)/.test(q);
+ const subjectPatterns=[
+  ["لغة إنجليزية",/(انجليزي|إنجليزي|الانجليزية|الإنجليزية)/],
+  ["رياضة",/(رياضة|رياضيات)/],
+  ["علوم",/علوم/],
+  ["دراسات",/دراسات/],
+  ["عربي",/(عربي|اللغة العربية)/]
+ ];
+ const subjects=allSubjects
+  ? ["عربي","رياضة","علوم","دراسات"]
+  : subjectPatterns.filter(([,pattern])=>pattern.test(q)).map(([subject])=>subject);
+ if(!subjects.length)return {handled:false};
+ const regs=[/(اولى|أولى|الأولى|الاولى|الأول|الاول|اول|1|١)/,/(تانية|ثانية|الثانية|التانية|الثاني|التاني|2|٢)/,/(تالتة|ثالثة|الثالثة|التالتة|الثالث|التالت|3|٣)/,/(رابعة|الرابعة|الرابع|4|٤)/,/(خامسة|الخامسة|الخامس|5|٥)/,/(سادسة|السادسة|السادس|6|٦)/];
+ const requestedGrades=regs.map((r,i)=>r.test(q)?i+1:null).filter(Boolean);
+ if(!requestedGrades.length)return {handled:true,reply:"حدد الصفوف بوضوح قبل التسجيل. مثال: كرري الزيارة للأستاذ أحمد محمد وسجلي عربي ودراسات للصف الرابع والخامس."};
+ const subjectEntries=subjects.map(subject=>({subject,grades:requestedGrades.filter(n=>subjectGrades[subject].includes(n))})).filter(x=>x.grades.length);
+ if(!subjectEntries.length)return {handled:true,reply:"الصفوف المذكورة غير متاحة للمواد المطلوبة. العلوم والدراسات متاحتان للصفوف الرابع والخامس والسادس."};
+ const removable=/(الأستاذ|الاستاذ|أستاذ|استاذ|المدرس|مدرس|استلمت|استلم|تسلم|تسليم|كرر|كرري|تكرار|الزيارة|زيارة|كل المواد|جميع المواد|ما عدا|انجليزي|إنجليزي|الانجليزية|الإنجليزية|رياضة|رياضيات|علوم|دراسات|عربي|اللغة العربية|اولى|أولى|الأولى|الاولى|الأول|الاول|اول|تانية|ثانية|الثانية|التانية|الثاني|التاني|تالتة|ثالثة|الثالثة|التالتة|الثالث|التالت|رابعة|الرابعة|الرابع|خامسة|الخامسة|الخامس|سادسة|السادسة|السادس|[0-9٠-٩])/g;
+ let name=q.replace(removable," ").replace(/[،,؛;.!؟?]/g," ").replace(/\s+/g," ").replace(/(?:^|\s)و(?=\s|$)/g," ").replace(/\s+/g," ").trim();
+ if(name.length<3)return {handled:true,reply:"اكتب اسم المدرس بوضوح، مثل: كرري الزيارة للأستاذ أحمد محمد وسجلي عربي ودراسات للصف الرابع."};
  const {data,error}=await storeSupabase.from("primary_delivery_teachers").select("id,import_id,teacher_name,teacher_code,specialty").eq("import_id",activeImport.id).or("teacher_name.ilike.%"+name+"%,teacher_code.ilike.%"+name+"%").limit(5);
- if(error)throw error;if(data.length!==1)return {handled:true,reply:data.length?"وجدت أكثر من مدرس مطابق. استخدم الاسم الثلاثي أو كود المدرس حتى لا أسجل للشخص الخطأ.":"لم أجد المدرس «"+name+"» في آخر ملف مستورد."};
- const t=data[0], list=grades.map(n=>gradeNames[n-1]).join(" و");
- const different=!!t.specialty&&!t.specialty.includes(subject)&&!(t.specialty==="عربي ودراسات"&&(subject==="عربي"||subject==="دراسات"))&&!(t.specialty==="رياضة وعلوم"&&(subject==="رياضة"||subject==="علوم"));
- const ok=window.confirm("تأكيد التسليم؟\nالمدرس: "+t.teacher_name+"\nالمادة: "+subject+"\nالصفوف: "+list+"\nالتاريخ: "+today()+(different?"\nالتخصص المسجل: "+t.specialty+"\nسيتم تحديثه إلى: "+subject:""));
+ if(error)throw error;
+ if(data.length!==1)return {handled:true,reply:data.length?"وجدت أكثر من مدرس مطابق. استخدم الاسم الثلاثي أو كود المدرس حتى لا أسجل للشخص الخطأ.":"لم أجد المدرس «"+name+"» في آخر ملف مستورد."};
+ const t=data[0];
+ const details=subjectEntries.map(x=>x.subject+" ("+x.grades.map(n=>gradeNames[n-1]).join(" و")+")");
+ const skipped=subjects.filter(s=>!subjectEntries.some(x=>x.subject===s));
+ const ok=window.confirm("تأكيد تسجيل الزيارة والتسليم؟\nالمدرس: "+t.teacher_name+"\nالمواد والصفوف:\n"+details.join("\n")+"\nالتاريخ: "+today()+(allSubjects?"\nاختيار كل المواد يستثني اللغة الإنجليزية.":"")+(skipped.length?"\nمواد لم تُسجل لعدم توافق الصفوف: "+skipped.join("، "):"")+"\nلن يتم تغيير التخصص الأصلي للمدرس.");
  if(!ok)return {handled:true,reply:"تمام، لم أسجل أي بيانات."};
- if(different){const u=await storeSupabase.from("primary_delivery_teachers").update({specialty:subject}).eq("id",t.id);if(u.error)throw u.error;}
- const count=await saveRows(t,subject,grades,today(),different);await report();
- return {handled:true,reply:"تم تسجيل "+count+" تسليم جديد للأستاذ "+t.teacher_name+" — "+subject+" "+list+(different?"، وتم تحديث التخصص إلى "+subject:"")+(count<grades.length?"، والصفوف المسجلة مسبقًا لم تتكرر.":".")};
+ const results=[];
+ for(const entry of subjectEntries){
+  const count=await saveRows(t,entry.subject,entry.grades,today(),false);
+  results.push(entry.subject+": "+count+" صف");
+ }
+ await report();
+ const total=results.reduce((sum,line)=>sum+Number(line.match(/: (\d+)/)?.[1]||0),0);
+ return {handled:true,reply:"تم تسجيل الزيارة للأستاذ "+t.teacher_name+". "+results.join("، ")+" — الإجمالي "+total+" تسليم جديد."+(skipped.length?" لم تُسجل "+skipped.join(" و")+" لأن الصفوف المحددة غير متاحة لها.":"") +" لم أغيّر تخصص المدرس، والمواد والصفوف المسجلة سابقًا لم تتكرر."};
 }
 async function initialize(){
  if(!panel||panel.hidden)return;
