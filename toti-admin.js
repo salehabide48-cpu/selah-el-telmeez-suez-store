@@ -332,7 +332,10 @@ function stopListening() {
 }
 
 async function startListening() {
-  if (listening || busy || speaking) return;
+  if (listening || voiceFinalizeRequested || busy || speaking) {
+    sayStatus("توتي ما زالت تعالج الرسالة أو تنطق الرد. اضغط التسجيل بعد انتهاء ردها.");
+    return;
+  }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
     sayStatus("متصفحك لا يدعم خدمة التعرف الصوتي. جرّب Chrome المحدّث.");
@@ -355,7 +358,7 @@ async function startListening() {
     instance.onstart = () => {
       if (captureId !== voiceCaptureId) return;
       recognitionActive = true;
-      sayStatus("توتي تسجل بالعربية. ستُرسل الرسالة تلقائيًا بعد 2.4 ثانية من السكوت. التسجيل لا يُرسل إلى Gemini؛ النص الناتج فقط هو الذي يُرسل.");
+      sayStatus("توتي تسجل بالعربية. ستُرسل الرسالة تلقائيًا بعد 2.4 ثانية من السكوت. قد يعالج المتصفح الصوت عبر خدمة التعرف الصوتي؛ التسجيل لا يُرسل إلى Gemini، بل يُرسل النص الناتج فقط.");
       scheduleVoiceSilence(captureId, instance, VOICE_NO_SPEECH_MS);
     };
     instance.onresult = event => {
