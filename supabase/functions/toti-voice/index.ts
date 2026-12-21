@@ -106,16 +106,17 @@ Deno.serve(async (req: Request) => {
           providerCode: typeof providerError.code === "string" ? providerError.code : undefined,
         }, status);
       }
-      const audio = await speechResponse.arrayBuffer();
-      if (!audio.byteLength) return json({ error: "وصل رد صوتي فارغ. استخدم صوت الجهاز." }, 502);
-      return new Response(audio, {
+      if (!speechResponse.body) return json({ error: "لم يصل بث صوتي من Shihab." }, 502);
+      // Pipe the provider stream directly to the browser instead of buffering the whole MP3.
+      return new Response(speechResponse.body, {
         status: 200,
         headers: {
           ...corsHeaders,
-          "Content-Type": "application/octet-stream",
-          "Cache-Control": "no-store",
+          "Content-Type": speechResponse.headers.get("content-type") || "audio/mpeg",
+          "Cache-Control": "no-store, no-transform",
           "X-Toti-Voice": voice,
           "X-Toti-Estimated-Cost-Usd": estimatedCost.toFixed(6),
+          "X-Request-Id": speechResponse.headers.get("x-request-id") || "",
         },
       });
     } finally {
