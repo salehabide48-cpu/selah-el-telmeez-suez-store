@@ -125,7 +125,19 @@ async function playTotiAudioStream(response) {
   }
 }
 
-async function speak(text) {
+let remoteSpeechQueue = Promise.resolve();
+
+// Serialize TTS requests so rapid replies cannot race the server-side in-flight guard.
+function speak(text) {
+  const message = String(text || "").trim();
+  if (!message) return Promise.resolve();
+  remoteSpeechQueue = remoteSpeechQueue
+    .catch(() => {})
+    .then(() => speakNow(message));
+  return remoteSpeechQueue;
+}
+
+async function speakNow(text) {
   if (!text) return;
   speaking = true;
   stopListening();
