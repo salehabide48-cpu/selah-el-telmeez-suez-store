@@ -288,12 +288,17 @@ async function startListening() {
   }
   try {
     const instance = new SR();
+    if (!("processLocally" in instance)) {
+      sayStatus("هذا المتصفح لا يدعم التعرف الصوتي المحلي بالعربية على الجهاز. لم نشغّل الميكروفون ولم نرسل صوتك لأي جهة.");
+      return;
+    }
     instance.lang = "ar-EG";
+    instance.processLocally = true;
     instance.continuous = true;
     instance.interimResults = true;
     instance.onstart = () => {
       recognitionActive = true;
-      sayStatus("توتي تستمع بالعربية. قد يعالج المتصفح الصوت عبر خدمة التعرف الصوتي؛ التسجيل لا يُرسل إلى Gemini، بل يُرسل النص الناتج فقط.");
+      sayStatus("توتي تستمع بالعربية محليًا على الجهاز؛ لا نرسل التسجيل الصوتي إلى أي خدمة خارجية.");
     };
     instance.onresult = event => {
       let interim = "";
@@ -321,7 +326,7 @@ async function startListening() {
         "audio-capture": "تعذر الوصول إلى ميكروفون الهاتف.",
         "network": "تعذر الاتصال بخدمة التعرف الصوتي. تحقق من الإنترنت وحاول مرة أخرى."
       };
-      if (event.error === "not-allowed" || event.error === "service-not-allowed" || event.error === "audio-capture") {
+      if (event.error === "not-allowed" || event.error === "service-not-allowed" || event.error === "audio-capture" || event.error === "language-not-supported") {
         stopListening();
       }
       sayStatus(errors[event.error] || ("تعذر التعرف على الكلام: " + event.error));
