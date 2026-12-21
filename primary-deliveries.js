@@ -15,8 +15,8 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 function say(msg,bad=false){if(statusNode){statusNode.textContent=msg;statusNode.style.color=bad?"#a12626":"";}}
 async function auth(){
  const {data:{session},error}=await storeSupabase.auth.getSession();if(error)throw error;if(!session?.user)return false;
- const [a,m]=await Promise.all([storeSupabase.rpc("is_store_admin"),storeSupabase.rpc("has_store_admin_mfa")]);
- if(a.error)throw a.error;if(m.error)throw m.error;return a.data===true&&m.data===true;
+ const {data:admin,error:adminError}=await storeSupabase.rpc("is_store_admin");
+ if(adminError)throw adminError;return admin===true;
 }
 async function latest(){
  const {data,error}=await storeSupabase.from("primary_delivery_imports").select("id,source_filename,worksheet_name,row_count,imported_at").order("imported_at",{ascending:false}).limit(1).maybeSingle();
@@ -29,7 +29,7 @@ function drawGrades(){
 }
 subjectSelect?.addEventListener("change",drawGrades);
 async function doImport(){
- if(!authorized)throw Error("يلزم التحقق بالبصمة.");
+ if(!authorized)throw Error("يلزم تسجيل الدخول بحساب مدير المتجر.");
  const file=fileInput.files?.[0];if(!file)throw Error("اختر ملف Excel.");
  if(!/\.xlsx$/i.test(file.name))throw Error("اختر ملف XLSX.");
  if(file.size>5242880)throw Error("الحد الأقصى 5 ميجابايت.");
