@@ -113,7 +113,12 @@ async function speak(text) {
   speaking = true;
   if (listening) { try { recognition?.stop(); } catch (_) {} }
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-  finishRemoteAudio();
+  if (remoteTotiAudio) {
+    const previousAudio = remoteTotiAudio;
+    remoteTotiAudio = null;
+    previousAudio.pause();
+    if (previousAudio.dataset.objectUrl) URL.revokeObjectURL(previousAudio.dataset.objectUrl);
+  }
   speaking = true;
   let selectedName = "";
   try { selectedName = localStorage.getItem(VOICE_STORAGE_KEY) || ""; } catch (_) {}
