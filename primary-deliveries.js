@@ -128,7 +128,8 @@ async function handleCommand(question){
  if(!authorized||!activeImport)return {handled:false};
  const q=clean(question);
  if(!/(استلم|استلمت|تسلم|تسليم|سجل|سجلي|تسجيل|كرر|نكرر|تكرار|زيارة|حط|هنحط|ضيف|أضيف|اضيف)/.test(q))return {handled:false};
- const allSubjects=/(كل المواد|جميع المواد|كل المواد ما عدا الانجليزي|كل المواد ما عدا الإنجليزي)/.test(q);
+ const allSubjects=/(كل المواد|جميع المواد)/.test(q);
+ const excludeEnglish=allSubjects&&/ما عدا\s*(?:اللغة\s*)?(?:الانجليزي|الإنجليزي|الانجليزية|الإنجليزية)/.test(q);
  const subjectPatterns=[
   ["لغة إنجليزية",/(انجليزي|إنجليزي|الانجليزية|الإنجليزية)/],
   ["رياضة",/(رياضة|رياضيات)/],
@@ -137,7 +138,7 @@ async function handleCommand(question){
   ["عربي",/(عربي|اللغة العربية)/]
  ];
  const subjects=allSubjects
-  ? ["عربي","رياضة","علوم","دراسات"]
+  ? (excludeEnglish ? ["عربي","رياضة","علوم","دراسات"] : ["عربي","رياضة","لغة إنجليزية","علوم","دراسات"])
   : subjectPatterns.filter(([,pattern])=>pattern.test(q)).map(([subject])=>subject);
  if(!subjects.length)return {handled:false};
  const regs=[/(اولى|أولى|الأولى|الاولى|الأول|الاول|اول|1|١)/,/(تانية|ثانية|الثانية|التانية|الثاني|التاني|2|٢)/,/(تالتة|ثالثة|الثالثة|التالتة|الثالث|التالت|3|٣)/,/(رابعة|الرابعة|الرابع|4|٤)/,/(خامسة|الخامسة|الخامس|5|٥)/,/(سادسة|السادسة|السادس|6|٦)/];
@@ -154,7 +155,7 @@ async function handleCommand(question){
  const t=data[0];
  const details=subjectEntries.map(x=>x.subject+" ("+x.grades.map(n=>gradeNames[n-1]).join(" و")+")");
  const skipped=subjects.filter(s=>!subjectEntries.some(x=>x.subject===s));
- const ok=window.confirm("تأكيد تسجيل الزيارة والتسليم؟\nالمدرس: "+t.teacher_name+"\nالمواد والصفوف:\n"+details.join("\n")+"\nالتاريخ: "+today()+(allSubjects?"\nاختيار كل المواد يستثني اللغة الإنجليزية.":"")+(skipped.length?"\nمواد لم تُسجل لعدم توافق الصفوف: "+skipped.join("، "):"")+"\nلن يتم تغيير التخصص الأصلي للمدرس.");
+ const ok=window.confirm("تأكيد تسجيل الزيارة والتسليم؟\nالمدرس: "+t.teacher_name+"\nالمواد والصفوف:\n"+details.join("\n")+"\nالتاريخ: "+today()+(allSubjects?(excludeEnglish?"\nاختيار كل المواد يستثني اللغة الإنجليزية.":"\nاختيار كل المواد يشمل اللغة الإنجليزية."):"")+(skipped.length?"\nمواد لم تُسجل لعدم توافق الصفوف: "+skipped.join("، "):"")+"\nلن يتم تغيير التخصص الأصلي للمدرس.");
  if(!ok)return {handled:true,reply:"تمام، لم أسجل أي بيانات."};
  const saved=await saveMultipleRows(t,subjectEntries,today());
  const results=subjectEntries.map(entry=>entry.subject+": "+(saved.counts.get(entry.subject)||0)+" صف");
