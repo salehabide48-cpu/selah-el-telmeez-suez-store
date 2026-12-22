@@ -67,8 +67,13 @@ async function playTotiAudioStream(response) {
     remoteTotiAudio = audio;
     audio.onended = finishRemoteAudio;
     audio.onerror = finishRemoteAudio;
+    const playbackFinished = new Promise((resolve, reject) => {
+      audio.addEventListener("ended", resolve, { once: true });
+      audio.addEventListener("error", () => reject(new Error("انقطع تشغيل صوت نورهان.")), { once: true });
+    });
     sayStatus("توتي بتتكلم بصوت نورهان.");
     await audio.play();
+    await playbackFinished;
     return;
   }
   const mediaSource = new MediaSource();
@@ -80,6 +85,10 @@ async function playTotiAudioStream(response) {
   remoteTotiAudio = audio;
   audio.onended = finishRemoteAudio;
   audio.onerror = finishRemoteAudio;
+  const playbackFinished = new Promise((resolve, reject) => {
+    audio.addEventListener("ended", resolve, { once: true });
+    audio.addEventListener("error", () => reject(new Error("انقطع تشغيل صوت نورهان.")), { once: true });
+  });
   await new Promise((resolve, reject) => {
     mediaSource.addEventListener("sourceopen", resolve, { once: true });
     mediaSource.addEventListener("error", () => reject(new Error("تعذر فتح بث الصوت.")), { once: true });
@@ -119,13 +128,27 @@ async function playTotiAudioStream(response) {
     if (!receivedBytes) throw new Error("وصل بث صوتي فارغ.");
     if (mediaSource.readyState === "open") mediaSource.endOfStream();
     if (playbackError) throw playbackError;
+    // Keep the speech queue occupied until the current audio actually finishes playing.
+    await playbackFinished;
   } catch (error) {
     try { await reader.cancel(); } catch (_) {}
     throw error;
   }
 }
 
-async function speak(text) {
+let remoteSpeechQueue = Promise.resolve();
+
+// Serialize TTS requests so rapid replies cannot race the server-side in-flight guard.
+function speak(text) {
+  const message = String(text || "").trim();
+  if (!message) return Promise.resolve();
+  remoteSpeechQueue = remoteSpeechQueue
+    .catch(() => {})
+    .then(() => speakNow(message));
+  return remoteSpeechQueue;
+}
+
+async function speakNow(text) {
   if (!text) return;
   speaking = true;
   stopListening();
@@ -300,13 +323,37 @@ async function startListening() {
     return;
   }
   try {
+    if (typeof SR.available !== "function" || typeof SR.install !== "function") {
+      sayStatus("هذا المتصفح لا يوفّر فحص وتجهيز حزمة التعرف العربي المحلي. لم نشغّل الميكروفون ولم نرسل صوتك لأي جهة.");
+      return;
+    }
+    sayStatus("بنتأكد من توافر حزمة التعرف العربي المحلي قبل تشغيل الميكروفون…");
+    let availability = await SR.available({ langs: ["ar-EG"], processLocally: true });
+    if (availability === "downloadable") {
+      sayStatus("حزمة العربية المحلية متاحة للتجهيز. جاري تجهيزها على الجهاز فقط؛ لن نرسل أي تسجيل صوتي.");
+      const installed = await SR.install({ langs: ["ar-EG"] });
+      if (!installed) {
+        sayStatus("لم تكتمل حزمة التعرف العربي المحلي. لم نشغّل الميكروفون.");
+        return;
+      }
+      availability = await SR.available({ langs: ["ar-EG"], processLocally: true });
+    }
+    if (availability !== "available") {
+      sayStatus("حزمة التعرف الصوتي العربي المحلي غير متاحة على هذا الجهاز أو المتصفح. لم نشغّل الميكروفون ولم نرسل صوتك لأي جهة.");
+      return;
+    }
     const instance = new SR();
+    if (!("processLocally" in instance)) {
+      sayStatus("التعرف المحلي غير مدعوم في هذا المتصفح. لم نشغّل الميكروفون ولم نرسل صوتك لأي جهة.");
+      return;
+    }
     instance.lang = "ar-EG";
+    instance.processLocally = true;
     instance.continuous = true;
     instance.interimResults = true;
     instance.onstart = () => {
       recognitionActive = true;
-      sayStatus("توتي تستمع بالعربية. قد يعالج المتصفح الصوت عبر خدمة التعرف الصوتي؛ التسجيل لا يُرسل إلى Gemini، بل يُرسل النص الناتج فقط.");
+      sayStatus("توتي تستمع بالعربية محليًا على الجهاز؛ لا نرسل التسجيل الصوتي إلى أي خدمة خارجية.");
     };
     instance.onresult = event => {
       let interim = "";
@@ -334,7 +381,7 @@ async function startListening() {
         "audio-capture": "تعذر الوصول إلى ميكروفون الهاتف.",
         "network": "تعذر الاتصال بخدمة التعرف الصوتي. تحقق من الإنترنت وحاول مرة أخرى."
       };
-      if (event.error === "not-allowed" || event.error === "service-not-allowed" || event.error === "audio-capture") {
+      if (event.error === "not-allowed" || event.error === "service-not-allowed" || event.error === "audio-capture" || event.error === "language-not-supported") {
         stopListening();
       }
       sayStatus(errors[event.error] || ("تعذر التعرف على الكلام: " + event.error));
@@ -347,7 +394,7 @@ async function startListening() {
     listening = true;
     if (micStart) micStart.hidden = true;
     if (micStop) micStop.hidden = false;
-    sayStatus("تم تشغيل المحادثة الصوتية. تحدث بالعربية؛ سيُعالج الصوت بواسطة خدمة التعرف في المتصفح، ويصل النص فقط إلى Gemini.");
+    sayStatus("تم تشغيل التعرف العربي المحلي على الجهاز. يصل النص الناتج فقط إلى توتي؛ لا نرسل التسجيل الصوتي.");
     instance.start();
   } catch (error) {
     stopListening();
@@ -408,6 +455,8 @@ geminiTestButton?.addEventListener("click", async () => {
     const success = "اتصال Gemini ناجح. " + (data.model ? "النموذج: " + data.model : "");
     if (geminiConnectionStatus) geminiConnectionStatus.textContent = success;
     addMessage("نتيجة اختبار Gemini: " + data.reply);
+    // Speak the actual Gemini test reply through the approved Noorhan voice.
+    await speak(data.reply);
   } catch (error) {
     const message = error?.message || "فشل اختبار الاتصال.";
     if (geminiConnectionStatus) geminiConnectionStatus.textContent = message;

@@ -588,9 +588,12 @@ async function initializeRemoteManagement() {
       await loadStagePostersAdmin();
       const { data: coverRows, error: coverError } = await storeSupabase.from("store_book_covers").select("product_id,image_url");
       if (coverError) throw coverError;
-      const coverMap = new Map((coverRows || []).map(row => [String(row.product_id), row.image_url]));
+      adminBookCoversByProductId.clear();
+      (coverRows || []).forEach(row => {
+        if (row?.product_id != null && row.image_url) adminBookCoversByProductId.set(String(row.product_id), row.image_url);
+      });
       state.products.forEach(product => {
-        const imageUrl = coverMap.get(String(product.id));
+        const imageUrl = adminBookCoversByProductId.get(String(product.id));
         if (imageUrl) product.image = imageUrl;
       });
       renderCoverManager();
@@ -629,6 +632,8 @@ function fillForm(product) {
 }
 
 
+// Keep administrator-uploaded covers authoritative over catalog/local product data.
+const adminBookCoversByProductId = new Map();
 let activeCoverCategory = "primary";
 const coverCategoryLabels = {
   primary: "أغلفة المرحلة الابتدائية",
@@ -668,7 +673,7 @@ function renderCoverManager() {
   products.forEach(product => {
     const card = document.createElement("article");
     card.className = "cover-manager-card";
-    const image = product.image || product.image_url || "";
+    const image = adminBookCoversByProductId.get(String(product.id)) || product.image || product.image_url || "";
     card.innerHTML = `
       <img class="cover-manager-preview" src="${escapeCoverText(image)}" alt="غلاف ${escapeCoverText(product.name)}" ${image ? "" : "hidden"}>
       <strong>${escapeCoverText(product.name)}</strong>
@@ -727,9 +732,17 @@ $("#coverManagerGrid")?.addEventListener("click", async event => {
       updated_at: new Date().toISOString()
     }, { onConflict: "product_id" });
     if (saveError) throw saveError;
-    product.image = publicData.publicUrl;
+    // Read back the canonical row before reporting success; a storage upload alone is not enough.
+    const { data: savedCover, error: verifyError } = await storeSupabase.from("store_book_covers")
+      .select("product_id,image_url").eq("product_id", String(product.id)).single();
+    if (verifyError) throw verifyError;
+    if (!savedCover?.image_url || savedCover.image_url !== publicData.publicUrl) {
+      throw new Error("تم رفع الصورة، لكن تعذر تأكيد حفظ رابط الغلاف في قاعدة البيانات. أعد المحاولة.");
+    }
+    adminBookCoversByProductId.set(String(product.id), savedCover.image_url);
+    product.image = savedCover.image_url;
     renderProducts();
-    alert("تم رفع الغلاف وحفظ رابطه في Supabase. سيظهر لزوار المتجر بعد تحديث الصفحة.");
+    alert("تم رفع الغلاف والتحقق من حفظه في Supabase. سيظل مرتبطًا بالكتاب بعد تحديث الموقع.");
   } catch (error) {
     console.error("تعذر حفظ غلاف الكتاب:", error);
     alert(error.message || "تعذر حفظ الغلاف.");

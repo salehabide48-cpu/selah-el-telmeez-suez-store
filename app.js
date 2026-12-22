@@ -1,4 +1,6 @@
 const STORAGE_KEY = "selah_store_state_v1";
+// Supabase is the canonical source for administrator-uploaded book covers.
+const bookCoversByProductId = new Map();
 
 const state = {
   products: [],
@@ -21,12 +23,14 @@ const state = {
     giftProductIds: []
   },
   ordersEnabled: false,
-  orderSystemAvailable: false
+  orderSystemAvailable: false,
+  catalogCanonical: false
 };
 let storeReady = false;
 let awaitingSuggestion = false;
 let appCoupons = [];
 let appCouponsLoaded = false;
+let appCouponsLoadSucceeded = false;
 let stagePosters = [];
 let couponGradeFilter = null;
 
@@ -106,7 +110,7 @@ function createProductCard(product) {
 
   const coverFrame = document.createElement("div");
   coverFrame.className = "product-cover-frame";
-  const coverUrl = product.image || (String(product.id) === "19" ? "./arabic---prim-1.png" : "");
+  const coverUrl = bookCoversByProductId.get(String(product.id)) || product.image || (String(product.id) === "1" ? "./arabic---prim-1.png" : "");
   if (coverUrl) {
     const image = document.createElement("img");
     image.className = "product-cover-image";
@@ -304,11 +308,13 @@ async function loadAppCoupons() {
     if (error) throw error;
     appCoupons = Array.isArray(data) ? data : [];
     appCouponsLoaded = true;
+    appCouponsLoadSucceeded = true;
     renderAppCoupons();
     renderCart();
   } catch (error) {
     console.error("تعذر تحميل كوبونات التطبيق:", error);
     appCouponsLoaded = true;
+    appCouponsLoadSucceeded = false;
     if (grid) {
       grid.replaceChildren();
       const message = document.createElement("p");
@@ -325,9 +331,12 @@ async function loadBookCovers() {
     const { storeSupabase } = await import("./store-api.js");
     const { data, error } = await storeSupabase.from("store_book_covers").select("product_id,image_url");
     if (error) throw error;
-    const covers = new Map((data || []).map(row => [String(row.product_id), row.image_url]));
+    bookCoversByProductId.clear();
+    (data || []).forEach(row => {
+      if (row?.product_id != null && row.image_url) bookCoversByProductId.set(String(row.product_id), row.image_url);
+    });
     state.products.forEach(product => {
-      const imageUrl = covers.get(String(product.id));
+      const imageUrl = bookCoversByProductId.get(String(product.id));
       if (imageUrl) product.image = imageUrl;
     });
     renderProducts();
@@ -518,7 +527,8 @@ function renderGiftRewards() {
 
 function renderCart() {
   const lines = getCartLines();
-  if (appCouponsLoaded) state.cart = lines.map(({ product, quantity }) => ({ id: product.id, quantity }));
+  // Never discard saved coupon cart lines when the coupon request failed; prune only after a successful authoritative load.
+  if (appCouponsLoaded && appCouponsLoadSucceeded) state.cart = lines.map(({ product, quantity }) => ({ id: product.id, quantity }));
   const count = lines.reduce((sum, line) => sum + line.quantity, 0);
   const total = lines.reduce((sum, line) => sum + getItemPrice(line.product) * line.quantity, 0);
   const cartCount = document.querySelector("#cartCount");
@@ -628,7 +638,7 @@ async function init() {
   let baseCoupons = [];
   let loadError = null;
   const [productsResult, couponsResult] = await Promise.allSettled([
-    loadJson(new URL("./data/products.json", document.baseURI).href),
+    loadJson(new URL("./data/products.json?v=20261221-subjects-canonical", document.baseURI).href),
     loadJson(new URL("./data/coupons.json", document.baseURI).href)
   ]);
 
@@ -648,14 +658,58 @@ async function init() {
       couponsResult.status === "rejected" ? couponsResult.reason : "صيغة ملف الكوبونات غير صحيحة.");
   }
 
-  const savedProductsAreUsable = Array.isArray(saved?.products) &&
-    saved.products.some(product =>
-      Number(product?.stock) > 0 &&
-      Number(product?.price ?? product?.customerPrice) > 0
-    );
-  state.products = savedProductsAreUsable
-    ? saved.products
-    : Array.isArray(baseProducts) ? baseProducts : [];
+  // Prices and inventory must always come from Supabase Subjects.
+  // Keep storefront IDs stable for the cart and cover links; subject_id is the
+  // canonical Subjects.id used by the order RPC.
+  state.products = [];
+  state.catalogCanonical = false;
+  if (Array.isArray(baseProducts) && baseProducts.length === 33) {
+    try {
+      const { storeSupabase } = await import("./store-api.js");
+      const { data: subjectRows, error: subjectsError } = await storeSupabase
+        .from("Subjects")
+        .select('id,Name,Price,Stock,OriginalPrice,DiscountRate,DiscountValue,grade,education,term,is_active')
+        .eq("is_active", true);
+      if (subjectsError) throw subjectsError;
+      const subjectsById = new Map((subjectRows || []).map(row => [String(row.id), row]));
+      const savedByStorefrontId = new Map((Array.isArray(saved?.products) ? saved.products : [])
+        .map(product => [String(product.id), product]));
+      const canonicalProducts = baseProducts.map(product => {
+        const subject = subjectsById.get(String(product.subject_id));
+        if (!subject || !subject.Name || Number(subject.Price) <= 0) {
+          throw new Error("تعذر مطابقة كتاب من واجهة المتجر مع سجل Subjects الصحيح.");
+        }
+        const savedProduct = savedByStorefrontId.get(String(product.id));
+        return {
+          ...product,
+          ...(savedProduct?.image ? { image: savedProduct.image } : {}),
+          name: subject.Name,
+          stage: subject.education || product.stage,
+          grade: subject.grade || product.grade,
+          term: subject.term || product.term,
+          price: Number(subject.Price),
+          customerPrice: Number(subject.Price),
+          originalPrice: Number(subject.OriginalPrice) || Number(subject.Price),
+          discountRate: Number(subject.DiscountRate) || 0,
+          discountValue: Number(subject.DiscountValue) || 0,
+          stock: Number(subject.Stock) || 0,
+          subject_id: Number(subject.id)
+        };
+      });
+      if (canonicalProducts.length !== 33) {
+        throw new Error("قائمة الكتب الأساسية غير مكتملة.");
+      }
+      state.products = canonicalProducts;
+      state.catalogCanonical = true;
+    } catch (catalogError) {
+      loadError = catalogError;
+      console.error("تعذر تحميل قائمة الكتب والأسعار والمخزون المعتمدة:", catalogError);
+      state.products = [];
+      state.catalogCanonical = false;
+    }
+  } else {
+    loadError = new Error("ملف الكتب لا يحتوي على قائمة الكتب الـ33 المتوقعة.");
+  }
   state.coupons = Array.isArray(saved?.coupons)
     ? saved.coupons
     : Array.isArray(baseCoupons) ? baseCoupons : [];
@@ -831,10 +885,16 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
   }
 
   const rewards = calculateGiftRewards(bookCount);
+  if (!state.catalogCanonical || lines.some(line =>
+    line.product.item_type !== "coupon" && !Number.isInteger(Number(line.product.subject_id))
+  )) {
+    alert("تعذر التحقق من ربط الكتب بمصدر الأسعار والمخزون. لم يتم إرسال الطلب.");
+    return;
+  }
   const items = lines.map(({ product, quantity }) => product.item_type === "coupon" ? ({
     item_type: "coupon", coupon_id: String(product.coupon_id), quantity
   }) : ({
-    item_type: "book", product_id: String(product.id), quantity
+    item_type: "book", product_id: String(product.subject_id), quantity
   }));
   if (!confirm(`إرسال طلبك إلى المتجر للمراجعة؟\nعدد الكتب: ${bookCount}\nعدد الكوبونات: ${couponCount}\nالإجمالي المبدئي: ${formatPrice(total)}\nسيُعرض الطلب على إدارة المتجر أولًا. لن يتم اعتماد البيع أو خصم المخزون قبل موافقة الإدارة.`)) {
     return;
@@ -926,8 +986,10 @@ document.querySelector("#checkout")?.addEventListener("click", async event => {
 function updateCheckoutAvailability() {
   const button = document.querySelector("#checkout");
   if (!button) return;
-  button.disabled = state.ordersEnabled === false;
-  button.title = button.disabled ? "استقبال الطلبات متوقف حاليًا." : "";
+  button.disabled = state.ordersEnabled !== true || state.catalogCanonical !== true;
+  button.title = button.disabled
+    ? (state.catalogCanonical ? "استقبال الطلبات متوقف حاليًا." : "تعذر تحميل الكتب من مصدر الأسعار والمخزون المعتمد.")
+    : "";
   let status = document.querySelector("#checkoutStatus");
   if (!status) {
     status = document.createElement("p");
@@ -936,11 +998,13 @@ function updateCheckoutAvailability() {
     status.setAttribute("role", "status");
     button.insertAdjacentElement("afterend", status);
   }
-  status.textContent = button.disabled
-    ? "استقبال الطلبات متوقف حاليًا."
-    : state.orderSystemAvailable
-      ? "سيُرسل الطلب للمراجعة، ولن يُعتمد أو يُخصم المخزون قبل موافقة الإدارة."
-      : "تعذر التحقق من نظام الطلبات. أوقفنا استقبال الطلبات مؤقتًا لحماية بياناتك.";
+  status.textContent = !state.catalogCanonical
+    ? "تعذر تحميل قائمة الكتب المعتمدة من قاعدة البيانات. أوقفنا الطلبات لحماية الأسعار والمخزون."
+    : state.ordersEnabled !== true
+      ? "استقبال الطلبات متوقف حاليًا."
+      : state.orderSystemAvailable
+        ? "سيُرسل الطلب للمراجعة، ولن يُعتمد أو يُخصم المخزون قبل موافقة الإدارة."
+        : "تعذر التحقق من نظام الطلبات. أوقفنا استقبال الطلبات مؤقتًا لحماية بياناتك.";
 }
 
 function updatePaymentDetails() {
