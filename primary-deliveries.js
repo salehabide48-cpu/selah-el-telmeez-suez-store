@@ -4,6 +4,11 @@ const panel=$("#primaryDeliveriesPanel"), statusNode=$("#primaryDeliveriesStatus
 const fileInput=$("#primaryDeliveriesFile"), importButton=$("#primaryDeliveriesImport");
 const searchInput=$("#primaryDeliveryTeacherSearch"), results=$("#primaryDeliveryTeacherResults");
 const selectedNode=$("#primaryDeliverySelectedTeacher"), subjectSelect=$("#primaryDeliverySubject");
+const studentCountInput=document.createElement("input");
+studentCountInput.type="number";studentCountInput.min="1";studentCountInput.step="1";studentCountInput.inputMode="numeric";studentCountInput.required=true;studentCountInput.id="primaryDeliveryStudentCount";studentCountInput.placeholder="اكتب العدد الحقيقي للطلاب";
+const studentCountLabel=document.createElement("label");studentCountLabel.htmlFor=studentCountInput.id;studentCountLabel.textContent="عدد الطلاب الحقيقي (إلزامي)";
+const studentCountField=document.createElement("div");studentCountField.className="field";studentCountField.append(studentCountLabel,studentCountInput);
+selectedNode?.parentElement?.after(studentCountField);
 const gradesNode=$("#primaryDeliveryGrades"), dateInput=$("#primaryDeliveryDate"), saveButton=$("#primaryDeliverySave");
 const reportDate=$("#primaryDeliveryReportDate"), reportBody=$("#primaryDeliveryReportBody"), latestNode=$("#primaryDeliveriesLatestImport");
 const gradeNames=["الأول","الثاني","الثالث","الرابع","الخامس","السادس"];
@@ -74,11 +79,12 @@ async function doImport(){
  await latest();fileInput.value="";say("نجح الاستيراد: "+rows.length+" مدرس. لم تُقرأ أعمدة المخزن أو الجرد ولم تُعدّل.");
 }
 importButton?.addEventListener("click",async()=>{importButton.disabled=true;try{await doImport();}catch(e){say(e.message||"تعذر الاستيراد.",true);}finally{importButton.disabled=false;}});
-function selectTeacher(t){selectedTeacher=t;selectedNode.textContent=t.teacher_name+" — "+(t.specialty||"تخصص غير مسجل")+" — "+(t.administration||"");saveButton.disabled=false;}
+function selectTeacher(t){selectedTeacher=t;studentCountInput.value=t.student_count==null?"":String(t.student_count);selectedNode.textContent=t.teacher_name+" — "+(t.specialty||"تخصص غير مسجل")+" — "+(t.administration||"")+" — عدد الطلاب: "+(t.student_count??"غير مسجل");saveButton.disabled=!(Number(studentCountInput.value)>0);}
+studentCountInput.addEventListener("input",()=>{saveButton.disabled=!selectedTeacher||!(Number(studentCountInput.value)>0)||!Number.isInteger(Number(studentCountInput.value));});
 async function searchTeachers(q){
  if(!activeImport){results.textContent="استورد ملف المدرسين أولًا.";return;}if(q.length<2){results.replaceChildren();return;}
- const {data,error}=await storeSupabase.from("primary_delivery_teachers").select("id,import_id,teacher_name,teacher_code,phone,specialty,grade_group,administration").eq("import_id",activeImport.id).or("teacher_name.ilike.%"+q+"%,teacher_code.ilike.%"+q+"%").order("teacher_name").limit(12);
- if(error)throw error;results.innerHTML=data.length?data.map(t=>'<button type="button" class="btn secondary" data-id="'+t.id+'">'+esc(t.teacher_name)+" — "+esc(t.specialty||"بدون تخصص")+" — "+esc(t.administration||"")+"</button>").join(""):"لا توجد أسماء مطابقة.";
+ const {data,error}=await storeSupabase.from("primary_delivery_teachers").select("id,import_id,teacher_name,teacher_code,phone,specialty,grade_group,administration,student_count").eq("import_id",activeImport.id).or("teacher_name.ilike.%"+q+"%,teacher_code.ilike.%"+q+"%").order("teacher_name").limit(12);
+ if(error)throw error;results.innerHTML=data.length?data.map(t=>'<button type="button" class="btn secondary" data-id="'+t.id+'">'+esc(t.teacher_name)+" — "+esc(t.specialty||"بدون تخصص")+" — "+esc(t.administration||"")+" — عدد الطلاب: "+esc(t.student_count??"غير مسجل")+"</button>").join(""):"لا توجد أسماء مطابقة.";
  results.querySelectorAll("[data-id]").forEach(b=>b.addEventListener("click",()=>selectTeacher(data.find(t=>t.id===b.dataset.id))));
 }
 searchInput?.addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>searchTeachers(clean(searchInput.value)).catch(e=>say(e.message,true)),250);});
@@ -91,11 +97,13 @@ async function saveRows(teacher,subject,grades,date,specialtyUpdated=false){
 async function manualSave(){
  authorized=await auth();
  if(!authorized||!selectedTeacher)throw Error("جلسة مدير المتجر غير متاحة أو لم يتم اختيار مدرس.");
+ const studentCount=Number(studentCountInput.value);if(!Number.isInteger(studentCount)||studentCount<1)throw Error("برجاء كتابة الأعداد الحقيقية للطلاب؛ هذا البيان إلزامي.");
  const grades=[...gradesNode.querySelectorAll("input:checked")].map(x=>Number(x.value));if(!grades.length)throw Error("حدد صفًا واحدًا على الأقل.");
+ if(studentCount!==Number(selectedTeacher.student_count)){const upd=await storeSupabase.from("primary_delivery_teachers").update({student_count:studentCount}).eq("id",selectedTeacher.id);if(upd.error)throw upd.error;selectedTeacher.student_count=studentCount;}
  const count=await saveRows(selectedTeacher,subjectSelect.value,grades,dateInput.value||today());
  say("تم تسجيل "+count+" تسليم جديد. لم نكرر أي مادة وصف في اليوم نفسه.");await report();
 }
-saveButton?.addEventListener("click",async()=>{saveButton.disabled=true;try{await manualSave();}catch(e){say(e.message,true);}finally{saveButton.disabled=!selectedTeacher;}});
+saveButton?.addEventListener("click",async()=>{saveButton.disabled=true;try{await manualSave();}catch(e){say(e.message,true);}finally{saveButton.disabled=!selectedTeacher||!(Number(studentCountInput.value)>0)||!Number.isInteger(Number(studentCountInput.value));}});
 async function report(){
  if(!activeImport)return;const day=reportDate.value||today();
  const {data,error}=await storeSupabase.from("primary_delivery_items").select("id,subject,grade,created_at,primary_delivery_teachers(teacher_name)").eq("import_id",activeImport.id).eq("delivery_date",day).order("created_at",{ascending:false}).limit(500);
