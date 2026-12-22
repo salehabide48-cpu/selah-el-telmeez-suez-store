@@ -163,7 +163,26 @@ async function speak(text) {
     await playTotiAudioStream(response);
   } catch (error) {
     finishRemoteAudio();
-    sayStatus((error?.message || "صوت نورهان غير متاح الآن.") + " الرد النصي ما زال ظاهرًا؛ لن يتم التحويل إلى صوت آخر.");
+    // Free device speech fallback: keep the preferred Shihab/Norhan voice first.
+    if ("speechSynthesis" in window && "SpeechSynthesisUtterance" in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(String(text));
+        utterance.lang = "ar-EG";
+        utterance.rate = 0.95;
+        utterance.pitch = 1.05;
+        utterance.onstart = () => sayStatus("نورهان غير متاحة مؤقتًا؛ توتي بتنطق الرد بصوت الجهاز المجاني.");
+        utterance.onend = () => { speaking = false; };
+        utterance.onerror = () => {
+          speaking = false;
+          sayStatus("تعذر تشغيل الصوت على الجهاز. تأكد من رفع صوت الوسائط.");
+        };
+        window.speechSynthesis.speak(utterance);
+        return;
+      } catch (_) {}
+    }
+    speaking = false;
+    sayStatus((error?.message || "صوت نورهان غير متاح الآن.") + " فعّل صوت الوسائط في الهاتف؛ متصفحك لا يوفر صوتًا احتياطيًا.");
   }
 }
 window.addEventListener("toti:cash-reminder", event => {
