@@ -5,6 +5,7 @@ const PUBLISHABLE_KEYS = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ||
 const SUPABASE_KEY = PUBLISHABLE_KEYS.default || Deno.env.get("SUPABASE_ANON_KEY") || "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const SHIHAB_API_KEY = Deno.env.get("SHIHAB_API_KEY") || "";
+const SHIHAB_CLONED_VOICE_ID = Deno.env.get("SHIHAB_CLONED_VOICE_ID") || "";
 const WEB_ORIGIN = "https://salehabide48-cpu.github.io";
 const ALLOWED_VOICES = new Set(["eg-f3", "eg-f4"]);
 const MAX_TEXT_CHARS = 1000;
@@ -50,9 +51,15 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json().catch(() => ({}));
     const text = typeof body.text === "string" ? body.text.trim() : "";
-    const voice = typeof body.voice === "string" ? body.voice : "eg-f3";
+    const requestedVoice = typeof body.voice === "string" ? body.voice : "eg-f3";
+    const voice = SHIHAB_CLONED_VOICE_ID || requestedVoice;
     if (!text || text.length > MAX_TEXT_CHARS) return json({ error: "النص المطلوب نطقه يجب ألا يتجاوز 1000 حرف." }, 400);
-    if (!ALLOWED_VOICES.has(voice)) return json({ error: "الصوت المختار غير مسموح." }, 400);
+    if (SHIHAB_CLONED_VOICE_ID && !/^vc_[A-Za-z0-9]+$/.test(SHIHAB_CLONED_VOICE_ID)) {
+      return json({ error: "معرّف الصوت الخاص غير صالح. استخدم صوت الجهاز مؤقتًا." }, 503);
+    }
+    if (!SHIHAB_CLONED_VOICE_ID && !ALLOWED_VOICES.has(requestedVoice)) {
+      return json({ error: "الصوت المختار غير مسموح." }, 400);
+    }
 
     requestInFlight = true;
     try {
