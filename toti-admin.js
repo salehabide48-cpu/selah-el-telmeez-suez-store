@@ -15,7 +15,9 @@ let recognition = null;
 let listening = false;
 let speaking = false;
 let busy = false;
-// الاستماع يدوي فقط: لا نعيد فتح الميكروفون تلقائيًا بعد أي رسالة أو رد.
+let voiceSessionActive = false;
+let recognitionRestartTimer = null;
+// جلسة صوتية واحدة، مع إعادة فتح الاستماع بعد انتهاء رد توتي.
 
 function sayStatus(text) { if (voiceStatus) voiceStatus.textContent = text; }
 function addMessage(text, user = false) {
@@ -55,6 +57,7 @@ function finishRemoteAudio() {
     if (old.dataset.objectUrl) URL.revokeObjectURL(old.dataset.objectUrl);
   }
   speaking = false;
+  scheduleRecognitionRestart();
 }
 async function playTotiAudioStream(response) {
   let playbackError = null;
@@ -128,7 +131,7 @@ async function playTotiAudioStream(response) {
 async function speak(text) {
   if (!text) return;
   speaking = true;
-  stopListening();
+  pauseListening();
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   if (remoteTotiAbortController) { remoteTotiAbortController.abort(); remoteTotiAbortController = null; }
   if (remoteTotiAudio) {
@@ -232,7 +235,7 @@ async function handleCashDrawerCommand(question) {
 async function askToti(question) {
   if (busy || !question.trim()) return;
   // أوقف الميكروفون فور وصول الرسالة، سواء جاءت من الصوت أو الكتابة.
-  stopListening();
+  pauseListening();
   busy = true; addMessage(question, true);
   const pending = document.createElement("div"); pending.className = "ai-message"; pending.textContent = "توتي بتفكر…"; messages?.append(pending);
   try {
@@ -261,22 +264,39 @@ async function askToti(question) {
     busy = false;
   }
 }
-function stopListening() {
+function pauseListening() {
   listening = false;
+  try { recognition?.stop(); } catch (_) {}
+}
+function stopListening() {
+  voiceSessionActive = false;
+  if (recognitionRestartTimer) clearTimeout(recognitionRestartTimer);
+  recognitionRestartTimer = null;
+  pauseListening();
   if (micStart) micStart.hidden = false;
   if (micStop) micStop.hidden = true;
-  try { recognition?.stop(); } catch (_) {}
-  sayStatus("تم إيقاف الاستماع الصوتي.");
+  sayStatus("تم إنهاء المحادثة الصوتية.");
 }
-let recognitionActive = false;
-
-async function startListening() {
+function scheduleRecognitionRestart() {
+  if (!voiceSessionActive || busy || speaking || listening) return;
+  if (recognitionRestartTimer) clearTimeout(recognitionRestartTimer);
+  recognitionRestartTimer = setTimeout(() => {
+    recognitionRestartTimer = null;
+    startRecognitionCycle();
+  }, 500);
+}
+function startRecognitionCycle() {
+  if (!voiceSessionActive || busy || speaking || listening) return;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
+    voiceSessionActive = false;
+    if (micStart) micStart.hidden = false;
+    if (micStop) micStop.hidden = true;
     sayStatus("متصفحك لا يدعم خدمة التعرف الصوتي. جرّب Chrome المحدّث.");
     return;
   }
   if (!window.isSecureContext) {
+    voiceSessionActive = false;
     sayStatus("يلزم فتح لوحة الإدارة عبر اتصال HTTPS آمن قبل استخدام الميكروفون.");
     return;
   }
@@ -286,8 +306,10 @@ async function startListening() {
     instance.continuous = true;
     instance.interimResults = true;
     instance.onstart = () => {
-      recognitionActive = true;
-      sayStatus("توتي تستمع بالعربية. قد يعالج المتصفح الصوت عبر خدمة التعرف الصوتي؛ التسجيل لا يُرسل إلى Gemini، بل يُرسل النص الناتج فقط.");
+      listening = true;
+      if (micStart) micStart.hidden = true;
+      if (micStop) micStop.hidden = false;
+      sayStatus("توتي بتسمعك يا صالح. اتكلم براحتك؛ وبعد ردها هتسمعك تاني تلقائيًا.");
     };
     instance.onresult = event => {
       let interim = "";
@@ -302,7 +324,7 @@ async function startListening() {
       if (finalText) {
         if (input) input.value = "";
         sayStatus("وصل كلامك. توتي بتحضّر الرد…");
-        try { instance.stop(); } catch (_) {}
+        pauseListening();
         askToti(finalText);
       }
     };
@@ -313,27 +335,33 @@ async function startListening() {
         "language-not-supported": "خدمة التعرف الصوتي لا تدعم العربية على هذا المتصفح.",
         "no-speech": "لم أسمع كلامًا. سأحاول الاستماع مرة أخرى.",
         "audio-capture": "تعذر الوصول إلى ميكروفون الهاتف.",
-        "network": "تعذر الاتصال بخدمة التعرف الصوتي. تحقق من الإنترنت وحاول مرة أخرى."
+        "network": "تعذر الاتصال بخدمة التعرف الصوتي. سأحاول الاستماع مرة أخرى."
       };
+      sayStatus(errors[event.error] || ("تعذر التعرف على الكلام: " + event.error));
       if (event.error === "not-allowed" || event.error === "service-not-allowed" || event.error === "audio-capture") {
         stopListening();
       }
-      sayStatus(errors[event.error] || ("تعذر التعرف على الكلام: " + event.error));
     };
     instance.onend = () => {
-      recognitionActive = false;
-      // لا إعادة تشغيل تلقائية؛ يبدأ الاستماع فقط بزر التسجيل.
+      listening = false;
+      scheduleRecognitionRestart();
     };
     recognition = instance;
-    listening = true;
     if (micStart) micStart.hidden = true;
     if (micStop) micStop.hidden = false;
-    sayStatus("تم تشغيل المحادثة الصوتية. تحدث بالعربية؛ سيُعالج الصوت بواسطة خدمة التعرف في المتصفح، ويصل النص فقط إلى Gemini.");
+    sayStatus("جاري فتح الميكروفون…");
     instance.start();
   } catch (error) {
-    stopListening();
+    listening = false;
     sayStatus("تعذر تشغيل الميكروفون: " + (error?.message || "تحقق من إذن الميكروفون."));
+    if (voiceSessionActive) scheduleRecognitionRestart();
   }
+}
+function startListening() {
+  if (voiceSessionActive) return;
+  voiceSessionActive = true;
+  sayStatus("بدأت المحادثة الصوتية. اسمح باستخدام الميكروفون عند الطلب.");
+  startRecognitionCycle();
 }
 
 toggle?.addEventListener("click", async () => {
