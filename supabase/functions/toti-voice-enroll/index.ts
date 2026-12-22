@@ -4,6 +4,7 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const PUBLISHABLE_KEYS = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}");
 const SUPABASE_KEY = PUBLISHABLE_KEYS.default || Deno.env.get("SUPABASE_ANON_KEY") || "";
 const SHIHAB_API_KEY = Deno.env.get("SHIHAB_API_KEY") || "";
+const SHIHAB_ZERO_RETENTION_CONFIRMED = Deno.env.get("SHIHAB_ZERO_RETENTION_CONFIRMED") === "true";
 const WEB_ORIGIN = "https://salehabide48-cpu.github.io";
 const MAX_BYTES = 10 * 1024 * 1024;
 
@@ -28,6 +29,8 @@ Deno.serve(async (req: Request) => {
   if (!SHIHAB_API_KEY || /\s/.test(SHIHAB_API_KEY)) {
     return json({ error: "مفتاح Shihab غير مضبوط على الخادم." }, 503);
   }
+
+  if (!SHIHAB_ZERO_RETENTION_CONFIRMED) return json({ error: "لم يتم تأكيد ضبط الاحتفاظ في Shihab على صفر يوم. أوقفت رفع العينة لحماية الخصوصية." }, 503);
 
   const authorization = req.headers.get("authorization") || "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
