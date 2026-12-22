@@ -382,17 +382,7 @@ geminiTestButton?.addEventListener("click", async () => {
   try {
     if (!await isAuthorizedAdmin()) throw new Error("يلزم إكمال PIN والتحقق بالبصمة أولًا.");
 
-    // زر الاختبار هو نقطة تشغيل تجربة توتي: افتح نافذة المحادثة أولًا.
-    panel?.classList.add("open");
-    panel?.setAttribute("aria-hidden", "false");
-    toggle?.setAttribute("aria-expanded", "true");
-
-    // أوقف أي تسجيل سابق، ثم اعرض ترحيب توتي وشغّله بصوت نورهان.
-    stopListening();
-    const greeting = "أهلاً وسهلاً يا صالح، أنا توتي، مساعدتك في إدارة متجر سلاح التلميذ. جاهزة أساعدك.";
-    addMessage(greeting);
-    speak(greeting);
-
+    // Verify the real Gemini reply before announcing that Toti is ready.
     const { data, error } = await storeSupabase.functions.invoke("toti-chat", {
       body: { message: "اختبار اتصال توتي. أجيبي بجملة قصيرة تؤكد نجاح الاختبار." }
     });
@@ -404,10 +394,24 @@ geminiTestButton?.addEventListener("click", async () => {
       } catch (_) {}
       throw new Error(message);
     }
-    if (!data?.reply) throw new Error(data?.error || "لم يصل رد من Gemini.");
-    const success = "اتصال Gemini ناجح. " + (data.model ? "النموذج: " + data.model : "");
+    if (!data?.reply || typeof data.reply !== "string") {
+      throw new Error(data?.error || "لم يصل رد حقيقي من Gemini.");
+    }
+
+    // Open the original chat only after Gemini has answered successfully.
+    panel?.classList.add("open");
+    panel?.setAttribute("aria-hidden", "false");
+    toggle?.setAttribute("aria-expanded", "true");
+    stopListening();
+
+    const greeting = "أهلاً وسهلاً يا صالح، نورت المتجر! إيه أخبار المدرسين معاك؟";
+    addMessage(greeting);
+    await speak(greeting);
+
+    const success = "Gemini متصل وتوتي جاهزة للمحادثة." + (data.model ? " النموذج: " + data.model : "");
     if (geminiConnectionStatus) geminiConnectionStatus.textContent = success;
-    addMessage("نتيجة اختبار Gemini: " + data.reply);
+    addMessage(data.reply);
+    await speak(data.reply);
   } catch (error) {
     const message = error?.message || "فشل اختبار الاتصال.";
     if (geminiConnectionStatus) geminiConnectionStatus.textContent = message;
