@@ -88,6 +88,22 @@ async function saveRows(teacher,subject,grades,date,specialtyUpdated=false){
  const {data,error}=await storeSupabase.from("primary_delivery_items").upsert(rows,{onConflict:"teacher_id,delivery_date,subject,grade",ignoreDuplicates:true}).select("id");
  if(error)throw error;return data.length;
 }
+async function saveMultipleRows(teacher,entries,date){
+ const {data:{session},error:sessionError}=await storeSupabase.auth.getSession();
+ if(sessionError)throw sessionError;
+ if(!session?.user?.id)throw Error("انتهت جلسة المدير؛ سجّل الدخول مرة أخرى.");
+ const rows=entries.flatMap(entry=>entry.grades.map(grade=>({
+  import_id:teacher.import_id,teacher_id:teacher.id,delivery_date:date,
+  subject:entry.subject,grade,recorded_by:session.user.id,specialty_updated:false
+ })));
+ const {data,error}=await storeSupabase.from("primary_delivery_items")
+  .upsert(rows,{onConflict:"teacher_id,delivery_date,subject,grade",ignoreDuplicates:true})
+  .select("id,subject");
+ if(error)throw error;
+ const counts=new Map(entries.map(entry=>[entry.subject,0]));
+ for(const row of data||[])counts.set(row.subject,(counts.get(row.subject)||0)+1);
+ return {total:(data||[]).length,counts};
+}
 async function manualSave(){
  authorized=await auth();
  if(!authorized||!selectedTeacher)throw Error("جلسة مدير المتجر غير متاحة أو لم يتم اختيار مدرس.");
@@ -140,14 +156,10 @@ async function handleCommand(question){
  const skipped=subjects.filter(s=>!subjectEntries.some(x=>x.subject===s));
  const ok=window.confirm("تأكيد تسجيل الزيارة والتسليم؟\nالمدرس: "+t.teacher_name+"\nالمواد والصفوف:\n"+details.join("\n")+"\nالتاريخ: "+today()+(allSubjects?"\nاختيار كل المواد يستثني اللغة الإنجليزية.":"")+(skipped.length?"\nمواد لم تُسجل لعدم توافق الصفوف: "+skipped.join("، "):"")+"\nلن يتم تغيير التخصص الأصلي للمدرس.");
  if(!ok)return {handled:true,reply:"تمام، لم أسجل أي بيانات."};
- const results=[];
- for(const entry of subjectEntries){
-  const count=await saveRows(t,entry.subject,entry.grades,today(),false);
-  results.push(entry.subject+": "+count+" صف");
- }
+ const saved=await saveMultipleRows(t,subjectEntries,today());
+ const results=subjectEntries.map(entry=>entry.subject+": "+(saved.counts.get(entry.subject)||0)+" صف");
  await report();
- const total=results.reduce((sum,line)=>sum+Number(line.match(/: (\d+)/)?.[1]||0),0);
- return {handled:true,reply:"تم تسجيل الزيارة للأستاذ "+t.teacher_name+". "+results.join("، ")+" — الإجمالي "+total+" تسليم جديد."+(skipped.length?" لم تُسجل "+skipped.join(" و")+" لأن الصفوف المحددة غير متاحة لها.":"") +" لم أغيّر تخصص المدرس، والمواد والصفوف المسجلة سابقًا لم تتكرر."};
+ return {handled:true,reply:"تم تسجيل الزيارة للأستاذ "+t.teacher_name+". "+results.join("، ")+" — الإجمالي "+saved.total+" تسليم جديد."+(skipped.length?" لم تُسجل "+skipped.join(" و")+" لأن الصفوف المحددة غير متاحة لها.":"") +" لم أغيّر تخصص المدرس، والمواد والصفوف المسجلة سابقًا لم تتكرر."};
 }
 async function initialize(){
  if(!panel||panel.hidden)return;
