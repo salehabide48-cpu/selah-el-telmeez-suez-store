@@ -83,6 +83,25 @@ Deno.serve(async (req: Request) => {
 
     // Read-only, aggregated data only. Customer names, phone numbers, addresses,
     // order IDs, order items, complaint comments and teacher contact details are never sent to Gemini.
+    // Teacher rows are versioned by workbook import. Aggregate only the latest import;
+    // otherwise re-importing the same workbook would count the same teachers repeatedly.
+    const { data: latestTeacherImport, error: teacherImportError } = await client
+      .from("primary_delivery_imports")
+      .select("id")
+      .order("imported_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (teacherImportError) {
+      console.error("Toti teacher import lookup failed.");
+      return json({ error: "تعذر قراءة نسخة ملف المدرسين الحالية." }, 503);
+    }
+    const teacherRows = latestTeacherImport?.id
+      ? await readAll((from, to) => client.from("primary_delivery_teachers")
+          .select("administration,stage,grade_group,student_count")
+          .eq("import_id", latestTeacherImport.id)
+          .range(from, to))
+      : [];
+
     const [
       { data: soldBooks, error: salesError },
       { data: settings, error: settingsError },
@@ -91,7 +110,6 @@ Deno.serve(async (req: Request) => {
       { data: coupons, error: couponsError },
       { count: complaintsCount, error: complaintsError },
       { data: positiveCount, error: positiveError },
-      teacherRows,
     ] = await Promise.all([
       client.rpc("store_sales_summary"),
       client.from("store_settings").select("target,orders_enabled").eq("id", true).single(),
@@ -100,9 +118,6 @@ Deno.serve(async (req: Request) => {
       client.from("store_app_coupons").select("title,price,discount_percent,stock,active").eq("active", true).order("sort_order", { ascending: true }),
       client.from("store_product_surveys").select("id", { count: "exact", head: true }).lte("rating", 3),
       client.rpc("get_store_product_survey_positive_count"),
-      readAll((from, to) => client.from("primary_delivery_teachers")
-        .select("administration,stage,grade_group,student_count")
-        .range(from, to)),
     ]);
     if (salesError || settingsError || couponsError || complaintsError || positiveError || soldBooks == null || !settings || !Array.isArray(coupons) || !Array.isArray(teacherRows)) {
       console.error("Toti read-only summary lookup failed.");
