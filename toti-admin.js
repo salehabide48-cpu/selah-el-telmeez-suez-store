@@ -68,6 +68,7 @@ function stopTotiSpeech() {
 }
 
 async function playTotiAudioStream(response, generation) {
+  sayStatus("وصل رد Shihab. جاري استلام ملف صوت نورهان…");
   const blob = await response.blob();
   if (generation !== speechGeneration) return;
   if (!blob.size) throw new Error("لم يصل ملف صوت نورهان كاملًا.");
