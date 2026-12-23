@@ -409,10 +409,15 @@ async function startListening() {
         "not-allowed": "لم يُسمح باستخدام الميكروفون. فعّل إذن الميكروفون لهذا الموقع.",
         "service-not-allowed": "خدمة التعرف الصوتي غير مسموح بها في المتصفح أو الجهاز.",
         "language-not-supported": "خدمة التعرف الصوتي لا تدعم العربية على هذا المتصفح.",
-        "no-speech": "لم أسمع كلامًا. سأحاول الاستماع مرة أخرى.",
+        "no-speech": "ما وصلنيش كلام. اضغط «ابدأ المحادثة الصوتية» وحاول مرة تانية.",
         "audio-capture": "تعذر الوصول إلى ميكروفون الهاتف.",
         "network": "تعذر الاتصال بخدمة التعرف الصوتي. تحقق من الإنترنت وحاول مرة أخرى."
       };
+      if (event.error === "no-speech") {
+        stopListening();
+        sayStatus(errors[event.error]);
+        return;
+      }
       if (event.error === "not-allowed" || event.error === "service-not-allowed" || event.error === "audio-capture") {
         stopListening();
       }
@@ -485,6 +490,7 @@ geminiTestButton?.addEventListener("click", async () => {
     const success = "اتصال Gemini ناجح. " + (data.model ? "النموذج: " + data.model : "");
     if (geminiConnectionStatus) geminiConnectionStatus.textContent = success;
     addMessage("نتيجة اختبار Gemini: " + data.reply);
+    await speak(data.reply);
   } catch (error) {
     const message = error?.message || "فشل اختبار الاتصال.";
     if (geminiConnectionStatus) geminiConnectionStatus.textContent = message;
