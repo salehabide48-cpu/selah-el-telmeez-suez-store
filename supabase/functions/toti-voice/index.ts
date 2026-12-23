@@ -25,8 +25,12 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
   if (req.headers.get("origin") !== WEB_ORIGIN) return json({ error: "مصدر الطلب غير مسموح." }, 403);
-  if (!SUPABASE_URL || !SUPABASE_KEY || !SUPABASE_SERVICE_ROLE_KEY) return json({ error: "إعداد اتصال Supabase غير مكتمل." }, 503);
-  if (!SHIHAB_API_KEY || /\s/.test(SHIHAB_API_KEY)) return json({ error: "مفتاح خدمة Shihab غير مضبوط في أسرار Supabase." }, 503);
+  if (!SUPABASE_URL || !SUPABASE_KEY || !SUPABASE_SERVICE_ROLE_KEY) {
+    return json({ error: "إعداد اتصال Supabase غير مكتمل." }, 503);
+  }
+  if (!SHIHAB_API_KEY || /\\s/.test(SHIHAB_API_KEY)) {
+    return json({ error: "مفتاح خدمة Shihab غير مضبوط في أسرار Supabase." }, 503);
+  }
 
   const authorization = req.headers.get("authorization") || "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
@@ -39,6 +43,7 @@ Deno.serve(async (req: Request) => {
     });
     const { data: userData, error: userError } = await client.auth.getUser(token);
     if (userError || !userData.user) return json({ error: "جلسة المدير غير صالحة." }, 401);
+
     const [{ data: isAdmin, error: adminError }, { data: mfa, error: mfaError }] = await Promise.all([
       client.rpc("is_store_admin"),
       client.rpc("has_store_admin_mfa"),
@@ -52,58 +57,58 @@ Deno.serve(async (req: Request) => {
     if (!text || text.length > MAX_TEXT_CHARS) return json({ error: "النص المطلوب نطقه يجب ألا يتجاوز 1000 حرف." }, 400);
     if (!ALLOWED_VOICES.has(voice)) return json({ error: "الصوت المختار غير مسموح." }, 400);
 
-    try {
-      const balanceResponse = await fetch("https://api.shihab.co.uk/v1/balance", {
-        headers: { Authorization: `Bearer ${SHIHAB_API_KEY}` },
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!balanceResponse.ok) {
-        console.error("Shihab balance check failed:", balanceResponse.status);
-        return json({ error: "تعذر التأكد من الرصيد المجاني. أوقفت الصوت المصري لحماية رصيدك." }, 503);
-      }
-      const balance = await balanceResponse.json().catch(() => ({}));
-      const balanceUsd = Number(balance.balance_usd);
-      if (!Number.isFinite(balanceUsd)) return json({ error: "تعذر قراءة رصيد Shihab. أوقفت الطلب لحمايتك." }, 503);
-      const estimatedCost = text.length * 0.00003;
-      if (balanceUsd < estimatedCost + SAFETY_RESERVE_USD) {
-        return json({ error: "رصيد Shihab غير كافٍ لهذا الرد. لم يتم توليد الصوت أو التحويل إلى خدمة أخرى." }, 402);
-      }
-
-      // No app-imposed daily/monthly character cap. Shihab provider balance and provider-side quotas remain authoritative.
-
-      const speechResponse = await fetch("https://api.shihab.co.uk/v1/speak", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${SHIHAB_API_KEY}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ text, voice, dialect: "eg", format: "mp3", model: "shihab-tts-v1" }),
-        signal: AbortSignal.any([req.signal, AbortSignal.timeout(75000)]),
-      });
-      if (!speechResponse.ok) {
-        const providerError = await speechResponse.json().catch(() => ({}));
-        const status = speechResponse.status === 402 ? 402 : speechResponse.status === 429 ? 429 : 502;
-        return json({
-          error: status === 402
-            ? "انتهى رصيد Shihab. لم يتم شحن الرصيد أو التحويل إلى خدمة مدفوعة."
-            : status === 429
-              ? "Shihab مشغول حاليًا ورفض طلب نورهان (429). انتظر قليلًا ثم أعد المحاولة؛ لم يتم تشغيل صوت بديل."
-              : "Shihab لم يتمكن من توليد صوت نورهان. لم يتم تشغيل صوت بديل.",
-          providerCode: typeof providerError.code === "string" ? providerError.code : undefined,
-        }, status);
-      }
-      if (!speechResponse.body) return json({ error: "لم يصل ملف صوت من Shihab. لم يتم تشغيل صوت بديل." }, 502);
-      // Pipe the provider stream directly to the browser instead of buffering the whole MP3.
-      return new Response(speechResponse.body, {
-        status: 200,
-        headers: {
-          ...corsHeaders,
-          "Content-Type": speechResponse.headers.get("content-type") || "audio/mpeg",
-          "Cache-Control": "no-store, no-transform",
-          "X-Toti-Voice": voice,
-          "X-Toti-Estimated-Cost-Usd": estimatedCost.toFixed(6),
-          "X-Request-Id": speechResponse.headers.get("x-request-id") || "",
-        },
-      });
+    const balanceResponse = await fetch("https://api.shihab.co.uk/v1/balance", {
+      headers: { Authorization: `Bearer ${SHIHAB_API_KEY}` },
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(12000)]),
+    });
+    if (!balanceResponse.ok) {
+      console.error("Shihab balance check failed:", balanceResponse.status);
+      return json({ error: "تعذر التحقق من رصيد Shihab. لم يتم تشغيل أي صوت بديل." }, 503);
     }
+    const balance = await balanceResponse.json().catch(() => ({}));
+    const balanceUsd = Number(balance.balance_usd);
+    if (!Number.isFinite(balanceUsd)) return json({ error: "تعذر قراءة رصيد Shihab. لم يتم تشغيل أي صوت بديل." }, 503);
+
+    const estimatedCost = text.length * 0.00003;
+    if (balanceUsd < estimatedCost + SAFETY_RESERVE_USD) {
+      return json({ error: "رصيد Shihab غير كافٍ لهذا الرد. لم يتم توليد الصوت أو التحويل إلى خدمة أخرى." }, 402);
+    }
+
+    // لا يوجد حد يومي/شهري داخلي؛ حدود الرصيد ومزود Shihab تظل سارية.
+    const speechResponse = await fetch("https://api.shihab.co.uk/v1/speak", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${SHIHAB_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ text, voice, dialect: "eg", format: "mp3", model: "shihab-tts-v1" }),
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(75000)]),
+    });
+
+    if (!speechResponse.ok) {
+      const providerError = await speechResponse.json().catch(() => ({}));
+      const status = speechResponse.status === 402 ? 402 : speechResponse.status === 429 ? 429 : 502;
+      return json({
+        error: status === 402
+          ? "انتهى رصيد Shihab. لم يتم شحن الرصيد أو التحويل إلى خدمة مدفوعة."
+          : status === 429
+            ? "Shihab مشغول حاليًا ورفض طلب نورهان (429). انتظر قليلًا ثم أعد المحاولة؛ لم يتم تشغيل صوت بديل."
+            : "Shihab لم يتمكن من توليد صوت نورهان. لم يتم تشغيل صوت بديل.",
+        providerCode: typeof providerError.code === "string" ? providerError.code : undefined,
+      }, status);
+    }
+
+    if (!speechResponse.body) return json({ error: "لم يصل ملف صوت من Shihab. لم يتم تشغيل صوت بديل." }, 502);
+    return new Response(speechResponse.body, {
+      status: 200,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": speechResponse.headers.get("content-type") || "audio/mpeg",
+        "Cache-Control": "no-store, no-transform",
+        "X-Toti-Voice": voice,
+        "X-Toti-Estimated-Cost-Usd": estimatedCost.toFixed(6),
+        "X-Request-Id": speechResponse.headers.get("x-request-id") || "",
+      },
+    });
   } catch (error) {
+    if (req.signal.aborted) return new Response(null, { status: 499 });
     console.error("toti-voice error:", error instanceof Error ? error.message : "unknown error");
     return json({ error: "تعذر تشغيل صوت نورهان من Shihab. لم يتم تشغيل صوت بديل." }, 500);
   }
