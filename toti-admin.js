@@ -251,6 +251,79 @@ async function handleCashDrawerCommand(question) {
   return true;
 }
 
+const moneyEGP = value => Number(value || 0).toLocaleString("ar-EG",{minimumFractionDigits:2,maximumFractionDigits:2})+" جنيه";
+
+async function handleStoreReadCommand(question) {
+  const q=String(question||"").trim();
+  const asksToRecord=/(سجل|سجلي|تسجيل|ضيف|ضيفي|اثبت|اثبتي|قيد|قيّدي)/i.test(q);
+  const mentionsDrawer=/(درج|الخزين|قبض|مقبوض|نقدي)/i.test(q);
+  if(asksToRecord&&mentionsDrawer)return null;
+
+  if(/(مخزون|رصيد الكتب|كمية الكتب|الكتب المتاحة|الكتب الناقصة|قربت تخلص|قربت تخلص)/i.test(q)) {
+    const {data,error}=await storeSupabase.from("Subjects")
+      .select("Name,Price,Stock,education,grade,category,is_active")
+      .eq("is_active",true).order("Name").limit(1000);
+    if(error)throw error;
+    const books=data||[];
+    const total=books.reduce((sum,row)=>sum+Math.max(0,Number(row.Stock)||0),0);
+    const low=books.filter(row=>Number(row.Stock||0)<=5);
+    const lines=low.slice(0,12).map(row=>row.Name+" — "+(row.education||"مرحلة غير محددة")+" — المتبقي "+(Number(row.Stock)||0)+" نسخة — السعر "+moneyEGP(row.Price));
+    return "راجعت مخزون الكتب النشطة من عمود Stock الأساسي.\nعدد الأصناف: "+books.length+"\nإجمالي النسخ المتاحة: "+total+"\nأصناف مخزونها 5 نسخ أو أقل: "+low.length+(lines.length?"\n"+lines.join("\n"):"\nلا توجد أصناف منخفضة المخزون ضمن حد 5 نسخ.");
+  }
+
+  if(/(المبالغ المتبقية|المديونية|المتأخرات|المبالغ المستحقة|تحصيل ناقص)/i.test(q)) {
+    const {data,error}=await storeSupabase.from("store_orders")
+      .select("id,customer_name,status,total,cash_received_total,created_at")
+      .eq("status","delivered").order("created_at",{ascending:false}).limit(1000);
+    if(error)throw error;
+    const pending=(data||[]).map(row=>({...row,remaining:Math.max(0,Number(row.total)-Number(row.cash_received_total||0))})).filter(row=>row.remaining>0.009);
+    const total=pending.reduce((sum,row)=>sum+row.remaining,0);
+    const lines=pending.slice(0,10).map(row=>"طلب "+String(row.id).slice(0,8)+" — "+(row.customer_name||"بدون اسم")+" — متبقٍ "+moneyEGP(row.remaining));
+    return "راجعت الطلبات المسلّمة فقط، وليس الطلبات المعلقة أو غير المسلّمة.\nعدد الطلبات التي بها مبالغ غير مسجلة كتحصيل: "+pending.length+"\nإجمالي المتبقي: "+moneyEGP(total)+(lines.length?"\n"+lines.join("\n"):"\nلا توجد مبالغ متبقية مسجلة على طلبات مسلّمة.");
+  }
+
+  if(/(رصيد الخزينة|حركة الخزينة|درج الخزينة|الخزينة كام|رصيد الدرج)/i.test(q)) {
+    const {data:sessions,error}=await storeSupabase.from("store_cash_drawer_sessions")
+      .select("id,opened_at,opening_balance,status").eq("status","open")
+      .order("opened_at",{ascending:false}).limit(1);
+    if(error)throw error;
+    if(!sessions?.length)return "لا توجد جلسة خزينة مفتوحة حاليًا.";
+    const session=sessions[0];
+    const {data:movements,error:movementError}=await storeSupabase.from("store_cash_drawer_movements")
+      .select("direction,amount,movement_type,description,created_at")
+      .eq("session_id",session.id).order("created_at",{ascending:false}).limit(1000);
+    if(movementError)throw movementError;
+    let balance=Number(session.opening_balance)||0;
+    for(const row of movements||[])balance+=(row.direction==="in"?1:-1)*Number(row.amount||0);
+    const incoming=(movements||[]).filter(x=>x.direction==="in").reduce((a,x)=>a+Number(x.amount||0),0);
+    const outgoing=(movements||[]).filter(x=>x.direction==="out").reduce((a,x)=>a+Number(x.amount||0),0);
+    return "ملخص جلسة الخزينة المفتوحة:\nرصيد بداية الجلسة: "+moneyEGP(session.opening_balance)+"\nإجمالي الداخل: "+moneyEGP(incoming)+"\nإجمالي الخارج: "+moneyEGP(outgoing)+"\nالرصيد الدفتري الحالي: "+moneyEGP(balance)+"\nعدد الحركات المقروءة: "+(movements||[]).length+". هذا رصيد دفتري وليس جردًا نقديًا فعليًا.";
+  }
+
+  if(/(الطلبات|طلبات اليوم|الطلبات الجديدة|أوردر|اوردر|الفواتير|آخر الطلبات)/i.test(q)) {
+    const {data,error}=await storeSupabase.from("store_orders")
+      .select("id,customer_name,status,payment_method,total,book_quantity,created_at")
+      .order("created_at",{ascending:false}).limit(12);
+    if(error)throw error;
+    if(!data?.length)return "لا توجد طلبات مسجلة حاليًا.";
+    const statusNames={pending_approval:"بانتظار المراجعة",approved:"معتمد",rejected:"مرفوض",delivered:"تم التسليم",cancelled:"ملغي"};
+    const lines=data.slice(0,8).map(row=>"طلب "+String(row.id).slice(0,8)+" — "+(statusNames[row.status]||row.status)+" — "+moneyEGP(row.total)+" — "+new Date(row.created_at).toLocaleDateString("ar-EG"));
+    return "أحدث الطلبات المسجلة (حتى 8 من أصل "+data.length+" طلب معروض):\n"+lines.join("\n")+"\nلم أغيّر أي حالة أو بيانات.";
+  }
+
+  if(/(قيمة الطلبات|إجمالي الطلبات|اجمالي الطلبات|المبيعات المسجلة|عدد الطلبات المعتمدة)/i.test(q)) {
+    const {data,error}=await storeSupabase.from("store_orders")
+      .select("status,total,book_quantity,cash_received_total").eq("status","approved").limit(5000);
+    if(error)throw error;
+    const rows=data||[];
+    const value=rows.reduce((sum,row)=>sum+Number(row.total||0),0);
+    const quantity=rows.reduce((sum,row)=>sum+Number(row.book_quantity||0),0);
+    const collected=rows.reduce((sum,row)=>sum+Number(row.cash_received_total||0),0);
+    return "ملخص الطلبات المعتمدة المسجلة:\nعدد الطلبات: "+rows.length+"\nقيمة الطلبات المعتمدة: "+moneyEGP(value)+"\nعدد النسخ المسجلة: "+quantity+"\nالمبالغ المسجلة كتحصيل نقدي: "+moneyEGP(collected)+"\nتنبيه: قيمة الطلبات المعتمدة ليست بالضرورة مبيعات محصلة أو طلبات مسلّمة.";
+  }
+  return null;
+}
+
 async function askToti(question) {
   if (busy || !question.trim()) return;
   // أوقف الميكروفون فور وصول الرسالة، سواء جاءت من الصوت أو الكتابة.
@@ -265,6 +338,8 @@ async function askToti(question) {
       if (deliveryCommand.reply) { addMessage(deliveryCommand.reply); speak(deliveryCommand.reply); }
       return;
     }
+    const storeReadReply = await handleStoreReadCommand(question);
+    if (storeReadReply) { pending.remove(); addMessage(storeReadReply); speak(storeReadReply); return; }
     if (await handleCashDrawerCommand(question)) { pending.remove(); return; }
     const data = await requestTotiChat(question);
     pending.remove(); addMessage(data.reply); speak(data.reply);
