@@ -378,13 +378,14 @@ function showTotiDirectives(rows) {
 
 async function handleTotiDirectiveCommand(question) {
   const q = String(question || "").trim();
-  if (/^(?:وريني|اعرضي|اعرض|عرض|قوليلي|ما هي|ايه|إيه)?\s*(?:كل\s*)?(?:التوجيهات|تعليمات توتي|ذاكرة توتي)(?:\s*(?:المحفوظة|عندي|بتاعتي))?[؟?!.، ]*$/i.test(q)) {
+  const command = q.replace(/^(?:يا\s+)?توتي[،: ]*/i, "").trim();
+  if (/^(?:وريني|اعرضي|اعرض|عرض|قوليلي|ما هي|ايه|إيه)?\s*(?:كل\s*)?(?:التوجيهات|تعليمات توتي|ذاكرة توتي)(?:\s*(?:المحفوظة|عندي|بتاعتي))?[؟?!.، ]*$/i.test(command)) {
     const rows = await loadTotiDirectives();
     showTotiDirectives(rows);
     return "أهو عرضت لك التوجيهات المحفوظة. تقدر تلغي أي توجيه من زر «إلغاء»، أو تطلب مني إلغاء توجيه برقم.";
   }
 
-  const removeMatch = q.match(/^(?:احذفي|امسحي|الغ[ىي]|ألغ[ىي]|أوقفي)\s+(?:التوجيه|التعليمة)\s+(?:رقم\s*)?(\d+)$/i);
+  const removeMatch = command.match(/^(?:احذفي|امسحي|الغ[ىي]|ألغ[ىي]|أوقفي)\s+(?:التوجيه|التعليمة)\s+(?:رقم\s*)?(\d+)$/i);
   if (removeMatch) {
     const rows = await loadTotiDirectives();
     const index = Number(removeMatch[1]) - 1;
@@ -399,13 +400,16 @@ async function handleTotiDirectiveCommand(question) {
     return "حاضر، ألغيت التوجيه رقم " + removeMatch[1] + " من ذاكرتي.";
   }
 
-  const saveMatch = q.match(/^(?:افتكري|احفظي|سجلي كتوجيه|خلي بالك|من دلوقتي|من الآن|دايمًا|دائماً|عايزك دايمًا|عايزك دائمًا|ما تعمليش|ماتعمليش|ما تعمليش كده|ماتعمليش كده)\s*[:،-]?\s*(.+)$/i);
+  const saveMatch = command.match(/^(?:افتكري|احفظي|سجلي كتوجيه|خلي بالك|من دلوقتي|من الآن|من النهارده|دايمًا|دائماً|عايزك دايمًا|عايزك دائمًا|ما تعمليش|ماتعمليش|ما تبعتيش|ماتبعتیش|ما ترسليش|ماترسليش|ما تسجليش|ماتسجليش|ما تعدليش|ماتعدليش|ما تغيريش|ماتغيريش|ما تلمسيش|ماتلمسيش)\s*[:،-]?\s*(.+)$/i);
   if (!saveMatch) return null;
   const instruction = saveMatch[1].trim().replace(/[.!؟?]+$/, "");
   if (instruction.length < 3 || instruction.length > 500) {
     return "التوجيه لازم يكون واضحًا، وطوله من 3 إلى 500 حرف.";
   }
-  if (/(كلمة السر|كلمة المرور|رمز\s*pin|كود التحقق|مفتاح\s*api|access[_ -]?token|refresh[_ -]?token|password|secret|api[_ -]?key)/i.test(instruction)) {
+  if (/(كلمة السر|كلمة المرور|رمز\s*pin|كود التحقق|مفتاح\s*api|access[_ -]?token|refresh[_ -]?token|password|secret|api[_ -]?key)/i.test(instruction)
+    || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(instruction)
+    || /(?:\+?20)?0?1[0125]\d{8}/.test(instruction.replace(/[\s().-]/g, ""))
+    || /\d{14}/.test(instruction.replace(/[\s().-]/g, ""))) {
     return "مش هاحفظ كلمات مرور أو أرقام PIN أو رموز تحقق أو مفاتيح سرية. دي تفضل خارج ذاكرة توتي حفاظًا على أمان المتجر.";
   }
   if (!confirm("أحفظ التوجيه ده في ذاكرة توتي الدائمة؟\n\n" + instruction)) {
