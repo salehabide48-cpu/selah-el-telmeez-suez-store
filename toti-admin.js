@@ -300,7 +300,7 @@ async function handleStoreReadCommand(question) {
     return "ملخص جلسة الخزينة المفتوحة:\nرصيد بداية الجلسة: "+moneyEGP(session.opening_balance)+"\nإجمالي الداخل: "+moneyEGP(incoming)+"\nإجمالي الخارج: "+moneyEGP(outgoing)+"\nالرصيد الدفتري الحالي: "+moneyEGP(balance)+"\nعدد الحركات المقروءة: "+(movements||[]).length+". هذا رصيد دفتري وليس جردًا نقديًا فعليًا.";
   }
 
-  if(/(الطلبات|طلبات اليوم|الطلبات الجديدة|أوردر|اوردر|الفواتير|آخر الطلبات)/i.test(q)) {
+  if(/(الطلبات|طلبات اليوم|الطلبات الجديدة|أوردر|اوردر|الفواتير|آخر الطلبات)/i.test(q) && !/(قيمة الطلبات|إجمالي الطلبات|اجمالي الطلبات|المبيعات المسجلة|عدد الطلبات المعتمدة)/i.test(q)) {
     const {data,error}=await storeSupabase.from("store_orders")
       .select("id,customer_name,status,payment_method,total,book_quantity,created_at")
       .order("created_at",{ascending:false}).limit(12);
