@@ -1,4 +1,4 @@
-import { storeSupabase, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./store-api.js?v=20261221-toti-stream-v1";
+import { storeSupabase, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./store-api.js?v=20261223-toti-audio-interrupt-v4";
 
 const $ = (selector) => document.querySelector(selector);
 const toggle = $("#aiAssistantToggle");
@@ -40,56 +40,79 @@ norhanVoiceButton?.setAttribute("aria-pressed", "true");
 sayStatus("الصوت الوحيد لتوتي: نورهان من تطبيق Shihab.");
 let remoteTotiAudio = null;
 let remoteTotiAbortController = null;
-function finishRemoteAudio() {
-  if (remoteTotiAbortController) { remoteTotiAbortController.abort(); remoteTotiAbortController = null; }
-  if (remoteTotiAudio) {
-    const old = remoteTotiAudio;
-    remoteTotiAudio = null;
-    old.pause();
-    if (old.dataset.objectUrl) URL.revokeObjectURL(old.dataset.objectUrl);
+let speechGeneration = 0;
+
+function disposeTotiAudio(audio) {
+  if (!audio) return;
+  audio.pause();
+  audio.removeAttribute("src");
+  try { audio.load(); } catch (_) {}
+  const url = audio.dataset.objectUrl;
+  if (url) {
+    URL.revokeObjectURL(url);
+    delete audio.dataset.objectUrl;
   }
+}
+
+function stopTotiSpeech() {
+  // Invalidate every pending fetch/blob/play continuation before stopping media.
+  speechGeneration += 1;
+  if (remoteTotiAbortController) {
+    remoteTotiAbortController.abort();
+    remoteTotiAbortController = null;
+  }
+  const audio = remoteTotiAudio;
+  remoteTotiAudio = null;
+  disposeTotiAudio(audio);
   speaking = false;
 }
-async function playTotiAudioStream(response) {
-  // Buffer the complete MP3 before playback. This avoids MediaSource underruns
-  // that can make speech pause or stop halfway through on mobile browsers.
+
+async function playTotiAudioStream(response, generation) {
   const blob = await response.blob();
+  if (generation !== speechGeneration) return;
   if (!blob.size) throw new Error("لم يصل ملف صوت نورهان كاملًا.");
   const url = URL.createObjectURL(blob);
   const audio = new Audio(url);
   audio.preload = "auto";
   audio.dataset.objectUrl = url;
   remoteTotiAudio = audio;
-  audio.onended = finishRemoteAudio;
+  const finish = () => {
+    if (remoteTotiAudio === audio) remoteTotiAudio = null;
+    disposeTotiAudio(audio);
+    if (generation === speechGeneration) speaking = false;
+  };
+  audio.onended = finish;
   audio.onerror = () => {
-    finishRemoteAudio();
-    sayStatus("انقطع تشغيل ملف صوت نورهان. جرّب إعادة تشغيل الجملة.");
+    finish();
+    if (generation === speechGeneration) sayStatus("انقطع تشغيل ملف صوت نورهان من Shihab. جرّب إعادة تشغيل الجملة.");
   };
   sayStatus("توتي بتتكلم بصوت نورهان… اضغط التسجيل لمقاطعتها والتحدث.");
-  await audio.play();
-}
-
-function stopTotiSpeech() {
-  if (remoteTotiAbortController) { remoteTotiAbortController.abort(); remoteTotiAbortController = null; }
-  if (remoteTotiAudio) {
-    const previousAudio = remoteTotiAudio;
-    remoteTotiAudio = null;
-    previousAudio.pause();
-    if (previousAudio.dataset.objectUrl) URL.revokeObjectURL(previousAudio.dataset.objectUrl);
+  try {
+    await audio.play();
+  } catch (error) {
+    finish();
+    throw error;
   }
-  speaking = false;
+  // A tap on the microphone can happen while play() is still resolving.
+  if (generation !== speechGeneration) {
+    if (remoteTotiAudio === audio) remoteTotiAudio = null;
+    disposeTotiAudio(audio);
+  }
 }
 
 async function speak(text) {
   if (!text) return;
   stopTotiSpeech();
+  const generation = speechGeneration;
+  const controller = new AbortController();
+  remoteTotiAbortController = controller;
   speaking = true;
   stopListening();
   try {
     sayStatus("توتي بتحضّر صوت نورهان من Shihab…");
     const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
+    if (generation !== speechGeneration) return;
     if (sessionError || !session?.access_token) throw new Error("انتهت جلسة المدير. سجّل الدخول مرة أخرى.");
-    remoteTotiAbortController = new AbortController();
     const response = await fetch(`${SUPABASE_URL}/functions/v1/toti-voice`, {
       method: "POST",
       headers: {
@@ -98,8 +121,9 @@ async function speak(text) {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({ text: String(text).slice(0, 1000), voice: "eg-f3" }),
-      signal: AbortSignal.any([remoteTotiAbortController.signal, AbortSignal.timeout(90000)])
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(90000)])
     });
+    if (generation !== speechGeneration) return;
     if (!response.ok) {
       let detail = "تعذر توليد صوت نورهان من Shihab.";
       try {
@@ -108,11 +132,13 @@ async function speak(text) {
       } catch (_) {}
       throw new Error(detail);
     }
-    await playTotiAudioStream(response);
+    await playTotiAudioStream(response, generation);
   } catch (error) {
-    finishRemoteAudio();
+    if (generation !== speechGeneration || error?.name === "AbortError") return;
     speaking = false;
-    sayStatus((error?.message || "تعذر تشغيل صوت نورهان من Shihab.") + " لن يتم تشغيل أي صوت بديل.");
+    sayStatus((error?.message || "تعذر تشغيل صوت نورهان من Shihab.") + " لم يتم تشغيل أي صوت بديل.");
+  } finally {
+    if (remoteTotiAbortController === controller) remoteTotiAbortController = null;
   }
 }
 window.addEventListener("toti:cash-reminder", event => {
@@ -222,7 +248,7 @@ let recognitionActive = false;
 async function startListening() {
   // The microphone button is also an explicit "interrupt Toti and listen" action.
   // Never capture the user's speech over Norhan's playback.
-  if (speaking || remoteTotiAudio) stopTotiSpeech();
+  stopTotiSpeech();
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
     sayStatus("متصفحك لا يدعم خدمة التعرف الصوتي. جرّب Chrome المحدّث.");
