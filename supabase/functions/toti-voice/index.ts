@@ -57,10 +57,13 @@ Deno.serve(async (req: Request) => {
     if (!text || text.length > MAX_TEXT_CHARS) return json({ error: "النص المطلوب نطقه يجب ألا يتجاوز 1000 حرف." }, 400);
     if (!ALLOWED_VOICES.has(voice)) return json({ error: "الصوت المختار غير مسموح." }, 400);
 
+    const balanceStartedAt = performance.now();
     const balanceResponse = await fetch("https://api.shihab.co.uk/v1/balance", {
       headers: { Authorization: `Bearer ${SHIHAB_API_KEY}` },
       signal: AbortSignal.any([req.signal, AbortSignal.timeout(12000)]),
     });
+    const balanceMs = Math.round(performance.now() - balanceStartedAt);
+    console.info("toti-voice balance check:", JSON.stringify({ status: balanceResponse.status, duration_ms: balanceMs }));
     if (!balanceResponse.ok) {
       console.error("Shihab balance check failed:", balanceResponse.status);
       return json({ error: "تعذر التحقق من رصيد Shihab. لم يتم تشغيل أي صوت بديل." }, 503);
@@ -75,12 +78,15 @@ Deno.serve(async (req: Request) => {
     }
 
     // لا يوجد حد يومي/شهري داخلي؛ حدود الرصيد ومزود Shihab تظل سارية.
+    const speechStartedAt = performance.now();
     const speechResponse = await fetch("https://api.shihab.co.uk/v1/speak", {
       method: "POST",
       headers: { Authorization: `Bearer ${SHIHAB_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({ text, voice, dialect: "eg", format: "mp3", model: "shihab-tts-v1" }),
       signal: AbortSignal.any([req.signal, AbortSignal.timeout(75000)]),
     });
+    const speechMs = Math.round(performance.now() - speechStartedAt);
+    console.info("toti-voice speech response:", JSON.stringify({ status: speechResponse.status, duration_ms: speechMs, request_id: speechResponse.headers.get("x-request-id") || null }));
 
     if (!speechResponse.ok) {
       const providerError = await speechResponse.json().catch(() => ({}));
@@ -104,6 +110,7 @@ Deno.serve(async (req: Request) => {
         "Cache-Control": "no-store, no-transform",
         "X-Toti-Voice": voice,
         "X-Toti-Estimated-Cost-Usd": estimatedCost.toFixed(6),
+        "Server-Timing": `shihab_balance;dur=${balanceMs}, shihab_speak;dur=${speechMs}`,
         "X-Request-Id": speechResponse.headers.get("x-request-id") || "",
       },
     });
