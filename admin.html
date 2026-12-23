@@ -101,16 +101,19 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   <div class="ai-assistant-head"><div><strong>توتي</strong><small>مساعدة المدير – سلاح التلميذ</small></div><button id="aiAssistantClose" class="icon-btn" type="button" aria-label="إغلاق توتي">×</button></div>
   <div id="aiAssistantMessages" class="ai-assistant-messages" aria-live="polite"></div>
   <div class="ai-assistant-voice">
-    <label for="aiAssistantVoice">صوت توتي</label>
-    <select id="aiAssistantVoice" aria-label="صوت توتي الثابت" disabled><option value="shihab:eg-f3">نورهان — الصوت المصري الثابت</option></select>
+    <label>اختار صوت توتي</label>
+    <div class="ai-assistant-voice-options" role="group" aria-label="اختيار صوت توتي">
+      <button id="aiAssistantVoiceNorhan" type="button" class="btn secondary" aria-pressed="false">نورهان — الصوت المصري</button>
+      <button id="aiAssistantVoiceYasmin" type="button" class="btn secondary" aria-pressed="false">ياسمين — صوت الجهاز</button>
+    </div>
     <button id="aiAssistantReplayGreeting" type="button" class="btn secondary">اسمع ترحيب توتي</button>
     <button id="aiAssistantMic" type="button">ابدأ المحادثة الصوتية</button>
     <button id="aiAssistantMicStop" type="button" hidden>إيقاف الاستماع</button>
-    <small id="aiAssistantVoiceStatus" role="status">توتي تستخدم صوت نورهان المصري فقط. عند تعذر توليد الصوت سيظل الرد النصي ظاهرًا دون التحويل إلى صوت آخر. صوتك المسجل لا يُرسل لخدمة توليد الصوت.</small>
+    <small id="aiAssistantVoiceStatus" role="status">اختَر نورهان أو ياسمين يدويًا. لا يتم التحويل بين الصوتين تلقائيًا ولا يعملان معًا. صوتك المسجل لا يُرسل لخدمة توليد الصوت.</small>
   </div>
   <form id="aiAssistantForm" class="ai-assistant-form">
     <input id="aiAssistantInput" type="text" autocomplete="off" placeholder="اسأل توتي عن المتجر…">
     <button class="btn primary" type="submit">إرسال</button>
   </form>
 </aside>
-</section><div class="admin-actions"><button class="btn secondary" id="exportData">تصدير نسخة بيانات JSON</button><button class="btn secondary" id="resetData">إعادة بيانات الكتب الأصلية</button></div></main><script src="banner-media.js"></script><script src="admin.js?v=20261221-admin-zoom-fix-v3"></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script><script type="module" src="primary-deliveries.js?v=20261221-primary-deliveries-v5"></script><script type="module" src="toti-admin.js?v=20261221-toti-gemini-launch-v5"></script></body></html>
+</section><div class="admin-actions"><button class="btn secondary" id="exportData">تصدير نسخة بيانات JSON</button><button class="btn secondary" id="resetData">إعادة بيانات الكتب الأصلية</button></div></main><script src="banner-media.js"></script><script src="admin.js?v=20261221-admin-zoom-fix-v3"></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script><script type="module" src="primary-deliveries.js?v=20261221-primary-deliveries-v5"></script><script type="module" src="toti-admin.js?v=20261223-toti-dual-voice-v1"></script></body></html>
