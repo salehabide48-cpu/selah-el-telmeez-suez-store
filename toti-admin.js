@@ -51,72 +51,22 @@ function finishRemoteAudio() {
   speaking = false;
 }
 async function playTotiAudioStream(response) {
-  let playbackError = null;
-  if (!response.body || !window.MediaSource || !MediaSource.isTypeSupported("audio/mpeg")) {
-    const blob = await response.blob();
-    if (!blob.size) throw new Error("لم يصل ملف صوت نورهان.");
-    const url = URL.createObjectURL(blob);
-    const audio = new Audio(url);
-    audio.dataset.objectUrl = url;
-    remoteTotiAudio = audio;
-    audio.onended = finishRemoteAudio;
-    audio.onerror = finishRemoteAudio;
-    sayStatus("توتي بتتكلم بصوت نورهان.");
-    await audio.play();
-    return;
-  }
-  const mediaSource = new MediaSource();
-  const url = URL.createObjectURL(mediaSource);
-  const audio = new Audio();
+  // Buffer the complete MP3 before playback. This avoids MediaSource underruns
+  // that can make speech pause or stop halfway through on mobile browsers.
+  const blob = await response.blob();
+  if (!blob.size) throw new Error("لم يصل ملف صوت نورهان كاملًا.");
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio(url);
   audio.preload = "auto";
-  audio.src = url;
   audio.dataset.objectUrl = url;
   remoteTotiAudio = audio;
   audio.onended = finishRemoteAudio;
-  audio.onerror = finishRemoteAudio;
-  await new Promise((resolve, reject) => {
-    mediaSource.addEventListener("sourceopen", resolve, { once: true });
-    mediaSource.addEventListener("error", () => reject(new Error("تعذر فتح بث الصوت.")), { once: true });
-  });
-  const sourceBuffer = mediaSource.addSourceBuffer("audio/mpeg");
-  const reader = response.body.getReader();
-  let firstChunk = true;
-  let receivedBytes = 0;
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (!value?.byteLength) continue;
-      receivedBytes += value.byteLength;
-      await new Promise((resolve, reject) => {
-        const onUpdate = () => { cleanup(); resolve(); };
-        const onError = () => { cleanup(); reject(new Error("تعذر تجهيز جزء من الصوت.")); };
-        const cleanup = () => {
-          sourceBuffer.removeEventListener("updateend", onUpdate);
-          sourceBuffer.removeEventListener("error", onError);
-        };
-        sourceBuffer.addEventListener("updateend", onUpdate, { once: true });
-        sourceBuffer.addEventListener("error", onError, { once: true });
-        try { sourceBuffer.appendBuffer(value); }
-        catch (error) { cleanup(); reject(error); }
-      });
-      if (firstChunk) {
-        firstChunk = false;
-        sayStatus("وصل أول جزء من صوت نورهان؛ جاري تشغيله واستقبال بقية الصوت…");
-        // Do not block the reader on audio.play(): some mobile browsers resolve
-        // this promise only after more media data is buffered. Keep appending
-        // incoming chunks while playback is starting.
-        const playback = audio.play();
-        playback.catch(error => { playbackError = error; });
-      }
-    }
-    if (!receivedBytes) throw new Error("وصل بث صوتي فارغ.");
-    if (mediaSource.readyState === "open") mediaSource.endOfStream();
-    if (playbackError) throw playbackError;
-  } catch (error) {
-    try { await reader.cancel(); } catch (_) {}
-    throw error;
-  }
+  audio.onerror = () => {
+    finishRemoteAudio();
+    sayStatus("انقطع تشغيل ملف صوت نورهان. جرّب إعادة تشغيل الجملة.");
+  };
+  sayStatus("توتي بتتكلم بصوت نورهان… اضغط التسجيل لمقاطعتها والتحدث.");
+  await audio.play();
 }
 
 function stopTotiSpeech() {
@@ -148,7 +98,7 @@ async function speak(text) {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({ text: String(text).slice(0, 1000), voice: "eg-f3" }),
-      signal: AbortSignal.any([remoteTotiAbortController.signal, AbortSignal.timeout(35000)])
+      signal: AbortSignal.any([remoteTotiAbortController.signal, AbortSignal.timeout(90000)])
     });
     if (!response.ok) {
       let detail = "تعذر توليد صوت نورهان من Shihab.";
@@ -270,6 +220,9 @@ function stopListening() {
 let recognitionActive = false;
 
 async function startListening() {
+  // The microphone button is also an explicit "interrupt Toti and listen" action.
+  // Never capture the user's speech over Norhan's playback.
+  if (speaking || remoteTotiAudio) stopTotiSpeech();
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
     sayStatus("متصفحك لا يدعم خدمة التعرف الصوتي. جرّب Chrome المحدّث.");
