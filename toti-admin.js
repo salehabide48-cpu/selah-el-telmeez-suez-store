@@ -25,6 +25,46 @@ function addMessage(text, user = false) {
   messages?.append(item);
   if (messages) messages.scrollTop = messages.scrollHeight;
 }
+const CHAT_TIMEOUT_MS = 35000;
+
+async function requestTotiChat(message) {
+  const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
+  if (sessionError || !session?.access_token) {
+    throw new Error("انتهت جلسة المدير. سجّل الدخول مرة أخرى.");
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${SUPABASE_URL}/functions/v1/toti-chat`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${session.access_token}`,
+        "apikey": SUPABASE_PUBLISHABLE_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ message }),
+      signal: controller.signal
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(typeof payload?.error === "string"
+        ? payload.error
+        : "تعذر الحصول على رد من توتي (HTTP " + response.status + ").");
+    }
+    if (!payload?.reply || typeof payload.reply !== "string") {
+      throw new Error(payload?.error || "لم يصل رد نصي من توتي.");
+    }
+    return payload;
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error("توتي لم تُكمل الرد خلال 35 ثانية. أوقفت الانتظار؛ جرّب سؤالًا أقصر أو أعد المحاولة.");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
 async function isAuthorizedAdmin() {
   const { data: { session }, error } = await storeSupabase.auth.getSession();
   if (error || !session?.access_token) return false;
@@ -226,9 +266,7 @@ async function askToti(question) {
       return;
     }
     if (await handleCashDrawerCommand(question)) { pending.remove(); return; }
-    const { data, error } = await storeSupabase.functions.invoke("toti-chat", { body: { message: question } });
-    if (error) throw error;
-    if (!data?.reply || typeof data.reply !== "string") throw new Error(data?.error || "لم يصل رد من توتي.");
+    const data = await requestTotiChat(question);
     pending.remove(); addMessage(data.reply); speak(data.reply);
   } catch (error) {
     let message = error?.message || "تعذر الاتصال بتوتي.";
@@ -368,18 +406,7 @@ geminiTestButton?.addEventListener("click", async () => {
     addMessage(greeting);
     speak(greeting);
 
-    const { data, error } = await storeSupabase.functions.invoke("toti-chat", {
-      body: { message: "اختبار اتصال توتي. أجيبي بجملة قصيرة تؤكد نجاح الاختبار." }
-    });
-    if (error) {
-      let message = error.message || "تعذر الوصول إلى وظيفة توتي.";
-      try {
-        const payload = await error.context?.clone?.().json();
-        if (typeof payload?.error === "string") message = payload.error;
-      } catch (_) {}
-      throw new Error(message);
-    }
-    if (!data?.reply) throw new Error(data?.error || "لم يصل رد من Gemini.");
+    const data = await requestTotiChat("اختبار اتصال توتي. أجيبي بجملة قصيرة تؤكد نجاح الاختبار.");
     const success = "اتصال Gemini ناجح. " + (data.model ? "النموذج: " + data.model : "");
     if (geminiConnectionStatus) geminiConnectionStatus.textContent = success;
     addMessage("نتيجة اختبار Gemini: " + data.reply);
