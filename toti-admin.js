@@ -68,10 +68,15 @@ function stopTotiSpeech() {
 }
 
 async function playTotiAudioStream(response, generation) {
-  sayStatus("وصل رد Shihab. جاري استلام ملف صوت نورهان…");
+  const serverTiming = response.headers.get("Server-Timing") || "";
+  const timingNote = serverTiming ? " (قياس Shihab: " + serverTiming + ")" : "";
+  sayStatus("وصل رد Shihab. جاري استلام ملف صوت نورهان…" + timingNote);
+  const downloadStartedAt = performance.now();
   const blob = await response.blob();
+  const downloadMs = Math.round(performance.now() - downloadStartedAt);
   if (generation !== speechGeneration) return;
   if (!blob.size) throw new Error("لم يصل ملف صوت نورهان كاملًا.");
+  sayStatus("اكتمل استلام ملف نورهان (" + (blob.size / 1024).toFixed(1) + " كيلوبايت) خلال " + (downloadMs / 1000).toFixed(1) + " ثانية. جاري التشغيل…");
   const url = URL.createObjectURL(blob);
   const audio = new Audio(url);
   audio.preload = "auto";
@@ -126,7 +131,7 @@ async function speak(text) {
     });
     if (generation !== speechGeneration) return;
     if (!response.ok) {
-      let detail = "تعذر توليد صوت نورهان من Shihab.";
+      let detail = response.status === 429 ? "Shihab رفض الطلب مؤقتًا بسبب ضغط الاستخدام (429). انتظر قليلًا ثم أعد المحاولة." : "تعذر توليد صوت نورهان من Shihab.";
       try {
         const payload = await response.clone().json();
         if (typeof payload?.error === "string") detail = payload.error;
@@ -137,7 +142,8 @@ async function speak(text) {
   } catch (error) {
     if (generation !== speechGeneration || error?.name === "AbortError") return;
     speaking = false;
-    sayStatus((error?.message || "تعذر تشغيل صوت نورهان من Shihab.") + " لم يتم تشغيل أي صوت بديل.");
+    const detail = error?.name === "TimeoutError" ? "انتهت مهلة انتظار نورهان من Shihab بعد 90 ثانية. لم يصل ملف الصوت كاملًا." : (error?.message || "تعذر تشغيل صوت نورهان من Shihab.");
+    sayStatus(detail + " لم يتم تشغيل أي صوت بديل.");
   } finally {
     if (remoteTotiAbortController === controller) remoteTotiAbortController = null;
   }
@@ -146,7 +152,7 @@ window.addEventListener("toti:cash-reminder", event => {
   const detail=event.detail||{};
   const orders=Array.isArray(detail.orders)?detail.orders:[];
   const message=orders.length
-    ? `تنبيه يا فندم: عندك ${detail.count||orders.length} طلب نقدي تم تسليمه ولم يُسجل قبضه في درج الخزينة. ${orders.join("؛ ")}. راجع هل استلمت المبالغ فعلًا، ولا تسجل أي مبلغ إلا بعد تأكيدك.`
+    ? `تنبيه: عندك ${detail.count||orders.length} طلب نقدي تم تسليمه ولم يُسجل قبضه في درج الخزينة. ${orders.join("؛ ")}. راجع هل استلمت المبالغ فعلًا، ولا تسجل أي مبلغ إلا بعد تأكيدك.`
     : "تنبيه: توجد طلبات نقدية تم تسليمها وتحتاج مراجعة تسجيل المقبوض في درج الخزينة.";
   addMessage(message);
   toggle?.classList.add("has-alert");
@@ -156,7 +162,7 @@ window.addEventListener("toti:cash-reminder", event => {
 
 window.addEventListener("toti:survey-complaint", event => {
   const c = event.detail || {};
-  const message = `تنبيه يا فندم: وصلت شكوى جديدة من المدرس ${c.teacherName || "بدون اسم"}، رقم التليفون ${c.teacherPhone || "غير مسجل"}، التقييم ${c.rating || ""} من 5. الملاحظة: ${c.comment || "لا توجد ملاحظة"}`;
+  const message = `تنبيه: وصلت شكوى جديدة من المدرس ${c.teacherName || "بدون اسم"}، رقم التليفون ${c.teacherPhone || "غير مسجل"}، التقييم ${c.rating || ""} من 5. الملاحظة: ${c.comment || "لا توجد ملاحظة"}`;
   addMessage(message);
   toggle?.classList.add("has-alert");
   toggle?.setAttribute("aria-label", "توتي — توجد شكوى جديدة");
