@@ -34,29 +34,10 @@ async function isAuthorizedAdmin() {
   ]);
   return !adminError && !mfaError && admin === true && mfa === true;
 }
-const VOICE_STORAGE_KEY = "selah_toti_voice_name";
 const NORHAN_VOICE = "norhan";
-const YASMIN_VOICE = "yasmin";
 const norhanVoiceButton = $("#aiAssistantVoiceNorhan");
-const yasminVoiceButton = $("#aiAssistantVoiceYasmin");
-let selectedTotiVoice = YASMIN_VOICE;
-try {
-  const savedVoice = localStorage.getItem(VOICE_STORAGE_KEY);
-  if (savedVoice === NORHAN_VOICE || savedVoice === YASMIN_VOICE) selectedTotiVoice = savedVoice;
-} catch (_) {}
-function setTotiVoice(mode) {
-  if (mode !== NORHAN_VOICE && mode !== YASMIN_VOICE) return;
-  selectedTotiVoice = mode;
-  try { localStorage.setItem(VOICE_STORAGE_KEY, mode); } catch (_) {}
-  norhanVoiceButton?.setAttribute("aria-pressed", String(mode === NORHAN_VOICE));
-  yasminVoiceButton?.setAttribute("aria-pressed", String(mode === YASMIN_VOICE));
-  sayStatus(mode === NORHAN_VOICE
-    ? "الصوت المختار: نورهان — الصوت المصري من Shihab. لا يوجد تحويل تلقائي لصوت الجهاز."
-    : "الصوت المختار: ياسمين — صوت الجهاز المحلي. لا يتم استدعاء Shihab.");
-}
-norhanVoiceButton?.addEventListener("click", () => setTotiVoice(NORHAN_VOICE));
-yasminVoiceButton?.addEventListener("click", () => setTotiVoice(YASMIN_VOICE));
-setTotiVoice(selectedTotiVoice);
+norhanVoiceButton?.setAttribute("aria-pressed", "true");
+sayStatus("الصوت الوحيد لتوتي: نورهان من تطبيق Shihab.");
 let remoteTotiAudio = null;
 let remoteTotiAbortController = null;
 function finishRemoteAudio() {
@@ -139,7 +120,6 @@ async function playTotiAudioStream(response) {
 }
 
 function stopTotiSpeech() {
-  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   if (remoteTotiAbortController) { remoteTotiAbortController.abort(); remoteTotiAbortController = null; }
   if (remoteTotiAudio) {
     const previousAudio = remoteTotiAudio;
@@ -155,39 +135,6 @@ async function speak(text) {
   stopTotiSpeech();
   speaking = true;
   stopListening();
-
-  if (selectedTotiVoice === YASMIN_VOICE) {
-    if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
-      speaking = false;
-      sayStatus("ياسمين غير متاحة: متصفح الجهاز لا يدعم النطق المحلي. اختَر نورهان يدويًا إذا أردت.");
-      return;
-    }
-    try {
-      const utterance = new SpeechSynthesisUtterance(String(text));
-      const voices = window.speechSynthesis.getVoices();
-      const yasmin = voices.find(voice => /yasmin|ياسمين/i.test(voice.name));
-      const egyptianArabic = voices.find(voice => /ar[-_]EG/i.test(voice.lang));
-      const anyArabic = voices.find(voice => /^ar([_-]|$)/i.test(voice.lang));
-      utterance.voice = yasmin || egyptianArabic || anyArabic || null;
-      utterance.lang = utterance.voice?.lang || "ar-EG";
-      utterance.rate = 0.95;
-      utterance.pitch = 1.05;
-      utterance.onstart = () => sayStatus(yasmin
-        ? "توتي بتتكلم بصوت ياسمين."
-        : "توتي بتتكلم بصوت الجهاز المحلي المتاح؛ لم يظهر صوت باسم ياسمين على الجهاز.");
-      utterance.onend = () => { speaking = false; };
-      utterance.onerror = event => {
-        speaking = false;
-        sayStatus("تعذر تشغيل ياسمين على الجهاز: " + (event?.error || "خطأ في محرك النطق المحلي") + ". جرّب اختيار نورهان يدويًا.");
-      };
-      window.speechSynthesis.speak(utterance);
-    } catch (error) {
-      speaking = false;
-      sayStatus("تعذر تشغيل صوت الجهاز: " + (error?.message || "خطأ غير معروف") + ". يمكنك اختيار نورهان يدويًا.");
-    }
-    return;
-  }
-
   try {
     sayStatus("توتي بتحضّر صوت نورهان من Shihab…");
     const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
@@ -209,13 +156,13 @@ async function speak(text) {
         const payload = await response.clone().json();
         if (typeof payload?.error === "string") detail = payload.error;
       } catch (_) {}
-      throw new Error(detail + " — لم يتم تشغيل صوت الجهاز تلقائيًا. يمكنك اختيار ياسمين يدويًا.");
+      throw new Error(detail);
     }
     await playTotiAudioStream(response);
   } catch (error) {
     finishRemoteAudio();
     speaking = false;
-    sayStatus((error?.message || "تعذر تشغيل صوت نورهان.") + " يمكنك اختيار ياسمين يدويًا.");
+    sayStatus((error?.message || "تعذر تشغيل صوت نورهان من Shihab.") + " لن يتم تشغيل أي صوت بديل.");
   }
 }
 window.addEventListener("toti:cash-reminder", event => {
