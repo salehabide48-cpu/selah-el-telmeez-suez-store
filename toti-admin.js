@@ -355,12 +355,21 @@ async function startListening() {
   }
 }
 
+const TOTI_GREETING = "أهلًا بك، أنا توتي. أقدر أساعدك في الاستعلام عن المتجر والتقارير. لن أنفذ تغييرات أو معاملات دون موافقة منفصلة.";
+let totiGreetingShown = false;
+const replayGreetingButton = $("#aiAssistantReplayGreeting");
+replayGreetingButton?.addEventListener("click", () => speak(TOTI_GREETING));
+
 toggle?.addEventListener("click", async () => {
   if (!await isAuthorizedAdmin()) { addMessage("افتح توتي بعد إكمال تسجيل الدخول والتحقق بالبصمة."); return; }
   const open = panel.classList.toggle("open");
   toggle.setAttribute("aria-expanded", String(open));
   panel.setAttribute("aria-hidden", String(!open));
-  if (open && !messages?.children.length) addMessage("أهلًا بك، أنا توتي. أقدر أساعدك في الاستعلام عن المتجر والتقارير. لن أنفذ تغييرات أو معاملات دون موافقة منفصلة.");
+  if (open && !totiGreetingShown) {
+    totiGreetingShown = true;
+    addMessage(TOTI_GREETING);
+    speak(TOTI_GREETING);
+  }
 });
 $("#aiAssistantClose")?.addEventListener("click", () => {
   stopListening();
