@@ -276,7 +276,7 @@ async function askToti(question) {
         if (typeof payload?.error === "string") message = payload.error;
       }
     } catch (_) {}
-    pending.remove(); addMessage(message);
+    pending.remove(); addMessage(message); speak(message);
   } finally {
     busy = false;
   }
