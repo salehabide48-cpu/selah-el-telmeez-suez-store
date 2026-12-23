@@ -165,7 +165,7 @@ async function handleCommand(question){
  if(!authorized)return {handled:false};
  const q=clean(question);
  const historyIntent=/(سجل|تاريخ|تفاصيل).*(استلام|تسليم)|(استلم|استلمت|تسلم).*(ايه|إيه|ماذا|امتى|متى)/.test(q);
- const lookupIntent=/(ابحث|دور|هات|اعرض|بيانات|مين|رقم).*(مدرس|المدرس|أستاذ|استاذ|مدرسة)/.test(q)||/(رقم|تليفون|هاتف).*(مدرس|أستاذ)/.test(q);
+ const lookupIntent=/(ابحث|دور|هات|اعرض|بيانات|مين|رقم|اسم).*(مدرس|المدرس|أستاذ|استاذ|مدرسة)/.test(q)||/(رقم|تليفون|هاتف|بيانات|اسم).*(مدرس|أستاذ)/.test(q);
  const summaryIntent=/(إجمالي|اجمالي|ملخص|تقرير|عدد).*(التسليم|التسليمات|الاستلام|المدرسين)/.test(q);
  if(historyIntent)return await teacherHistory(q);
  if(lookupIntent)return await findTeacher(q);
