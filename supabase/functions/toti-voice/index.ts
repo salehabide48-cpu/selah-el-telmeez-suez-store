@@ -14,6 +14,7 @@ const corsHeaders = {
   "Access-Control-Allow-Origin": WEB_ORIGIN,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Expose-Headers": "Server-Timing, X-Request-Id",
   "Vary": "Origin",
 };
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
