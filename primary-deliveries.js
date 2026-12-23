@@ -152,12 +152,19 @@ async function teacherHistory(question){
 }
 async function deliverySummary(){
  if(!activeImport)return {handled:true,reply:"ملف المدرسين غير متاح حاليًا."};
- const result=await storeSupabase.from("primary_delivery_items")
-  .select("subject,grade,teacher_id").eq("import_id",activeImport.id).limit(10000);
- if(result.error)throw result.error;
- const total=result.data.length, teachers=new Set(result.data.map(x=>x.teacher_id)).size;
+ const rows=[],pageSize=500,maxRows=50000;
+ for(let offset=0;offset<maxRows;offset+=pageSize){
+  const result=await storeSupabase.from("primary_delivery_items")
+   .select("id,subject,grade,teacher_id").eq("import_id",activeImport.id)
+   .order("id",{ascending:true}).range(offset,offset+pageSize-1);
+  if(result.error)throw result.error;
+  rows.push(...(result.data||[]));
+  if((result.data||[]).length<pageSize)break;
+  if(offset+pageSize>=maxRows)return {handled:true,reply:"تجاوز سجل التسليمات الحد الآمن للقراءة ("+maxRows+" سجل). لم أعرض ملخصًا جزئيًا حتى لا أديك رقمًا مضللًا؛ يلزم تقسيم التقرير حسب التاريخ أو المادة."};
+ }
+ const total=rows.length,teachers=new Set(rows.map(x=>x.teacher_id)).size;
  const bySubject=new Map();
- for(const x of result.data){const k=x.subject+" — الصف "+gradeNames[Number(x.grade)-1];bySubject.set(k,(bySubject.get(k)||0)+1);}
+ for(const x of rows){const k=x.subject+" — الصف "+gradeNames[Number(x.grade)-1];bySubject.set(k,(bySubject.get(k)||0)+1);}
  const lines=[...bySubject.entries()].sort((a,b)=>a[0].localeCompare(b[0],"ar")).map(([k,n])=>k+": "+n);
  return {handled:true,reply:"ملخص تسليمات ملف الابتدائي:\nإجمالي سجلات التسليم: "+total+"\nعدد المدرسين الذين لديهم تسليم مسجل: "+teachers+"\n"+(lines.length?lines.join("\n"):"لا توجد تسليمات مسجلة بعد.")};
 }
