@@ -439,7 +439,7 @@ async function startListening() {
   }
 }
 
-const TOTI_GREETING = "أهلًا بك، أنا توتي. أقدر أساعدك في الاستعلام عن المتجر والتقارير. لن أنفذ تغييرات أو معاملات دون موافقة منفصلة.";
+const TOTI_GREETING = "يا مساء الخير يا صالح! نورتني يا صاحبي. أنا معاكي، قولّي نبدأ بإيه؟ هراجع لك بيانات المتجر ونمشي في الشغل سوا خطوة خطوة.";
 let totiGreetingShown = false;
 const replayGreetingButton = $("#aiAssistantReplayGreeting");
 replayGreetingButton?.addEventListener("click", () => speak(TOTI_GREETING));
