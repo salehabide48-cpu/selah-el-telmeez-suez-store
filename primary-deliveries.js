@@ -118,8 +118,13 @@ async function report(){
   allRows.push(...(page.data||[]));
   if((page.data||[]).length<pageSize)break;
   if(offset+pageSize>=maxRows){
-   say("تجاوز سجل التسليمات 50,000 سجل؛ لم أعرض إجماليًا جزئيًا حتى لا يكون مضللًا.",true);
-   return;
+   const probe=await storeSupabase.from("primary_delivery_items").select("id")
+    .eq("import_id",activeImport.id).order("id",{ascending:true}).range(maxRows,maxRows);
+   if(probe.error)throw probe.error;
+   if((probe.data||[]).length){
+    say("تجاوز سجل التسليمات 50,000 سجل؛ لم أعرض إجماليًا جزئيًا حتى لا يكون مضللًا.",true);
+    return;
+   }
   }
  }
  const totals=new Map();
@@ -189,7 +194,12 @@ async function deliverySummary(){
   if(result.error)throw result.error;
   rows.push(...(result.data||[]));
   if((result.data||[]).length<pageSize)break;
-  if(offset+pageSize>=maxRows)return {handled:true,reply:"تجاوز سجل التسليمات الحد الآمن للقراءة ("+maxRows+" سجل). لم أعرض ملخصًا جزئيًا حتى لا أديك رقمًا مضللًا؛ يلزم تقسيم التقرير حسب التاريخ أو المادة."};
+  if(offset+pageSize>=maxRows){
+   const probe=await storeSupabase.from("primary_delivery_items").select("id")
+    .eq("import_id",activeImport.id).order("id",{ascending:true}).range(maxRows,maxRows);
+   if(probe.error)throw probe.error;
+   if((probe.data||[]).length)return {handled:true,reply:"تجاوز سجل التسليمات الحد الآمن للقراءة ("+maxRows+" سجل). لم أعرض ملخصًا جزئيًا حتى لا أديك رقمًا مضللًا؛ يلزم تقسيم التقرير حسب التاريخ أو المادة."};
+  }
  }
  const total=rows.length,teachers=new Set(rows.map(x=>x.teacher_id)).size;
  const bySubject=new Map();
