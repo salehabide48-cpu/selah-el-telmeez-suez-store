@@ -207,12 +207,35 @@ async function deliverySummary(){
  const lines=[...bySubject.entries()].sort((a,b)=>a[0].localeCompare(b[0],"ar")).map(([k,n])=>k+": "+n);
  return {handled:true,reply:"ملخص تسليمات ملف الابتدائي:\nإجمالي سجلات التسليم: "+total+"\nعدد المدرسين الذين لديهم تسليم مسجل: "+teachers+"\n"+(lines.length?lines.join("\n"):"لا توجد تسليمات مسجلة بعد.")};
 }
+async function teacherRoster(){
+ if(!activeImport)return {handled:true,reply:"لا يوجد ملف توزيع ابتدائي مستورد حاليًا."};
+ const {data,error}=await storeSupabase.from("primary_delivery_teachers")
+  .select("teacher_name,teacher_code,specialty,administration")
+  .eq("import_id",activeImport.id).order("teacher_name").range(0,24);
+ if(error)throw error;
+ if(!data?.length)return {handled:true,reply:"ملف الابتدائي موجود، لكن لا توجد أسماء مدرسين مقروءة فيه."};
+ const total=Number(activeImport.row_count)||data.length;
+ const lines=data.map((t,i)=>(i+1)+". "+t.teacher_name+
+  (t.teacher_code?" — كود "+t.teacher_code:"")+
+  (t.specialty?" — "+t.specialty:"")+
+  (t.administration?" — "+t.administration:""));
+ return {handled:true,reply:"أسماء المدرسين في آخر ملف توزيع ابتدائي (عرض "+data.length+" من "+total+"):\\n"+lines.join("\\n")+
+  (total>data.length?"\\nلإظهار بقية الأسماء، اطلب جزءًا تاليًا أو ابحث بالاسم/الكود.":"")};
+}
 async function handleCommand(question){
- if(!authorized)return {handled:false};
  const q=clean(question);
+ // Initialize the private workbook lookup on demand. It must not depend on
+ // the separate delivery panel having been opened first.
+ if(!authorized)authorized=await auth();
+ if(!authorized)return {handled:false};
+ if(!activeImport)await latest();
  const historyIntent=/(سجل|تاريخ|تفاصيل).*(استلام|تسليم)|(استلم|استلمت|تسلم).*(ايه|إيه|ماذا|امتى|متى)/.test(q);
- const lookupIntent=/(ابحث|دور|هات|اعرض|بيانات|مين|رقم|اسم).*(مدرس|المدرس|أستاذ|استاذ|مدرسة)/.test(q)||/(رقم|تليفون|هاتف|بيانات|اسم).*(مدرس|أستاذ)/.test(q);
+ const listIntent=/(هات|اعرض|اكتب|وريني|كشف|قائمة|أسماء|اسماء).*(المدرسين|مدرسين|المعلمين|معلمين)|(المدرسين|مدرسين|المعلمين|معلمين).*(أسماء|اسماء|كشف|قائمة)/.test(q);
+ const sheetIntent=/(شيت|ملف).*(ابتدائي|المدرسين)|(ابتدائي).*(شيت|ملف)/.test(q);
+ const lookupIntent=/(ابحث|دور|هات|اعرض|بيانات|مين|رقم|اسم).*(مدرس|المدرس|المدرسين|مدرسين|أستاذ|استاذ|مدرسة)/.test(q)||/(رقم|تليفون|هاتف|بيانات|اسم).*(مدرس|أستاذ)/.test(q);
  const summaryIntent=/(إجمالي|اجمالي|ملخص|تقرير|عدد).*(التسليم|التسليمات|الاستلام|المدرسين)/.test(q);
+ if(listIntent)return await teacherRoster();
+ if(sheetIntent&&activeImport)return {handled:true,reply:"ملف توزيع الابتدائي الحالي: "+activeImport.source_filename+"\\nعدد صفوف المدرسين المستوردة: "+(activeImport.row_count||"غير محدد")+"\\nتاريخ الاستيراد: "+new Date(activeImport.imported_at).toLocaleString("ar-EG")+"\\nأقدر أعرض أسماء المدرسين أو أبحث عن مدرس بالاسم أو الكود أو أراجع سجل تسليماته. قل لي مثلًا: اعرض أسماء المدرسين."};
  if(historyIntent)return await teacherHistory(q);
  if(lookupIntent)return await findTeacher(q);
  if(summaryIntent)return await deliverySummary();
