@@ -97,15 +97,44 @@ async function manualSave(){
 }
 saveButton?.addEventListener("click",async()=>{saveButton.disabled=true;try{await manualSave();}catch(e){say(e.message,true);}finally{saveButton.disabled=!selectedTeacher;}});
 async function report(){
- if(!activeImport)return;const day=reportDate.value||today();
- const {data,error}=await storeSupabase.from("primary_delivery_items").select("id,subject,grade,created_at,primary_delivery_teachers(teacher_name)").eq("import_id",activeImport.id).eq("delivery_date",day).order("created_at",{ascending:false}).limit(500);
- if(error)throw error;reportBody.innerHTML=data.length?data.map(x=>"<tr><td>"+esc(x.primary_delivery_teachers?.teacher_name||"—")+"</td><td>"+esc(x.subject)+"</td><td>"+gradeNames[x.grade-1]+"</td><td>"+new Date(x.created_at).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"})+"</td></tr>").join(""):'<tr><td colspan="4">لا توجد تسليمات في هذا اليوم.</td></tr>';
- const all=await storeSupabase.from("primary_delivery_items").select("subject,grade,teacher_id,primary_delivery_teachers(teacher_name)").eq("import_id",activeImport.id).limit(10000);if(all.error)throw all.error;
- const totals=new Map();for(const item of all.data){const key=item.subject+"|"+item.grade;totals.set(key,(totals.get(key)||0)+1);}
- const byTeacher=new Map();for(const item of all.data){const teacher=item.primary_delivery_teachers?.teacher_name||"غير معروف";byTeacher.set(teacher,(byTeacher.get(teacher)||0)+1);}
- const teacherNode=$("#primaryDeliveryTeacherTotals");if(teacherNode){teacherNode.innerHTML=[...byTeacher.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],"ar")).map(([name,count])=>"<tr><td>"+esc(name)+"</td><td>"+count+"</td></tr>").join("")||'<tr><td colspan="2">لا توجد تسليمات.</td></tr>';}
- const totalNode=$("#primaryDeliveryTotals");if(totalNode){const rows=[...totals.entries()].sort((a,b)=>a[0].localeCompare(b[0],"ar")).map(([key,count])=>{const [subject,grade]=key.split("|");return "<tr><td>"+esc(subject)+"</td><td>"+gradeNames[Number(grade)-1]+"</td><td>"+count+"</td></tr>";});totalNode.innerHTML=rows.length?rows.join(""):'<tr><td colspan="3">لا توجد تسليمات مسجلة حتى الآن.</td></tr>';}
- const countNode=$("#primaryDeliveryTotalCount");if(countNode)countNode.textContent="إجمالي التسليمات المسجلة: "+all.data.length;
+ if(!activeImport)return;
+ const day=reportDate.value||today();
+ const daily=await storeSupabase.from("primary_delivery_items")
+  .select("id,subject,grade,created_at,primary_delivery_teachers(teacher_name)")
+  .eq("import_id",activeImport.id).eq("delivery_date",day)
+  .order("created_at",{ascending:false}).limit(501);
+ if(daily.error)throw daily.error;
+ const dailyRows=daily.data||[], dailyOverflow=dailyRows.length>500;
+ const visibleDaily=dailyRows.slice(0,500);
+ reportBody.innerHTML=visibleDaily.length?visibleDaily.map(x=>"<tr><td>"+esc(x.primary_delivery_teachers?.teacher_name||"—")+"</td><td>"+esc(x.subject)+"</td><td>"+gradeNames[x.grade-1]+"</td><td>"+new Date(x.created_at).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"})+"</td></tr>").join(""):'<tr><td colspan="4">لا توجد تسليمات في هذا اليوم.</td></tr>';
+ if(dailyOverflow)reportBody.insertAdjacentHTML("beforeend",'<tr><td colspan="4">يعرض التقرير أول 500 سجل فقط؛ توجد سجلات إضافية في هذا اليوم.</td></tr>');
+ const allRows=[],pageSize=500,maxRows=50000;
+ for(let offset=0;offset<maxRows;offset+=pageSize){
+  const page=await storeSupabase.from("primary_delivery_items")
+   .select("id,subject,grade,teacher_id,primary_delivery_teachers(teacher_name)")
+   .eq("import_id",activeImport.id).order("id",{ascending:true})
+   .range(offset,offset+pageSize-1);
+  if(page.error)throw page.error;
+  allRows.push(...(page.data||[]));
+  if((page.data||[]).length<pageSize)break;
+  if(offset+pageSize>=maxRows){
+   say("تجاوز سجل التسليمات 50,000 سجل؛ لم أعرض إجماليًا جزئيًا حتى لا يكون مضللًا.",true);
+   return;
+  }
+ }
+ const totals=new Map();
+ for(const item of allRows){const key=item.subject+"|"+item.grade;totals.set(key,(totals.get(key)||0)+1);}
+ const byTeacher=new Map();
+ for(const item of allRows){const teacher=item.primary_delivery_teachers?.teacher_name||"غير معروف";byTeacher.set(teacher,(byTeacher.get(teacher)||0)+1);}
+ const teacherNode=$("#primaryDeliveryTeacherTotals");
+ if(teacherNode)teacherNode.innerHTML=[...byTeacher.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],"ar")).map(([name,count])=>"<tr><td>"+esc(name)+"</td><td>"+count+"</td></tr>").join("")||'<tr><td colspan="2">لا توجد تسليمات.</td></tr>';
+ const totalNode=$("#primaryDeliveryTotals");
+ if(totalNode){
+  const rows=[...totals.entries()].sort((a,b)=>a[0].localeCompare(b[0],"ar")).map(([key,count])=>{const [subject,grade]=key.split("|");return "<tr><td>"+esc(subject)+"</td><td>"+gradeNames[Number(grade)-1]+"</td><td>"+count+"</td></tr>";});
+  totalNode.innerHTML=rows.length?rows.join(""):'<tr><td colspan="3">لا توجد تسليمات مسجلة حتى الآن.</td></tr>';
+ }
+ const countNode=$("#primaryDeliveryTotalCount");
+ if(countNode)countNode.textContent="إجمالي التسليمات المسجلة: "+allRows.length;
 }
 $("#primaryDeliveryLoadReport")?.addEventListener("click",()=>report().catch(e=>say(e.message,true)));
 function teacherSearchTerm(question){
