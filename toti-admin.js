@@ -402,7 +402,8 @@ async function handleTotiDirectiveCommand(question) {
 
   const saveMatch = command.match(/^(?:افتكري|احفظي|سجلي كتوجيه|خلي بالك|من دلوقتي|من الآن|من النهارده|دايمًا|دائماً|عايزك دايمًا|عايزك دائمًا|ما تعمليش|ماتعمليش|ما تبعتيش|ماتبعتش|ما ترسليش|ماترسليش|ما تسجليش|ماتسجليش|ما تعدليش|ماتعدليش|ما تغيريش|ماتغيريش|ما تلمسيش|ماتلمسيش)\s*[:،-]?\s*(.+)$/i);
   if (!saveMatch) return null;
-  const instruction = saveMatch[1].trim().replace(/[.!؟?]+$/, "");
+  const isDirectRestriction = /^(?:ما\s*(?:تعمليش|تبعتيش|ترسليش|تسجليش|تعدليش|تغيريش|تلمسيش)|مات(?:عمليش|بعتيش|رسليش|سجليش|عدليش|غيريش|لمسيش))\b/i.test(command);
+  const instruction = (isDirectRestriction ? command : saveMatch[1]).trim().replace(/[.!؟?]+$/, "");
   if (instruction.length < 3 || instruction.length > 500) {
     return "التوجيه لازم يكون واضحًا، وطوله من 3 إلى 500 حرف.";
   }
