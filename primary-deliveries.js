@@ -108,25 +108,87 @@ async function report(){
  const countNode=$("#primaryDeliveryTotalCount");if(countNode)countNode.textContent="إجمالي التسليمات المسجلة: "+all.data.length;
 }
 $("#primaryDeliveryLoadReport")?.addEventListener("click",()=>report().catch(e=>say(e.message,true)));
+function teacherSearchTerm(question){
+ let value=clean(question)
+  .replace(/^(يا\s*)?توتي[،, ]*/i,"")
+  .replace(/(من فضلك|لو سمحتي|ممكن|عايز|عاوز|عايزة|عاوزة|ابحثي|ابحث|دوري|دور|هات|هاتي|اعرضي|اعرض|قوليلي|قولي|عرفيني|عرفني)/g," ")
+  .replace(/(بيانات|بياناته|بياناتها|رقم تليفون|رقم الهاتف|رقمه|تليفونه|هاتفه|تليفون|المدرس|مدرس|الأستاذ|الاستاذ|استاذ|أستاذ|المدرسة|مدرسة)/g," ")
+  .replace(/[؟?!،,؛;]/g," ").replace(/\s+/g," ").trim();
+ return value;
+}
+async function findTeacher(question){
+ if(!activeImport) return {handled:true,reply:"ملف المدرسين غير متاح حاليًا. افتح قسم توزيع الابتدائي وتأكد من استيراد آخر ملف."};
+ const term=teacherSearchTerm(question);
+ if(term.length<2)return {handled:true,reply:"اكتب اسم المدرس أو كوده حتى أبحث عنه في آخر ملف توزيع."};
+ const {data,error}=await storeSupabase.from("primary_delivery_teachers")
+  .select("id,import_id,teacher_name,teacher_code,phone,specialty,grade_group,administration,area,center")
+  .eq("import_id",activeImport.id)
+  .or("teacher_name.ilike.%"+term+"%,teacher_code.ilike.%"+term+"%")
+  .order("teacher_name").limit(8);
+ if(error)throw error;
+ if(!data.length)return {handled:true,reply:"لم أجد تطابقًا مع «"+term+"» في آخر ملف مستورد. جرّب الاسم الثلاثي أو كود المدرس."};
+ if(data.length>1)return {handled:true,reply:"وجدت "+data.length+" نتائج محتملة. حدّد الاسم الثلاثي أو كود المدرس حتى لا أعرض بيانات الشخص الخطأ: "+data.map(t=>t.teacher_name+(t.teacher_code?" (كود "+t.teacher_code+")":"")).join("؛ ")};
+ const t=data[0];
+ const wantsPhone=/(رقم|تليفون|هاتف|موبايل|اتصال)/.test(question);
+ const lines=["المدرس: "+t.teacher_name,"الكود: "+(t.teacher_code||"غير مسجل"),"التخصص: "+(t.specialty||"غير مسجل"),"الصفوف: "+(t.grade_group||"غير مسجل"),"الإدارة: "+(t.administration||"غير مسجلة"),"المنطقة: "+(t.area||"غير مسجلة")];
+ if(wantsPhone)lines.push("الهاتف: "+(t.phone||"غير مسجل"));
+ return {handled:true,reply:lines.join("\n")};
+}
+async function teacherHistory(question){
+ if(!activeImport)return {handled:true,reply:"ملف المدرسين غير متاح حاليًا."};
+ const term=teacherSearchTerm(question);
+ if(term.length<2)return {handled:true,reply:"اذكر اسم المدرس أو كوده لأراجع سجل تسليماته."};
+ const found=await storeSupabase.from("primary_delivery_teachers")
+  .select("id,teacher_name,teacher_code").eq("import_id",activeImport.id)
+  .or("teacher_name.ilike.%"+term+"%,teacher_code.ilike.%"+term+"%").limit(5);
+ if(found.error)throw found.error;
+ if(found.data.length!==1)return {handled:true,reply:found.data.length?"وجدت أكثر من مدرس مطابق. اكتب الاسم الثلاثي أو الكود.":"لم أجد المدرس في آخر ملف مستورد."};
+ const t=found.data[0];
+ const result=await storeSupabase.from("primary_delivery_items")
+  .select("delivery_date,subject,grade,created_at").eq("import_id",activeImport.id)
+  .eq("teacher_id",t.id).order("delivery_date",{ascending:false}).limit(100);
+ if(result.error)throw result.error;
+ if(!result.data.length)return {handled:true,reply:"لا توجد تسليمات مسجلة للأستاذ "+t.teacher_name+" حتى الآن."};
+ const rows=result.data.map(x=>x.delivery_date+" — "+x.subject+" — الصف "+gradeNames[Number(x.grade)-1]);
+ return {handled:true,reply:"سجل تسليمات الأستاذ "+t.teacher_name+" (عدد السجلات: "+rows.length+"):\n"+rows.join("\n")};
+}
+async function deliverySummary(){
+ if(!activeImport)return {handled:true,reply:"ملف المدرسين غير متاح حاليًا."};
+ const result=await storeSupabase.from("primary_delivery_items")
+  .select("subject,grade,teacher_id").eq("import_id",activeImport.id).limit(10000);
+ if(result.error)throw result.error;
+ const total=result.data.length, teachers=new Set(result.data.map(x=>x.teacher_id)).size;
+ const bySubject=new Map();
+ for(const x of result.data){const k=x.subject+" — الصف "+gradeNames[Number(x.grade)-1];bySubject.set(k,(bySubject.get(k)||0)+1);}
+ const lines=[...bySubject.entries()].sort((a,b)=>a[0].localeCompare(b[0],"ar")).map(([k,n])=>k+": "+n);
+ return {handled:true,reply:"ملخص تسليمات ملف الابتدائي:\nإجمالي سجلات التسليم: "+total+"\nعدد المدرسين الذين لديهم تسليم مسجل: "+teachers+"\n"+(lines.length?lines.join("\n"):"لا توجد تسليمات مسجلة بعد.")};
+}
 async function handleCommand(question){
- if(!authorized||!activeImport)return {handled:false};
- const q=clean(question);if(!/(استلم|استلمت|تسلم|تسليم)/.test(q))return {handled:false};
+ if(!authorized)return {handled:false};
+ const q=clean(question);
+ const historyIntent=/(سجل|تاريخ|تفاصيل).*(استلام|تسليم)|(استلم|استلمت|تسلم).*(ايه|إيه|ماذا|امتى|متى)/.test(q);
+ const lookupIntent=/(ابحث|دور|هات|اعرض|بيانات|مين|رقم).*(مدرس|المدرس|أستاذ|استاذ|مدرسة)/.test(q)||/(رقم|تليفون|هاتف).*(مدرس|أستاذ)/.test(q);
+ const summaryIntent=/(إجمالي|اجمالي|ملخص|تقرير|عدد).*(التسليم|التسليمات|الاستلام|المدرسين)/.test(q);
+ if(historyIntent)return await teacherHistory(q);
+ if(lookupIntent)return await findTeacher(q);
+ if(summaryIntent)return await deliverySummary();
+ if(!activeImport&&/(مدرس|تسليم|استلام|توزيع)/.test(q))return {handled:true,reply:"بيانات توزيع الابتدائي غير جاهزة الآن؛ لا يوجد ملف مستورد نشط أبحث فيه."};
+ if(!/(استلم|استلمت|تسلم|تسليم)/.test(q))return {handled:false};
  const choices=[["لغة إنجليزية",/(انجليزي|إنجليزي|الانجليزية|الإنجليزية)/],["رياضة",/(رياضة|رياضيات)/],["علوم",/علوم/],["دراسات",/دراسات/],["عربي",/(عربي|اللغة العربية)/]];
- const found=choices.find(x=>x[1].test(q));if(!found)return {handled:false};
- const subject=found[0], regs=[/(اولى|أولى|الأولى|الاولى|الأول|الاول|اول|1|١)/,/(تانية|ثانية|الثانية|التانية|الثاني|التاني|2|٢)/,/(تالتة|ثالثة|الثالثة|التالتة|الثالث|التالت|3|٣)/,/(رابعة|الرابعة|الرابع|4|٤)/,/(خامسة|الخامسة|الخامس|5|٥)/,/(سادسة|السادسة|السادس|6|٦)/];
- const grades=regs.map((r,i)=>r.test(q)?i+1:null).filter(Boolean).filter(n=>subjectGrades[subject].includes(n));
- if(!grades.length)return {handled:true,reply:"حدد الصفوف بوضوح؛ العلوم والدراسات متاحتان للصفوف الرابع والخامس والسادس."};
- let name=q.replace(/(الأستاذ|الاستاذ|أستاذ|استاذ|المدرس|مدرس|استلمت|استلم|تسلم|تسليم|انجليزي|إنجليزي|الانجليزية|الإنجليزية|رياضة|رياضيات|علوم|دراسات|عربي|اللغة العربية|اولى|أولى|الأولى|الاولى|الأول|الاول|اول|تانية|ثانية|الثانية|التانية|الثاني|التاني|تالتة|ثالثة|الثالثة|التالتة|الثالث|التالت|رابعة|الرابعة|الرابع|خامسة|الخامسة|الخامس|سادسة|السادسة|السادس|[0-9٠-٩])/g," ").replace(/[،,؛;.!؟?]/g," ").replace(/\s+/g," ").replace(/(?:^|\s)و(?=\s|$)/g," ").replace(/\s+/g," ").trim();
+ const found=choices.find(x=>x[1].test(q));if(!found)return {handled:true,reply:"حدّد المادة بوضوح: عربي أو رياضة أو لغة إنجليزية أو علوم أو دراسات."};
+ const subject=found[0],regs=[/(اولى|أولى|الأولى|الاولى|الأول|الاول|اول|1|١)/,/(تانية|ثانية|الثانية|التانية|الثاني|التاني|2|٢)/,/(تالتة|ثالثة|الثالثة|التالتة|الثالث|التالت|3|٣)/,/(رابعة|الرابعة|الرابع|4|٤)/,/(خامسة|الخامسة|الخامس|5|٥)/,/(سادسة|السادسة|السادس|6|٦)/];
+ const grades=regs.map((r,i)=>r.test(q)?i+1:null).filter(Boolean).filter(n=>(subjectGrades[subject]||[]).includes(n));
+ if(!grades.length)return {handled:true,reply:"حدّد الصفوف بوضوح؛ العلوم والدراسات متاحتان للصفوف الرابع والخامس والسادس."};
+ const name=teacherSearchTerm(q).replace(/(استلمت|استلم|تسلم|تسليم|استلام|انجليزي|إنجليزي|الانجليزية|الإنجليزية|رياضة|رياضيات|علوم|دراسات|عربي|اللغة العربية|اولى|أولى|الأولى|الاولى|الأول|الاول|اول|تانية|ثانية|الثانية|التانية|الثاني|التاني|تالتة|ثالثة|الثالثة|التالتة|الثالث|التالت|رابعة|الرابعة|الرابع|خامسة|الخامسة|الخامس|سادسة|السادسة|السادس|[0-9٠-٩])/g," ").replace(/\s+/g," ").trim();
  if(name.length<3)return {handled:true,reply:"اكتب اسم المدرس بوضوح، مثل: الأستاذ أحمد محمد استلم عربي أولى وتانية."};
  const {data,error}=await storeSupabase.from("primary_delivery_teachers").select("id,import_id,teacher_name,teacher_code,specialty").eq("import_id",activeImport.id).or("teacher_name.ilike.%"+name+"%,teacher_code.ilike.%"+name+"%").limit(5);
- if(error)throw error;if(data.length!==1)return {handled:true,reply:data.length?"وجدت أكثر من مدرس مطابق. استخدم الاسم الثلاثي أو كود المدرس حتى لا أسجل للشخص الخطأ.":"لم أجد المدرس «"+name+"» في آخر ملف مستورد."};
- const t=data[0], list=grades.map(n=>gradeNames[n-1]).join(" و");
- const different=!!t.specialty&&!t.specialty.includes(subject)&&!(t.specialty==="عربي ودراسات"&&(subject==="عربي"||subject==="دراسات"))&&!(t.specialty==="رياضة وعلوم"&&(subject==="رياضة"||subject==="علوم"));
- const ok=window.confirm("تأكيد التسليم؟\nالمدرس: "+t.teacher_name+"\nالمادة: "+subject+"\nالصفوف: "+list+"\nالتاريخ: "+today()+(different?"\nالتخصص المسجل: "+t.specialty+"\nسيتم تحديثه إلى: "+subject:""));
+ if(error)throw error;
+ if(data.length!==1)return {handled:true,reply:data.length?"وجدت أكثر من مدرس مطابق. استخدم الاسم الثلاثي أو كود المدرس حتى لا أسجل للشخص الخطأ.":"لم أجد المدرس «"+name+"» في آخر ملف مستورد."};
+ const t=data[0],list=grades.map(n=>gradeNames[n-1]).join(" و");
+ const ok=window.confirm("تأكيد التسليم؟\nالمدرس: "+t.teacher_name+"\nالمادة: "+subject+"\nالصفوف: "+list+"\nالتاريخ: "+today());
  if(!ok)return {handled:true,reply:"تمام، لم أسجل أي بيانات."};
- if(different){const u=await storeSupabase.from("primary_delivery_teachers").update({specialty:subject}).eq("id",t.id);if(u.error)throw u.error;}
- const count=await saveRows(t,subject,grades,today(),different);await report();
- return {handled:true,reply:"تم تسجيل "+count+" تسليم جديد للأستاذ "+t.teacher_name+" — "+subject+" "+list+(different?"، وتم تحديث التخصص إلى "+subject:"")+(count<grades.length?"، والصفوف المسجلة مسبقًا لم تتكرر.":".")};
+ const count=await saveRows(t,subject,grades,today(),false);await report();
+ return {handled:true,reply:"تم تسجيل "+count+" تسليم جديد للأستاذ "+t.teacher_name+" — "+subject+" "+list+(count<grades.length?"، والصفوف المسجلة مسبقًا لم تتكرر.":".")};
 }
 async function initialize(){
  if(!panel||panel.hidden)return;
