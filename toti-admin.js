@@ -324,6 +324,103 @@ async function handleStoreReadCommand(question) {
   return null;
 }
 
+async function loadTotiDirectives() {
+  const { data, error } = await storeSupabase.from("toti_owner_directives")
+    .select("id,instruction,category,created_at")
+    .eq("active", true)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) throw error;
+  return data || [];
+}
+
+function showTotiDirectives(rows) {
+  const card = document.createElement("div");
+  card.className = "ai-message";
+  const heading = document.createElement("strong");
+  heading.textContent = "التوجيهات المحفوظة لتوتي";
+  card.append(heading);
+  if (!rows.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "لسه مفيش توجيهات دائمة محفوظة.";
+    card.append(empty);
+  }
+  rows.forEach((row, index) => {
+    const line = document.createElement("div");
+    line.className = "toti-directive-row";
+    const text = document.createElement("span");
+    text.textContent = (index + 1) + ". " + row.instruction;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "btn secondary";
+    remove.textContent = "إلغاء";
+    remove.addEventListener("click", async () => {
+      if (!confirm("إلغاء هذا التوجيه من ذاكرة توتي؟\n\n" + row.instruction)) return;
+      remove.disabled = true;
+      try {
+        const { error } = await storeSupabase.from("toti_owner_directives")
+          .update({ active: false }).eq("id", row.id);
+        if (error) throw error;
+        line.remove();
+        addMessage("تم إلغاء التوجيه من ذاكرة توتي.");
+        speak("حاضر، ألغيت التوجيه ده من ذاكرتي.");
+      } catch (error) {
+        remove.disabled = false;
+        addMessage("ماقدرتش ألغي التوجيه: " + (error?.message || "حصل خطأ."));
+      }
+    });
+    line.append(text, remove);
+    card.append(line);
+  });
+  messages?.append(card);
+  if (messages) messages.scrollTop = messages.scrollHeight;
+}
+
+async function handleTotiDirectiveCommand(question) {
+  const q = String(question || "").trim();
+  if (/^(?:وريني|اعرضي|اعرض|عرض|قوليلي|ما هي|ايه|إيه)?\s*(?:كل\s*)?(?:التوجيهات|تعليمات توتي|ذاكرة توتي)(?:\s*(?:المحفوظة|عندي|بتاعتي))?[؟?!.، ]*$/i.test(q)) {
+    const rows = await loadTotiDirectives();
+    showTotiDirectives(rows);
+    return "أهو عرضت لك التوجيهات المحفوظة. تقدر تلغي أي توجيه من زر «إلغاء»، أو تطلب مني إلغاء توجيه برقم.";
+  }
+
+  const removeMatch = q.match(/^(?:احذفي|امسحي|الغ[ىي]|ألغ[ىي]|أوقفي)\s+(?:التوجيه|التعليمة)\s+(?:رقم\s*)?(\d+)$/i);
+  if (removeMatch) {
+    const rows = await loadTotiDirectives();
+    const index = Number(removeMatch[1]) - 1;
+    const row = rows[index];
+    if (!row) return "مش لاقية توجيه بالرقم ده. قولي «وريني التوجيهات» عشان نراجع القائمة.";
+    if (!confirm("أُلغي التوجيه ده من ذاكرة توتي؟\n\n" + row.instruction)) {
+      return "تمام، ما ألغيتش أي توجيه.";
+    }
+    const { error } = await storeSupabase.from("toti_owner_directives")
+      .update({ active: false }).eq("id", row.id);
+    if (error) throw error;
+    return "حاضر، ألغيت التوجيه رقم " + removeMatch[1] + " من ذاكرتي.";
+  }
+
+  const saveMatch = q.match(/^(?:افتكري|احفظي|سجلي كتوجيه|خلي بالك|من دلوقتي|من الآن|دايمًا|دائماً|عايزك دايمًا|عايزك دائمًا|ما تعمليش|ماتعمليش|ما تعمليش كده|ماتعمليش كده)\s*[:،-]?\s*(.+)$/i);
+  if (!saveMatch) return null;
+  const instruction = saveMatch[1].trim().replace(/[.!؟?]+$/, "");
+  if (instruction.length < 3 || instruction.length > 500) {
+    return "التوجيه لازم يكون واضحًا، وطوله من 3 إلى 500 حرف.";
+  }
+  if (/(كلمة السر|كلمة المرور|رمز\s*pin|كود التحقق|مفتاح\s*api|access[_ -]?token|refresh[_ -]?token|password|secret|api[_ -]?key)/i.test(instruction)) {
+    return "مش هاحفظ كلمات مرور أو أرقام PIN أو رموز تحقق أو مفاتيح سرية. دي تفضل خارج ذاكرة توتي حفاظًا على أمان المتجر.";
+  }
+  if (!confirm("أحفظ التوجيه ده في ذاكرة توتي الدائمة؟\n\n" + instruction)) {
+    return "ولا يهمك، ما حفظتش أي حاجة.";
+  }
+  const category = /(أسلوب|نبرة|لهجة|مرحة|رسمية|ودودة|طريقة كلام)/i.test(instruction)
+    ? "style"
+    : /(أمان|موافقة|تأكيد|صلاحية|سرية)/i.test(instruction) ? "safety" : "workflow";
+  const { error } = await storeSupabase.from("toti_owner_directives").insert({
+    instruction, category, active: true
+  });
+  if (error) throw error;
+  return "اتحفظ التوجيه في ذاكرتي يا صالح. هارجع له في المحادثات الجاية، وتقدر تراجعه أو تلغيه وقت ما تحب.";
+}
+
 async function askToti(question) {
   if (busy || !question.trim()) return;
   // أوقف الميكروفون فور وصول الرسالة، سواء جاءت من الصوت أو الكتابة.
@@ -332,6 +429,8 @@ async function askToti(question) {
   const pending = document.createElement("div"); pending.className = "ai-message"; pending.textContent = "توتي بتفكر…"; messages?.append(pending);
   try {
     if (!await isAuthorizedAdmin()) throw new Error("الدخول لتوتي يتطلب إكمال PIN والتحقق بالبصمة من لوحة الإدارة.");
+    const directiveReply = await handleTotiDirectiveCommand(question);
+    if (directiveReply) { pending.remove(); addMessage(directiveReply); speak(directiveReply); return; }
     const deliveryCommand = await window.primaryDeliveries?.handleCommand(question);
     if (deliveryCommand?.handled) {
       pending.remove();
