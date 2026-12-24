@@ -2,7 +2,7 @@ name: Finance ledger checks
 on:
   push:
     branches:
-      - feature/finance-ledger-implementation-dec-2026
+      - feature/finance-ledger-*
   pull_request:
     branches:
       - main
