@@ -1,7 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
-const SUPABASE_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
+const PUBLISHABLE_KEYS = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}");
+const SUPABASE_KEY = PUBLISHABLE_KEYS.default || Deno.env.get("SUPABASE_ANON_KEY") || "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const WHATSAPP_ACCESS_TOKEN = Deno.env.get("WHATSAPP_ACCESS_TOKEN") || "";
 const WHATSAPP_PHONE_NUMBER_ID = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID") || "";
@@ -21,10 +22,11 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 });
 
 function normalizePhone(value: string): string | null {
-  let digits = value.replace(/[\\s()+.-]/g, "");
+  const ascii = value.replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))).replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)));
+  let digits = ascii.replace(/[\s()+.-]/g, "");
   if (digits.startsWith("00")) digits = digits.slice(2);
-  if (/^01[0125]\\d{8}$/.test(digits)) digits = "20" + digits.slice(1);
-  if (!/^[1-9]\\d{7,14}$/.test(digits)) return null;
+  if (/^01[0125]\d{8}$/.test(digits)) digits = "20" + digits.slice(1);
+  if (!/^[1-9]\d{7,14}$/.test(digits)) return null;
   return digits;
 }
 
@@ -36,10 +38,10 @@ Deno.serve(async (req: Request) => {
   if (!SUPABASE_URL || !SUPABASE_KEY || !SUPABASE_SERVICE_ROLE_KEY) {
     return json({ error: "إعداد Supabase الخادمي غير مكتمل." }, 503);
   }
-  if (!WHATSAPP_ACCESS_TOKEN || !/^\\d{8,32}$/.test(WHATSAPP_PHONE_NUMBER_ID)) {
+  if (!WHATSAPP_ACCESS_TOKEN || !/^\d{8,32}$/.test(WHATSAPP_PHONE_NUMBER_ID)) {
     return json({ error: "ربط WhatsApp Cloud API غير مكتمل. راجع أسرار WHATSAPP_ACCESS_TOKEN وWHATSAPP_PHONE_NUMBER_ID." }, 503);
   }
-  if (!/^v\\d+\\.\\d+$/.test(GRAPH_VERSION)) return json({ error: "إصدار WhatsApp Graph API غير صالح." }, 503);
+  if (!/^v\d+\.\d+$/.test(GRAPH_VERSION)) return json({ error: "إصدار WhatsApp Graph API غير صالح." }, 503);
 
   const authorization = req.headers.get("authorization") || "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
