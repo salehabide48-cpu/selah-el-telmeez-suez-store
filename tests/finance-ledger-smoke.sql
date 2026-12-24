@@ -1,5 +1,7 @@
 insert into auth.users(id) values ('00000000-0000-4000-8000-000000000001');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+select set_config('test.is_store_admin','true',false);
+select set_config('test.has_store_admin_mfa','true',false);
 insert into public.store_cash_drawer_sessions(id,status)
 values ('00000000-0000-4000-8000-000000000010','open');
 insert into public.store_orders(id,status,payment_method,total,cash_received_total)
