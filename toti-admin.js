@@ -11,6 +11,13 @@ const input = $("#aiAssistantInput");
 const micStart = $("#aiAssistantMic");
 const micStop = $("#aiAssistantMicStop");
 const voiceStatus = $("#aiAssistantVoiceStatus");
+const whatsappForm = $("#aiAssistantWhatsappForm");
+const whatsappTo = $("#aiAssistantWhatsappTo");
+const whatsappText = $("#aiAssistantWhatsappText");
+const whatsappConsent = $("#aiAssistantWhatsappConsent");
+const whatsappSendButton = $("#aiAssistantWhatsappSend");
+const whatsappStatus = $("#aiAssistantWhatsappStatus");
+let whatsappBusy = false;
 let recognition = null;
 let listening = false;
 let speaking = false;
@@ -601,5 +608,58 @@ geminiTestButton?.addEventListener("click", async () => {
     addMessage("تعذر إكمال اختبار Gemini: " + message);
   } finally {
     geminiTestButton.disabled = false;
+  }
+});
+
+
+whatsappForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (whatsappBusy) return;
+  const to = whatsappTo?.value.trim() || "";
+  const text = whatsappText?.value.trim() || "";
+  if (!to || !text) {
+    if (whatsappStatus) whatsappStatus.textContent = "أدخل رقم المستلم ونص الرسالة أولًا.";
+    return;
+  }
+  if (!whatsappConsent?.checked) {
+    if (whatsappStatus) whatsappStatus.textContent = "أكد موافقة المستلم قبل الإرسال.";
+    return;
+  }
+  if (!await isAuthorizedAdmin()) {
+    if (whatsappStatus) whatsappStatus.textContent = "يلزم تسجيل الدخول والتحقق بالبصمة أولًا.";
+    return;
+  }
+  const approved = window.confirm("راجع الرسالة قبل إرسالها عبر WhatsApp. هل تؤكد إرسالها إلى " + to + "؟");
+  if (!approved) return;
+
+  whatsappBusy = true;
+  if (whatsappSendButton) whatsappSendButton.disabled = true;
+  if (whatsappStatus) whatsappStatus.textContent = "جارٍ التحقق من نافذة المحادثة وإرسال الرسالة…";
+  try {
+    const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
+    if (sessionError || !session?.access_token) throw new Error("انتهت جلسة المدير. سجّل الدخول مرة أخرى.");
+    const response = await fetch(`${SUPABASE_URL}/functions/v1/whatsapp-send`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${session.access_token}`,
+        "apikey": SUPABASE_PUBLISHABLE_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ to, text, consentConfirmed: true, confirm: true })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload?.error || "تعذر إرسال الرسالة (HTTP " + response.status + ").");
+    const message = "قبلت WhatsApp الرسالة للإرسال إلى " + payload.recipient + ". رقم الرسالة: " + payload.messageId + ". هذا تأكيد قبول الطلب وليس تأكيد وصول الرسالة إلى المستلم.";
+    if (whatsappStatus) whatsappStatus.textContent = "تم قبول طلب الإرسال من WhatsApp. راجع حالة التسليم من حساب WhatsApp Business.";
+    addMessage(message);
+    if (whatsappText) whatsappText.value = "";
+    if (whatsappConsent) whatsappConsent.checked = false;
+  } catch (error) {
+    const message = error?.message || "تعذر إرسال رسالة WhatsApp.";
+    if (whatsappStatus) whatsappStatus.textContent = message;
+    addMessage("تعذر إرسال WhatsApp: " + message);
+  } finally {
+    whatsappBusy = false;
+    if (whatsappSendButton) whatsappSendButton.disabled = false;
   }
 });
