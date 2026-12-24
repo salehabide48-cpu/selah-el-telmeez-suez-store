@@ -117,6 +117,33 @@ function addRemoteManagementPanel() {
       <div class="admin-actions"><label>قيمة المصروف <input id="drawerExpenseAmount" type="number" min="0.01" step="0.01"></label><label>بيان المصروف <input id="drawerExpenseDescription" type="text" maxlength="500"></label><button class="btn secondary" id="addDrawerExpense" type="button" disabled>تسجيل مصروف</button></div>
       <p class="muted">لا يُسجل أي قبض تلقائيًا. تسجيل المقبوض النقدي يتطلب تأكيد استلامه فعليًا.</p>
     </section>
+    <section class="panel" id="financeLedgerPanel">
+      <h3>دفتر التحصيل الموحد</h3>
+      <p class="muted">النقدية تُسجل في الدرج ودفتر التحصيل معًا. تحويلات InstaPay وفودافون كاش تظل معلّقة حتى مراجعتها واعتمادها. لا تُسجل التحويلات الإلكترونية في درج النقدية.</p>
+      <div class="stats" id="financeLedgerStats">
+        <div class="stat">إجمالي الفواتير المسلّمة<b id="financeDeliveredTotal">—</b></div>
+        <div class="stat">إجمالي المحصّل<b id="financeCollectedTotal">—</b></div>
+        <div class="stat">الدفع عند الاستلام<b id="financeCodTotal">—</b></div>
+        <div class="stat">إنستا باي<b id="financeInstapayTotal">—</b></div>
+        <div class="stat">فودافون كاش<b id="financeVodafoneTotal">—</b></div>
+        <div class="stat">إجمالي المتبقي<b id="financeRemainingTotal">—</b></div>
+        <div class="stat">إجمالي المرتجعات<b id="financeRefundTotal">—</b></div>
+        <div class="stat">صافي التحصيل<b id="financeNetTotal">—</b></div>
+      </div>
+      <h4>تسجيل تحويل إلكتروني للمراجعة</h4>
+      <form id="financeLedgerForm">
+        <div class="grid">
+          <div class="field"><label for="financeOrderSelect">الفاتورة المسلّمة</label><select id="financeOrderSelect" required><option value="">اختر فاتورة</option></select></div>
+          <div class="field"><label for="financeAmount">المبلغ المحوّل (جنيه)</label><input id="financeAmount" type="number" min="0.01" step="0.01" required></div>
+          <div class="field"><label for="financeReference">مرجع التحويل</label><input id="financeReference" maxlength="180" required></div>
+          <div class="field"><label for="financeProofUrl">رابط إثبات التحويل (اختياري)</label><input id="financeProofUrl" type="url" maxlength="2000" placeholder="https://..."></div>
+          <div class="field"><label for="financeClaimNote">ملاحظة (اختياري)</label><input id="financeClaimNote" maxlength="500"></div>
+        </div>
+        <button class="btn primary" type="submit">تسجيل التحويل في انتظار المراجعة</button>
+      </form>
+      <p id="financeLedgerStatus" class="muted" role="status">جارٍ تحميل دفتر التحصيل…</p>
+      <div class="scroll"><table><thead><tr><th>التاريخ</th><th>الفاتورة / العميل</th><th>الوسيلة</th><th>المبلغ</th><th>الحالة</th><th>مرجع العملية / الإثبات</th><th>الإجراء</th></tr></thead><tbody id="financeReceiptsTable"></tbody></table></div>
+    </section>
     <section class="panel" id="stagePostersAdmin">
       <h3>توزيع بانرات المراحل</h3>
       <p class="muted">ارفع بانرًا مستقلًا لكل موضع. يظهر بانر الإنجليزي قبل كتب اللغة الإنجليزية الابتدائية، وبانر الابتدائي قبل بقية كتب الابتدائي، وبانر الإعدادي قبل كتب الإعدادي.</p>
@@ -179,6 +206,66 @@ function addRemoteManagementPanel() {
     try{const {data,error}=await storeSupabase.rpc("admin_close_cash_drawer",{p_counted_balance:amount});if(error)throw error;alert("تم إغلاق الدرج. الرصيد الدفتري المتوقع: "+formatPrice(data));await loadCashDrawerSummary();}
     catch(error){alert(error.message||"تعذر إغلاق الدرج.");}
   });
+
+  $("#financeLedgerForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const orderId=$("#financeOrderSelect")?.value;
+    const order=(window.__storeRemoteOrders||[]).find(item=>item.id===orderId);
+    const amount=Number($("#financeAmount")?.value);
+    const reference=$("#financeReference")?.value.trim()||"";
+    const proofUrl=$("#financeProofUrl")?.value.trim()||null;
+    const note=$("#financeClaimNote")?.value.trim()||"";
+    if(!order || !["instapay","vodafone"].includes(order.payment_method))return alert("اختر فاتورة إلكترونية مسلّمة.");
+    if(!Number.isFinite(amount)||amount<=0||!reference)return alert("أدخل المبلغ ومرجع التحويل.");
+    if(proofUrl && !proofUrl.startsWith("https://"))return alert("رابط الإثبات يجب أن يبدأ بـ https://.");
+    if(!confirm("تسجيل التحويل كعملية معلّقة للمراجعة، دون إضافته إلى إجمالي المحصّل؟"))return;
+    const button=event.submitter; if(button)button.disabled=true;
+    try{
+      const {error}=await storeSupabase.rpc("admin_create_payment_claim",{
+        p_order_id:orderId,p_amount:amount,p_payment_method:order.payment_method,
+        p_transaction_reference:reference,p_proof_url:proofUrl,p_note:note,
+        p_idempotency_key:crypto.randomUUID()
+      });
+      if(error)throw error;
+      $("#financeAmount").value="";$("#financeReference").value="";$("#financeProofUrl").value="";$("#financeClaimNote").value="";
+      if($("#financeLedgerStatus"))$("#financeLedgerStatus").textContent="تم تسجيل التحويل في انتظار مراجعة المدير.";
+      await loadFinanceLedger();
+    }catch(error){alert(error.message||"تعذر تسجيل التحويل.");}
+    finally{if(button)button.disabled=false;}
+  });
+  $("#financeReceiptsTable")?.addEventListener("click", async event => {
+    const button=event.target.closest("[data-ledger-action]");if(!button)return;
+    const receiptId=button.dataset.receiptId,action=button.dataset.ledgerAction;
+    button.disabled=true;
+    try{
+      if(action==="confirm"||action==="reject"){
+        const note=prompt(action==="confirm"?"ملاحظة اعتماد التحويل (اختياري):":"سبب رفض التحويل:")||"";
+        if(action==="reject"&&!note.trim())return alert("اكتب سبب الرفض حتى يبقى القرار واضحًا في السجل.");
+        if(!confirm(action==="confirm"?"اعتماد التحويل وإضافته إلى إجمالي المحصّل؟":"تأكيد رفض التحويل؟"))return;
+        const {error}=await storeSupabase.rpc("admin_review_payment_receipt",{
+          p_receipt_id:receiptId,p_decision:action==="confirm"?"confirmed":"rejected",p_note:note
+        });
+        if(error)throw error;
+      }else if(action==="refund"){
+        const raw=prompt("أدخل المبلغ الذي تم رده فعليًا للعميل:");
+        if(raw===null)return;
+        const amount=Number(raw);
+        if(!Number.isFinite(amount)||amount<=0)throw new Error("قيمة الاسترداد غير صحيحة.");
+        const reference=prompt("مرجع عملية رد المبلغ (اختياري):")||"";
+        const note=prompt("سبب / ملاحظة رد المبلغ (اختياري):")||"";
+        if(!confirm("تأكيد أن المبلغ تم رده فعليًا للعميل؟"))return;
+        const {error}=await storeSupabase.rpc("admin_record_payment_refund",{
+          p_original_receipt_id:receiptId,p_amount:amount,p_reference:reference,p_note:note,
+          p_idempotency_key:crypto.randomUUID()
+        });
+        if(error)throw error;
+      }
+      await loadFinanceLedger();
+      await loadCashDrawerSummary();
+    }catch(error){alert(error.message||"تعذر تنفيذ إجراء التحصيل.");}
+    finally{button.disabled=false;}
+  });
+
   $("#stagePostersAdmin")?.addEventListener("change", event => {
     const input=event.target.closest("[data-poster-file]");if(!input)return;
     const file=input.files?.[0];if(!file)return;
@@ -495,6 +582,37 @@ function buildPromotionalText(type) {
   ].join("\n");
 }
 
+async function fetchAllSupabaseRows(query, pageSize = 500) {
+  const rows = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await query.range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    const page = Array.isArray(data) ? data : [];
+    rows.push(...page);
+    if (page.length < pageSize) return rows;
+  }
+}
+
+function buildOrderOutstandingMap(orders, receipts) {
+  const payments = new Map();
+  for (const receipt of receipts || []) {
+    if (receipt.status !== "confirmed" && receipt.status !== "refunded") continue;
+    const totals = payments.get(receipt.order_id) || { electronic: 0, refunds: 0 };
+    if (receipt.entry_type === "collection" && receipt.status === "confirmed" &&
+        ["instapay", "vodafone"].includes(receipt.payment_method)) {
+      totals.electronic += Number(receipt.amount) || 0;
+    } else if (receipt.entry_type === "refund" && receipt.status === "refunded") {
+      totals.refunds += Number(receipt.amount) || 0;
+    }
+    payments.set(receipt.order_id, totals);
+  }
+  return new Map((orders || []).map(order => {
+    const totals = payments.get(order.id) || { electronic: 0, refunds: 0 };
+    const netPaid = (Number(order.cash_received_total) || 0) + totals.electronic - totals.refunds;
+    return [order.id, Math.max(0, (Number(order.total) || 0) - netPaid)];
+  }));
+}
+
 function renderRemoteOrders(orders) {
   const table=$("#remoteOrdersTable");if(!table)return;window.__storeRemoteOrders=orders;table.replaceChildren();
   const labels={pending_approval:"بانتظار موافقتك",approved:"معتمد",postponed:"مؤجل",delivered:"تم التسليم",rejected:"مرفوض",cancelled:"ملغي"};
@@ -504,7 +622,12 @@ function renderRemoteOrders(orders) {
     const actions=document.createElement("td"),add=(action,label)=>{const b=document.createElement("button");b.type="button";b.className="btn secondary";b.dataset.orderAction=action;b.dataset.orderId=order.id;b.textContent=label;actions.append(b);};
     if(order.status==="pending_approval"){add("approve","اعتماد الفاتورة");add("reject","رفض");}
     if(["approved","postponed"].includes(order.status)){add("postponed","تأجيل");add("delivered","تسجيل التسليم");add("cancelled","إلغاء الطلب");}
-    if(order.status==="delivered"&&order.payment_method==="cod"&&Number(order.cash_received_total||0)<Number(order.total)){add("receipt","تسجيل المقبوض النقدي");const note=document.createElement("small");note.textContent="متبقي غير مسجل: "+formatPrice(Number(order.total)-Number(order.cash_received_total||0));actions.append(note);}
+    if(order.status==="delivered"&&order.payment_method==="cod"&&
+      (window.__storeOrderOutstanding?.get(order.id) ?? (Number(order.total)-Number(order.cash_received_total||0)))>0){
+      add("receipt","تسجيل المقبوض النقدي");
+      const remaining=window.__storeOrderOutstanding?.get(order.id) ?? (Number(order.total)-Number(order.cash_received_total||0));
+      const note=document.createElement("small");note.textContent="المتبقي: "+formatPrice(remaining);actions.append(note);
+    }
     if(!actions.childElementCount)actions.textContent="لا يوجد إجراء مطلوب.";row.append(actions);table.append(row);
   });
   if(!orders.length){const row=document.createElement("tr"),cell=document.createElement("td");cell.colSpan=7;cell.textContent="لا توجد طلبات حتى الآن.";row.append(cell);table.append(row);}
@@ -512,13 +635,17 @@ function renderRemoteOrders(orders) {
 
 async function loadRemoteStoreData() {
   const status = $("#remoteAdminStatus");
-  const [settingsResult, ordersResult, salesResult] = await Promise.all([
+  const [settingsResult, ordersResult, salesResult, deliveredOrders] = await Promise.all([
     storeSupabase.from("store_settings").select("target, orders_enabled").eq("id", true).single(),
     storeSupabase.from("store_orders")
-      .select("id, created_at, customer_name, customer_phone, items, total_quantity, total, status, payment_method, cash_received_total, admin_note")
+      .select("id, created_at, delivered_at, customer_name, customer_phone, items, total_quantity, total, status, payment_method, cash_received_total, admin_note")
       .order("created_at", { ascending: false })
       .limit(100),
-    storeSupabase.rpc("store_sales_summary")
+    storeSupabase.rpc("store_sales_summary"),
+    fetchAllSupabaseRows(storeSupabase.from("store_orders")
+      .select("id, created_at, delivered_at, customer_name, customer_phone, total, status, payment_method, cash_received_total")
+      .eq("status", "delivered")
+      .order("delivered_at", { ascending: false }))
   ]);
   if (settingsResult.error) throw settingsResult.error;
   if (ordersResult.error) throw ordersResult.error;
@@ -534,12 +661,16 @@ async function loadRemoteStoreData() {
   $("#ordersHeading").textContent = `الطلبات المسجلة (${state.ordersEnabled ? "الاستقبال مفعّل" : "الاستقبال متوقف"})`;
   status.textContent = `تم تحميل أحدث ${ordersResult.data.length} طلبًا. إجمالي النسخ المباعة في التارجت: ${Number(salesResult.data) || 0}.`;
   renderRemoteOrders(ordersResult.data);
+  window.__storeDeliveredOrders = deliveredOrders;
   await loadCashDrawerSummary();
-  const due=ordersResult.data.filter(order=>order.status==="delivered"&&order.payment_method==="cod"&&Number(order.cash_received_total||0)<Number(order.total));
-  const reminderSignature=due.map(order=>`${order.id}:${Number(order.cash_received_total||0)}`).sort().join("|");
+  await loadFinanceLedger();
+  renderRemoteOrders(ordersResult.data);
+  const due=deliveredOrders.filter(order=>order.payment_method==="cod"&&
+    (window.__storeOrderOutstanding?.get(order.id) ?? (Number(order.total)-Number(order.cash_received_total||0)))>0);
+  const reminderSignature=due.map(order=>`${order.id}:${window.__storeOrderOutstanding?.get(order.id) ?? (Number(order.total)-Number(order.cash_received_total||0))}`).sort().join("|");
   if(reminderSignature && reminderSignature!==lastCashReminderSignature){
     lastCashReminderSignature=reminderSignature;
-    const summary=due.slice(0,8).map(order=>`الطلب ${String(order.id).slice(0,8)} للعميل ${order.customer_name||"بدون اسم"}، المتبقي ${formatPrice(Number(order.total)-Number(order.cash_received_total||0))}`);
+    const summary=due.slice(0,8).map(order=>`الطلب ${String(order.id).slice(0,8)} للعميل ${order.customer_name||"بدون اسم"}، المتبقي ${formatPrice(window.__storeOrderOutstanding?.get(order.id) ?? (Number(order.total)-Number(order.cash_received_total||0)))}`);
     window.dispatchEvent(new CustomEvent("toti:cash-reminder",{detail:{count:due.length,orders:summary}}));
   } else if(!reminderSignature) lastCashReminderSignature="";
   renderStats();
@@ -555,6 +686,95 @@ async function loadCashDrawerSummary(){
     if(status)status.textContent=`الدرج مفتوح منذ ${new Date(session.opened_at).toLocaleString("ar-EG")} — الرصيد الدفتري الحالي: ${formatPrice(Number(session.opening_balance)+net)}`;
     if(openButton)openButton.disabled=true;if(closeButton)closeButton.disabled=false;if(expenseButton)expenseButton.disabled=false;
   }catch(error){if(status)status.textContent="تعذر قراءة درج الخزينة. تأكد من تشغيل ترحيل الخزينة وصلاحيات المدير.";console.error("Cash drawer status error:",error);}
+}
+
+
+function financePaymentLabel(method) {
+  return ({cod:"نقد عند الاستلام",instapay:"إنستا باي",vodafone:"فودافون كاش"})[method] || method || "—";
+}
+function financeReceiptStatusLabel(row) {
+  if (row.entry_type === "refund" && row.status === "refunded") return "تم رد المبلغ فعليًا";
+  return ({pending_review:"بانتظار مراجعة المدير",confirmed:"تحصيل مؤكد",rejected:"مرفوض"})[row.status] || row.status || "—";
+}
+async function loadFinanceLedger() {
+  const status=$("#financeLedgerStatus"), table=$("#financeReceiptsTable"), select=$("#financeOrderSelect");
+  if(!storeSupabase || !table) return;
+  try {
+    const [summaryResult, receipts] = await Promise.all([
+      storeSupabase.rpc("store_payment_ledger_summary"),
+      fetchAllSupabaseRows(storeSupabase.from("store_payment_receipts")
+        .select("id,order_id,entry_type,payment_method,amount,status,transaction_reference,proof_url,note,created_at,confirmed_at,original_receipt_id")
+        .order("created_at", { ascending: false }))
+    ]);
+    if(summaryResult.error) throw summaryResult.error;
+    const deliveredOrders = window.__storeDeliveredOrders || [];
+    window.__storeFinanceReceipts = receipts;
+    window.__storeOrderOutstanding = buildOrderOutstandingMap(deliveredOrders, receipts);
+    const summary=summaryResult.data || {};
+    const set=(id,value)=>{const node=$(id);if(node)node.textContent=formatPrice(Number(value)||0);};
+    set("#financeDeliveredTotal",summary.delivered_invoice_total);
+    set("#financeCollectedTotal",summary.gross_collected);
+    set("#financeCodTotal",summary.cod_collected);
+    set("#financeInstapayTotal",summary.instapay_collected);
+    set("#financeVodafoneTotal",summary.vodafone_collected);
+    set("#financeRemainingTotal",summary.remaining_total);
+    set("#financeRefundTotal",summary.refund_total);
+    set("#financeNetTotal",summary.net_collected);
+
+    const orders=deliveredOrders;
+    const previous=select?.value||"";
+    if(select){
+      select.replaceChildren(new Option("اختر فاتورة",""));
+      orders.filter(order=>["instapay","vodafone"].includes(order.payment_method) &&
+        (window.__storeOrderOutstanding.get(order.id) || 0) > 0)
+        .forEach(order=>{
+          const option=new Option(
+            String(order.id).slice(0,8)+" — "+(order.customer_name||"عميل")+" — "+financePaymentLabel(order.payment_method)+" — المتبقي "+formatPrice(window.__storeOrderOutstanding.get(order.id)),
+            order.id
+          );
+          select.append(option);
+        });
+      if(orders.some(order=>order.id===previous && (window.__storeOrderOutstanding.get(order.id) || 0) > 0))select.value=previous;
+    }
+
+    const orderMap=new Map(orders.map(order=>[order.id,order]));
+    table.replaceChildren();
+    for(const receipt of receipts){
+      const order=orderMap.get(receipt.order_id);
+      const tr=document.createElement("tr");
+      const values=[
+        new Date(receipt.created_at).toLocaleString("ar-EG"),
+        (order?.customer_name||"فاتورة")+" — "+String(receipt.order_id).slice(0,8),
+        financePaymentLabel(receipt.payment_method)+(receipt.entry_type==="refund"?" — مرتجع":""),
+        formatPrice(receipt.amount),
+        financeReceiptStatusLabel(receipt)
+      ];
+      values.forEach(value=>{const td=document.createElement("td");td.textContent=String(value??"");tr.append(td);});
+      const proofCell=document.createElement("td");
+      proofCell.textContent=receipt.transaction_reference||"—";
+      if(receipt.proof_url){
+        const link=document.createElement("a");link.href=receipt.proof_url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="فتح الإثبات";
+        proofCell.append(document.createTextNode(" · "),link);
+      }
+      tr.append(proofCell);
+      const actions=document.createElement("td");
+      const addAction=(action,label)=>{const button=document.createElement("button");button.type="button";button.className="btn secondary";button.dataset.ledgerAction=action;button.dataset.receiptId=receipt.id;button.textContent=label;actions.append(button);};
+      if(receipt.entry_type==="collection"&&receipt.status==="pending_review"){
+        addAction("confirm","اعتماد التحويل");addAction("reject","رفض التحويل");
+      } else if(receipt.entry_type==="collection"&&receipt.status==="confirmed"){
+        addAction("refund","تسجيل رد مبلغ");
+      }
+      if(!actions.childElementCount)actions.textContent="لا يوجد إجراء.";
+      tr.append(actions);table.append(tr);
+    }
+    if(!table.childElementCount){
+      const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.textContent="لا توجد عمليات تحصيل مسجلة حتى الآن.";tr.append(td);table.append(tr);
+    }
+    if(status)status.textContent="تم تحديث دفتر التحصيل. العمليات المعروضة: "+(receipts.length)+".";
+  } catch(error) {
+    console.error("Finance ledger load error:",error);
+    if(status)status.textContent="تعذر تحميل دفتر التحصيل. تأكد من تطبيق ترحيل دفتر التحصيل على بيئة الاختبار أولًا.";
+  }
 }
 
 const stagePosterSlots = [
