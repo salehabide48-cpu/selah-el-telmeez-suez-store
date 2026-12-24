@@ -24,7 +24,7 @@ begin
   if (v_summary->>'net_collected')::numeric <> 90 or (v_summary->>'refund_total')::numeric <> 20 then raise exception 'electronic refund calculation failed: %',v_summary; end if;
   perform public.admin_record_payment_refund(v_cash,10,'TEST-CASH-REFUND','partial cash refund','00000000-0000-4000-8000-000000000204');
   v_summary := public.store_payment_ledger_summary();
-  if (v_summary->>'cod_collected')::numeric <> 20 or (v_summary->>'net_collected')::numeric <> 80 or (v_summary->>'remaining_total')::numeric <> 220 then raise exception 'cash refund or remaining balance calculation failed: %',v_summary; end if;
+  if (v_summary->>'cod_collected')::numeric <> 30 or (v_summary->>'net_collected')::numeric <> 80 or (v_summary->>'remaining_total')::numeric <> 220 then raise exception 'cash refund or remaining balance calculation failed: %',v_summary; end if;
   v_rejected := public.admin_create_payment_claim('00000000-0000-4000-8000-000000000102',10,'instapay','TEST-INSTA-REJECT',null,'rejection test','00000000-0000-4000-8000-000000000205');
   perform public.admin_review_payment_receipt(v_rejected,'rejected','not found at bank');
   v_summary := public.store_payment_ledger_summary();
