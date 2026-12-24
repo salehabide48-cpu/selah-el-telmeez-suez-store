@@ -602,7 +602,7 @@ async function loadRemoteStoreData() {
   const [settingsResult, ordersResult, salesResult] = await Promise.all([
     storeSupabase.from("store_settings").select("target, orders_enabled").eq("id", true).single(),
     storeSupabase.from("store_orders")
-      .select("id, created_at, delivered_at, customer_name, customer_phone, items, total_quantity, total, status, payment_method, cash_received_total, admin_note")
+      .select("id, created_at, customer_name, customer_phone, items, total_quantity, total, status, payment_method, cash_received_total, admin_note")
       .order("created_at", { ascending: false })
       .limit(100),
     storeSupabase.rpc("store_sales_summary")
