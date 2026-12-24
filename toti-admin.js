@@ -14,6 +14,9 @@ const voiceStatus = $("#aiAssistantVoiceStatus");
 const whatsappForm = $("#aiAssistantWhatsappForm");
 const whatsappTo = $("#aiAssistantWhatsappTo");
 const whatsappText = $("#aiAssistantWhatsappText");
+const whatsappTemplateName = $("#aiAssistantWhatsappTemplate");
+const whatsappTemplateLanguage = $("#aiAssistantWhatsappLanguage");
+const whatsappTemplateParams = $("#aiAssistantWhatsappParams");
 const whatsappConsent = $("#aiAssistantWhatsappConsent");
 const whatsappSendButton = $("#aiAssistantWhatsappSend");
 const whatsappStatus = $("#aiAssistantWhatsappStatus");
@@ -617,7 +620,10 @@ whatsappForm?.addEventListener("submit", async event => {
   if (whatsappBusy) return;
   const to = whatsappTo?.value.trim() || "";
   const text = whatsappText?.value.trim() || "";
-  if (!to || !text) {
+  const templateName = whatsappTemplateName?.value.trim() || "";
+  const templateLanguage = whatsappTemplateLanguage?.value.trim() || "ar";
+  const templateParams = (whatsappTemplateParams?.value || "").split("|").map(value => value.trim()).filter(Boolean);
+  if (!to || (!text && !templateName)) {
     if (whatsappStatus) whatsappStatus.textContent = "أدخل رقم المستلم ونص الرسالة أولًا.";
     return;
   }
@@ -645,7 +651,7 @@ whatsappForm?.addEventListener("submit", async event => {
         "apikey": SUPABASE_PUBLISHABLE_KEY,
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ to, text, consentConfirmed: true, confirm: true })
+      body: JSON.stringify({ to, text, templateName, templateLanguage, templateParams, consentConfirmed: true, confirm: true })
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload?.error || "تعذر إرسال الرسالة (HTTP " + response.status + ").");
@@ -653,6 +659,8 @@ whatsappForm?.addEventListener("submit", async event => {
     if (whatsappStatus) whatsappStatus.textContent = "تم قبول طلب الإرسال من WhatsApp. راجع حالة التسليم من حساب WhatsApp Business.";
     addMessage(message);
     if (whatsappText) whatsappText.value = "";
+    if (whatsappTemplateName) whatsappTemplateName.value = "";
+    if (whatsappTemplateParams) whatsappTemplateParams.value = "";
     if (whatsappConsent) whatsappConsent.checked = false;
   } catch (error) {
     const message = error?.message || "تعذر إرسال رسالة WhatsApp.";
