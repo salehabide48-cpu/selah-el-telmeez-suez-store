@@ -6,9 +6,9 @@ create or replace function auth.uid()
 returns uuid language sql stable
 as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create or replace function public.is_store_admin()
-returns boolean language sql stable as $ select coalesce(current_setting('test.is_store_admin', true), 'false') = 'true' $;
+returns boolean language sql stable as $$ select coalesce(current_setting('test.is_store_admin', true), 'false') = 'true' $$;
 create or replace function public.has_store_admin_mfa()
-returns boolean language sql stable as $ select coalesce(current_setting('test.has_store_admin_mfa', true), 'false') = 'true' $;
+returns boolean language sql stable as $$ select coalesce(current_setting('test.has_store_admin_mfa', true), 'false') = 'true' $$;
 create table public.store_orders (
   id uuid primary key, status text not null,
   payment_method text not null check (payment_method in ('cod','instapay','vodafone')),
