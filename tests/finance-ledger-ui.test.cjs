@@ -27,7 +27,7 @@ async function testPagination() {
   };
 
   const result = await sandbox.fetchAllSupabaseRows(query, 2);
-  assert.deepEqual(result, rows);
+  assert.equal(JSON.stringify(result), JSON.stringify(rows));
   assert.deepEqual(requestedRanges, [[0, 1], [2, 3], [4, 5]]);
 }
 
