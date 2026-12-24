@@ -183,7 +183,7 @@ begin
   end if;
   return v_id;
 end;
-$;
+$$;
 revoke all on function public.admin_create_payment_claim(uuid,numeric,text,text,text,text,uuid) from public, anon;
 grant execute on function public.admin_create_payment_claim(uuid,numeric,text,text,text,text,uuid) to authenticated;
 
