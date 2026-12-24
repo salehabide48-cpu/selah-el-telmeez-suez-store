@@ -109,6 +109,7 @@ as $$
 declare
   v_order public.store_orders%rowtype;
   v_id uuid;
+  v_existing public.store_payment_receipts%rowtype;
   v_paid numeric(12,2);
   v_refund numeric(12,2);
 begin
@@ -126,8 +127,20 @@ begin
     raise exception 'رابط الإثبات يجب أن يبدأ بـ https://.';
   end if;
 
-  select id into v_id from public.store_payment_receipts where idempotency_key = p_idempotency_key;
-  if v_id is not null then return v_id; end if;
+  select * into v_existing from public.store_payment_receipts
+  where idempotency_key = p_idempotency_key for update;
+  if found then
+    if v_existing.order_id is distinct from p_order_id
+       or v_existing.entry_type <> 'collection'
+       or v_existing.payment_method <> p_payment_method
+       or v_existing.amount <> p_amount
+       or v_existing.transaction_reference is distinct from btrim(p_transaction_reference)
+       or v_existing.proof_url is distinct from nullif(btrim(coalesce(p_proof_url,'')), '')
+       or v_existing.note is distinct from btrim(coalesce(p_note,'')) then
+      raise exception 'مفتاح العملية مستخدم ببيانات تحويل مختلفة.';
+    end if;
+    return v_existing.id;
+  end if;
 
   select * into v_order from public.store_orders where id = p_order_id for update;
   if not found then raise exception 'الفاتورة غير موجودة.'; end if;
@@ -152,10 +165,25 @@ begin
     p_order_id, 'collection', p_payment_method, p_amount, 'pending_review',
     btrim(p_transaction_reference), nullif(btrim(coalesce(p_proof_url,'')), ''),
     left(btrim(coalesce(p_note,'')),500), p_idempotency_key, auth.uid()
-  ) returning id into v_id;
+  ) on conflict (idempotency_key) do nothing returning id into v_id;
+  if v_id is null then
+    select * into v_existing from public.store_payment_receipts
+    where idempotency_key = p_idempotency_key;
+    if not found
+       or v_existing.order_id is distinct from p_order_id
+       or v_existing.entry_type <> 'collection'
+       or v_existing.payment_method <> p_payment_method
+       or v_existing.amount <> p_amount
+       or v_existing.transaction_reference is distinct from btrim(p_transaction_reference)
+       or v_existing.proof_url is distinct from nullif(btrim(coalesce(p_proof_url,'')), '')
+       or v_existing.note is distinct from btrim(coalesce(p_note,'')) then
+      raise exception 'مفتاح العملية مستخدم ببيانات تحويل مختلفة.';
+    end if;
+    return v_existing.id;
+  end if;
   return v_id;
 end;
-$$;
+$;
 revoke all on function public.admin_create_payment_claim(uuid,numeric,text,text,text,text,uuid) from public, anon;
 grant execute on function public.admin_create_payment_claim(uuid,numeric,text,text,text,text,uuid) to authenticated;
 
@@ -237,6 +265,7 @@ declare
   v_receipt_id uuid;
   v_movement_id uuid;
   v_existing uuid;
+  v_existing_receipt public.store_payment_receipts%rowtype;
   v_existing_movement public.store_cash_drawer_movements%rowtype;
   v_electronic_paid numeric(12,2);
   v_refunds numeric(12,2);
@@ -248,8 +277,17 @@ begin
     raise exception 'بيانات المقبوض غير صحيحة.';
   end if;
 
-  select id into v_existing from public.store_payment_receipts where idempotency_key = p_idempotency_key;
-  if v_existing is not null then return v_existing; end if;
+  select * into v_existing_receipt from public.store_payment_receipts
+  where idempotency_key = p_idempotency_key for update;
+  if found then
+    if v_existing_receipt.order_id is distinct from p_order_id
+       or v_existing_receipt.entry_type <> 'collection'
+       or v_existing_receipt.payment_method <> 'cod'
+       or v_existing_receipt.amount <> p_amount then
+      raise exception 'مفتاح العملية مستخدم ببيانات تحصيل نقدي مختلفة.';
+    end if;
+    return v_existing_receipt.id;
+  end if;
 
   -- Reconcile a retry from the legacy drawer RPC if it committed just before this migration.
   select * into v_existing_movement
@@ -282,6 +320,18 @@ begin
 
   select * into v_order from public.store_orders where id = p_order_id for update;
   if not found then raise exception 'الطلب غير موجود.'; end if;
+  -- Recheck after locking the invoice to serialize retries for the same order.
+  select * into v_existing_receipt from public.store_payment_receipts
+  where idempotency_key = p_idempotency_key for update;
+  if found then
+    if v_existing_receipt.order_id is distinct from p_order_id
+       or v_existing_receipt.entry_type <> 'collection'
+       or v_existing_receipt.payment_method <> 'cod'
+       or v_existing_receipt.amount <> p_amount then
+      raise exception 'مفتاح العملية مستخدم ببيانات تحصيل نقدي مختلفة.';
+    end if;
+    return v_existing_receipt.id;
+  end if;
   if v_order.status <> 'delivered' or v_order.payment_method <> 'cod' then
     raise exception 'يسجل النقد فقط لفاتورة نقدية تم تسليمها بالفعل.';
   end if;
@@ -307,7 +357,19 @@ begin
     p_order_id, 'collection', 'cod', p_amount, 'confirmed',
     'تحصيل نقدي للفاتورة', 'سجل تلقائي متزامن مع درج الخزينة',
     p_idempotency_key, auth.uid(), auth.uid(), now()
-  ) returning id into v_receipt_id;
+  ) on conflict (idempotency_key) do nothing returning id into v_receipt_id;
+  if v_receipt_id is null then
+    select * into v_existing_receipt from public.store_payment_receipts
+    where idempotency_key = p_idempotency_key;
+    if not found
+       or v_existing_receipt.order_id is distinct from p_order_id
+       or v_existing_receipt.entry_type <> 'collection'
+       or v_existing_receipt.payment_method <> 'cod'
+       or v_existing_receipt.amount <> p_amount then
+      raise exception 'مفتاح العملية مستخدم ببيانات تحصيل نقدي مختلفة.';
+    end if;
+    return v_existing_receipt.id;
+  end if;
 
   insert into public.store_cash_drawer_movements(
     session_id, movement_type, direction, amount, related_order_id,
@@ -347,6 +409,7 @@ declare
   v_refunded numeric(12,2);
   v_refund_id uuid;
   v_existing uuid;
+  v_existing_receipt public.store_payment_receipts%rowtype;
 begin
   if not public.is_store_admin() or not public.has_store_admin_mfa() then
     raise exception 'A verified administrator session is required.';
@@ -356,13 +419,36 @@ begin
      or char_length(coalesce(p_reference,'')) > 180 then
     raise exception 'بيانات المرتجع المالي غير صحيحة.';
   end if;
-  select id into v_existing from public.store_payment_receipts where idempotency_key = p_idempotency_key;
-  if v_existing is not null then return v_existing; end if;
+  select * into v_existing_receipt from public.store_payment_receipts
+  where idempotency_key = p_idempotency_key for update;
+  if found then
+    if v_existing_receipt.entry_type <> 'refund'
+       or v_existing_receipt.original_receipt_id is distinct from p_original_receipt_id
+       or v_existing_receipt.amount <> p_amount
+       or v_existing_receipt.transaction_reference is distinct from nullif(btrim(coalesce(p_reference,'')),'')
+       or v_existing_receipt.note is distinct from btrim(coalesce(p_note,'')) then
+      raise exception 'مفتاح العملية مستخدم ببيانات استرداد مختلفة.';
+    end if;
+    return v_existing_receipt.id;
+  end if;
 
   select * into v_original from public.store_payment_receipts
   where id = p_original_receipt_id for update;
   if not found or v_original.entry_type <> 'collection' or v_original.status <> 'confirmed' then
     raise exception 'لا يمكن رد مبلغ غير محصّل ومؤكد.';
+  end if;
+  -- Recheck after locking the source receipt so simultaneous retries cannot double-refund.
+  select * into v_existing_receipt from public.store_payment_receipts
+  where idempotency_key = p_idempotency_key for update;
+  if found then
+    if v_existing_receipt.entry_type <> 'refund'
+       or v_existing_receipt.original_receipt_id is distinct from p_original_receipt_id
+       or v_existing_receipt.amount <> p_amount
+       or v_existing_receipt.transaction_reference is distinct from nullif(btrim(coalesce(p_reference,'')),'')
+       or v_existing_receipt.note is distinct from btrim(coalesce(p_note,'')) then
+      raise exception 'مفتاح العملية مستخدم ببيانات استرداد مختلفة.';
+    end if;
+    return v_existing_receipt.id;
   end if;
   select * into v_order from public.store_orders where id = v_original.order_id for update;
   select coalesce(sum(amount),0) into v_refunded
@@ -385,7 +471,20 @@ begin
     v_original.order_id, 'refund', v_original.payment_method, p_amount, 'refunded',
     nullif(btrim(coalesce(p_reference,'')),''), left(btrim(coalesce(p_note,'')),500),
     v_original.id, p_idempotency_key, auth.uid(), auth.uid(), now()
-  ) returning id into v_refund_id;
+  ) on conflict (idempotency_key) do nothing returning id into v_refund_id;
+  if v_refund_id is null then
+    select * into v_existing_receipt from public.store_payment_receipts
+    where idempotency_key = p_idempotency_key;
+    if not found
+       or v_existing_receipt.entry_type <> 'refund'
+       or v_existing_receipt.original_receipt_id is distinct from p_original_receipt_id
+       or v_existing_receipt.amount <> p_amount
+       or v_existing_receipt.transaction_reference is distinct from nullif(btrim(coalesce(p_reference,'')),'')
+       or v_existing_receipt.note is distinct from btrim(coalesce(p_note,'')) then
+      raise exception 'مفتاح العملية مستخدم ببيانات استرداد مختلفة.';
+    end if;
+    return v_existing_receipt.id;
+  end if;
 
   if v_original.payment_method = 'cod' then
     insert into public.store_cash_drawer_movements(
