@@ -14,3 +14,6 @@ verify_jwt = true
 
 [functions.toti-voice]
 verify_jwt = true
+
+[functions.whatsapp-send]
+verify_jwt = true

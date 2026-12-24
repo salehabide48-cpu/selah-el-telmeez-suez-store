@@ -11,6 +11,16 @@ const input = $("#aiAssistantInput");
 const micStart = $("#aiAssistantMic");
 const micStop = $("#aiAssistantMicStop");
 const voiceStatus = $("#aiAssistantVoiceStatus");
+const whatsappForm = $("#aiAssistantWhatsappForm");
+const whatsappTo = $("#aiAssistantWhatsappTo");
+const whatsappText = $("#aiAssistantWhatsappText");
+const whatsappTemplateName = $("#aiAssistantWhatsappTemplate");
+const whatsappTemplateLanguage = $("#aiAssistantWhatsappLanguage");
+const whatsappTemplateParams = $("#aiAssistantWhatsappParams");
+const whatsappConsent = $("#aiAssistantWhatsappConsent");
+const whatsappSendButton = $("#aiAssistantWhatsappSend");
+const whatsappStatus = $("#aiAssistantWhatsappStatus");
+let whatsappBusy = false;
 let recognition = null;
 let listening = false;
 let speaking = false;
@@ -24,6 +34,46 @@ function addMessage(text, user = false) {
   item.textContent = text;
   messages?.append(item);
   if (messages) messages.scrollTop = messages.scrollHeight;
+}
+const CHAT_TIMEOUT_MS = 35000;
+
+async function requestTotiChat(message) {
+  const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
+  if (sessionError || !session?.access_token) {
+    throw new Error("انتهت جلسة المدير. سجّل الدخول مرة أخرى.");
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${SUPABASE_URL}/functions/v1/toti-chat`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${session.access_token}`,
+        "apikey": SUPABASE_PUBLISHABLE_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ message }),
+      signal: controller.signal
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(typeof payload?.error === "string"
+        ? payload.error
+        : "تعذر الحصول على رد من توتي (HTTP " + response.status + ").");
+    }
+    if (!payload?.reply || typeof payload.reply !== "string") {
+      throw new Error(payload?.error || "لم يصل رد نصي من توتي.");
+    }
+    return payload;
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error("توتي لم تُكمل الرد خلال 35 ثانية. أوقفت الانتظار؛ جرّب سؤالًا أقصر أو أعد المحاولة.");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 async function isAuthorizedAdmin() {
   const { data: { session }, error } = await storeSupabase.auth.getSession();
@@ -211,6 +261,181 @@ async function handleCashDrawerCommand(question) {
   return true;
 }
 
+const moneyEGP = value => Number(value || 0).toLocaleString("ar-EG",{minimumFractionDigits:2,maximumFractionDigits:2})+" جنيه";
+
+async function handleStoreReadCommand(question) {
+  const q=String(question||"").trim();
+  const asksToRecord=/(سجل|سجلي|تسجيل|ضيف|ضيفي|اثبت|اثبتي|قيد|قيّدي)/i.test(q);
+  const mentionsDrawer=/(درج|الخزين|قبض|مقبوض|نقدي)/i.test(q);
+  if(asksToRecord&&mentionsDrawer)return null;
+
+  if(/(مخزون|رصيد الكتب|كمية الكتب|الكتب المتاحة|الكتب الناقصة|قربت تخلص|قربت تخلص)/i.test(q)) {
+    const {data,error}=await storeSupabase.from("Subjects")
+      .select("Name,Price,Stock,education,grade,category,is_active")
+      .eq("is_active",true).order("Name").limit(1000);
+    if(error)throw error;
+    const books=data||[];
+    const total=books.reduce((sum,row)=>sum+Math.max(0,Number(row.Stock)||0),0);
+    const low=books.filter(row=>Number(row.Stock||0)<=5);
+    const lines=low.slice(0,12).map(row=>row.Name+" — "+(row.education||"مرحلة غير محددة")+" — المتبقي "+(Number(row.Stock)||0)+" نسخة — السعر "+moneyEGP(row.Price));
+    return "راجعت مخزون الكتب النشطة من عمود Stock الأساسي.\nعدد الأصناف: "+books.length+"\nإجمالي النسخ المتاحة: "+total+"\nأصناف مخزونها 5 نسخ أو أقل: "+low.length+(lines.length?"\n"+lines.join("\n"):"\nلا توجد أصناف منخفضة المخزون ضمن حد 5 نسخ.");
+  }
+
+  if(/(المبالغ المتبقية|المديونية|المتأخرات|المبالغ المستحقة|تحصيل ناقص)/i.test(q)) {
+    const {data,error}=await storeSupabase.from("store_orders")
+      .select("id,customer_name,status,total,cash_received_total,created_at")
+      .eq("status","delivered").order("created_at",{ascending:false}).limit(1000);
+    if(error)throw error;
+    const pending=(data||[]).map(row=>({...row,remaining:Math.max(0,Number(row.total)-Number(row.cash_received_total||0))})).filter(row=>row.remaining>0.009);
+    const total=pending.reduce((sum,row)=>sum+row.remaining,0);
+    const lines=pending.slice(0,10).map(row=>"طلب "+String(row.id).slice(0,8)+" — "+(row.customer_name||"بدون اسم")+" — متبقٍ "+moneyEGP(row.remaining));
+    return "راجعت الطلبات المسلّمة فقط، وليس الطلبات المعلقة أو غير المسلّمة.\nعدد الطلبات التي بها مبالغ غير مسجلة كتحصيل: "+pending.length+"\nإجمالي المتبقي: "+moneyEGP(total)+(lines.length?"\n"+lines.join("\n"):"\nلا توجد مبالغ متبقية مسجلة على طلبات مسلّمة.");
+  }
+
+  if(/(رصيد الخزينة|حركة الخزينة|درج الخزينة|الخزينة كام|رصيد الدرج)/i.test(q)) {
+    const {data:sessions,error}=await storeSupabase.from("store_cash_drawer_sessions")
+      .select("id,opened_at,opening_balance,status").eq("status","open")
+      .order("opened_at",{ascending:false}).limit(1);
+    if(error)throw error;
+    if(!sessions?.length)return "لا توجد جلسة خزينة مفتوحة حاليًا.";
+    const session=sessions[0];
+    const {data:movements,error:movementError}=await storeSupabase.from("store_cash_drawer_movements")
+      .select("direction,amount,movement_type,description,created_at")
+      .eq("session_id",session.id).order("created_at",{ascending:false}).limit(1000);
+    if(movementError)throw movementError;
+    let balance=Number(session.opening_balance)||0;
+    for(const row of movements||[])balance+=(row.direction==="in"?1:-1)*Number(row.amount||0);
+    const incoming=(movements||[]).filter(x=>x.direction==="in").reduce((a,x)=>a+Number(x.amount||0),0);
+    const outgoing=(movements||[]).filter(x=>x.direction==="out").reduce((a,x)=>a+Number(x.amount||0),0);
+    return "ملخص جلسة الخزينة المفتوحة:\nرصيد بداية الجلسة: "+moneyEGP(session.opening_balance)+"\nإجمالي الداخل: "+moneyEGP(incoming)+"\nإجمالي الخارج: "+moneyEGP(outgoing)+"\nالرصيد الدفتري الحالي: "+moneyEGP(balance)+"\nعدد الحركات المقروءة: "+(movements||[]).length+". هذا رصيد دفتري وليس جردًا نقديًا فعليًا.";
+  }
+
+  if(/(الطلبات|طلبات اليوم|الطلبات الجديدة|أوردر|اوردر|الفواتير|آخر الطلبات)/i.test(q) && !/(قيمة الطلبات|إجمالي الطلبات|اجمالي الطلبات|المبيعات المسجلة|عدد الطلبات المعتمدة)/i.test(q)) {
+    const {data,error}=await storeSupabase.from("store_orders")
+      .select("id,customer_name,status,payment_method,total,book_quantity,created_at")
+      .order("created_at",{ascending:false}).limit(12);
+    if(error)throw error;
+    if(!data?.length)return "لا توجد طلبات مسجلة حاليًا.";
+    const statusNames={pending_approval:"بانتظار المراجعة",approved:"معتمد",rejected:"مرفوض",delivered:"تم التسليم",cancelled:"ملغي"};
+    const lines=data.slice(0,8).map(row=>"طلب "+String(row.id).slice(0,8)+" — "+(statusNames[row.status]||row.status)+" — "+moneyEGP(row.total)+" — "+new Date(row.created_at).toLocaleDateString("ar-EG"));
+    return "أحدث الطلبات المسجلة (حتى 8 من أصل "+data.length+" طلب معروض):\n"+lines.join("\n")+"\nلم أغيّر أي حالة أو بيانات.";
+  }
+
+  if(/(قيمة الطلبات|إجمالي الطلبات|اجمالي الطلبات|المبيعات المسجلة|عدد الطلبات المعتمدة)/i.test(q)) {
+    const {data,error}=await storeSupabase.from("store_orders")
+      .select("status,total,book_quantity,cash_received_total").eq("status","approved").limit(5000);
+    if(error)throw error;
+    const rows=data||[];
+    const value=rows.reduce((sum,row)=>sum+Number(row.total||0),0);
+    const quantity=rows.reduce((sum,row)=>sum+Number(row.book_quantity||0),0);
+    const collected=rows.reduce((sum,row)=>sum+Number(row.cash_received_total||0),0);
+    return "ملخص الطلبات المعتمدة المسجلة:\nعدد الطلبات: "+rows.length+"\nقيمة الطلبات المعتمدة: "+moneyEGP(value)+"\nعدد النسخ المسجلة: "+quantity+"\nالمبالغ المسجلة كتحصيل نقدي: "+moneyEGP(collected)+"\nتنبيه: قيمة الطلبات المعتمدة ليست بالضرورة مبيعات محصلة أو طلبات مسلّمة.";
+  }
+  return null;
+}
+
+async function loadTotiDirectives() {
+  const { data, error } = await storeSupabase.from("toti_owner_directives")
+    .select("id,instruction,category,created_at")
+    .eq("active", true)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) throw error;
+  return data || [];
+}
+
+function showTotiDirectives(rows) {
+  const card = document.createElement("div");
+  card.className = "ai-message";
+  const heading = document.createElement("strong");
+  heading.textContent = "التوجيهات المحفوظة لتوتي";
+  card.append(heading);
+  if (!rows.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "لسه مفيش توجيهات دائمة محفوظة.";
+    card.append(empty);
+  }
+  rows.forEach((row, index) => {
+    const line = document.createElement("div");
+    line.className = "toti-directive-row";
+    const text = document.createElement("span");
+    text.textContent = (index + 1) + ". " + row.instruction;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "btn secondary";
+    remove.textContent = "إلغاء";
+    remove.addEventListener("click", async () => {
+      if (!confirm("إلغاء هذا التوجيه من ذاكرة توتي؟\n\n" + row.instruction)) return;
+      remove.disabled = true;
+      try {
+        const { error } = await storeSupabase.from("toti_owner_directives")
+          .update({ active: false }).eq("id", row.id);
+        if (error) throw error;
+        line.remove();
+        addMessage("تم إلغاء التوجيه من ذاكرة توتي.");
+        speak("حاضر، ألغيت التوجيه ده من ذاكرتي.");
+      } catch (error) {
+        remove.disabled = false;
+        addMessage("ماقدرتش ألغي التوجيه: " + (error?.message || "حصل خطأ."));
+      }
+    });
+    line.append(text, remove);
+    card.append(line);
+  });
+  messages?.append(card);
+  if (messages) messages.scrollTop = messages.scrollHeight;
+}
+
+async function handleTotiDirectiveCommand(question) {
+  const q = String(question || "").trim();
+  const command = q.replace(/^(?:يا\s+)?توتي[،: ]*/i, "").trim();
+  if (/^(?:وريني|اعرضي|اعرض|عرض|قوليلي|ما هي|ايه|إيه)?\s*(?:كل\s*)?(?:التوجيهات|تعليمات توتي|ذاكرة توتي)(?:\s*(?:المحفوظة|عندي|بتاعتي))?[؟?!.، ]*$/i.test(command)) {
+    const rows = await loadTotiDirectives();
+    showTotiDirectives(rows);
+    return "أهو عرضت لك التوجيهات المحفوظة. تقدر تلغي أي توجيه من زر «إلغاء»، أو تطلب مني إلغاء توجيه برقم.";
+  }
+
+  const removeMatch = command.match(/^(?:احذفي|امسحي|الغ[ىي]|ألغ[ىي]|أوقفي)\s+(?:التوجيه|التعليمة)\s+(?:رقم\s*)?(\d+)$/i);
+  if (removeMatch) {
+    const rows = await loadTotiDirectives();
+    const index = Number(removeMatch[1]) - 1;
+    const row = rows[index];
+    if (!row) return "مش لاقية توجيه بالرقم ده. قولي «وريني التوجيهات» عشان نراجع القائمة.";
+    if (!confirm("أُلغي التوجيه ده من ذاكرة توتي؟\n\n" + row.instruction)) {
+      return "تمام، ما ألغيتش أي توجيه.";
+    }
+    const { error } = await storeSupabase.from("toti_owner_directives")
+      .update({ active: false }).eq("id", row.id);
+    if (error) throw error;
+    return "حاضر، ألغيت التوجيه رقم " + removeMatch[1] + " من ذاكرتي.";
+  }
+
+  const saveMatch = command.match(/^(?:افتكري|احفظي|سجلي كتوجيه|خلي بالك|من دلوقتي|من الآن|من النهارده|دايمًا|دائماً|عايزك دايمًا|عايزك دائمًا|ما تعمليش|ماتعمليش|ما تبعتيش|ماتبعتش|ما ترسليش|ماترسليش|ما تسجليش|ماتسجليش|ما تعدليش|ماتعدليش|ما تغيريش|ماتغيريش|ما تلمسيش|ماتلمسيش)\s*[:،-]?\s*(.+)$/i);
+  if (!saveMatch) return null;
+  const isDirectRestriction = /^(?:ما\s*(?:تعمليش|تبعتيش|ترسليش|تسجليش|تعدليش|تغيريش|تلمسيش)|مات(?:عمليش|بعتيش|رسليش|سجليش|عدليش|غيريش|لمسيش))/i.test(command);
+  const instruction = (isDirectRestriction ? command : saveMatch[1]).trim().replace(/[.!؟?]+$/, "");
+  if (instruction.length < 3 || instruction.length > 500) {
+    return "التوجيه لازم يكون واضحًا، وطوله من 3 إلى 500 حرف.";
+  }
+  if (/(كلمة السر|كلمة المرور|رمز\s*pin|كود التحقق|مفتاح\s*api|access[_ -]?token|refresh[_ -]?token|password|secret|api[_ -]?key)/i.test(instruction)
+    || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(instruction)
+    || /(?:\+?20)?0?1[0125]\d{8}/.test(instruction.replace(/[\s().-]/g, ""))
+    || /\d{14}/.test(instruction.replace(/[\s().-]/g, ""))) {
+    return "مش هاحفظ كلمات مرور أو أرقام PIN أو رموز تحقق أو مفاتيح سرية. دي تفضل خارج ذاكرة توتي حفاظًا على أمان المتجر.";
+  }
+  if (!confirm("أحفظ التوجيه ده في ذاكرة توتي الدائمة؟\n\n" + instruction)) {
+    return "ولا يهمك، ما حفظتش أي حاجة.";
+  }
+  const category = /(أسلوب|نبرة|لهجة|مرحة|رسمية|ودودة|طريقة كلام)/i.test(instruction)
+    ? "style"
+    : /(أمان|موافقة|تأكيد|صلاحية|سرية)/i.test(instruction) ? "safety" : "workflow";
+  const { error } = await storeSupabase.from("toti_owner_directives").insert({
+    instruction, category, active: true
+  });
+  if (error) throw error;
+  return "اتحفظ التوجيه في ذاكرتي يا صالح. هارجع له في المحادثات الجاية، وتقدر تراجعه أو تلغيه وقت ما تحب.";
+}
+
 async function askToti(question) {
   if (busy || !question.trim()) return;
   // أوقف الميكروفون فور وصول الرسالة، سواء جاءت من الصوت أو الكتابة.
@@ -219,16 +444,18 @@ async function askToti(question) {
   const pending = document.createElement("div"); pending.className = "ai-message"; pending.textContent = "توتي بتفكر…"; messages?.append(pending);
   try {
     if (!await isAuthorizedAdmin()) throw new Error("الدخول لتوتي يتطلب إكمال PIN والتحقق بالبصمة من لوحة الإدارة.");
+    const directiveReply = await handleTotiDirectiveCommand(question);
+    if (directiveReply) { pending.remove(); addMessage(directiveReply); speak(directiveReply); return; }
     const deliveryCommand = await window.primaryDeliveries?.handleCommand(question);
     if (deliveryCommand?.handled) {
       pending.remove();
       if (deliveryCommand.reply) { addMessage(deliveryCommand.reply); speak(deliveryCommand.reply); }
       return;
     }
+    const storeReadReply = await handleStoreReadCommand(question);
+    if (storeReadReply) { pending.remove(); addMessage(storeReadReply); speak(storeReadReply); return; }
     if (await handleCashDrawerCommand(question)) { pending.remove(); return; }
-    const { data, error } = await storeSupabase.functions.invoke("toti-chat", { body: { message: question } });
-    if (error) throw error;
-    if (!data?.reply || typeof data.reply !== "string") throw new Error(data?.error || "لم يصل رد من توتي.");
+    const data = await requestTotiChat(question);
     pending.remove(); addMessage(data.reply); speak(data.reply);
   } catch (error) {
     let message = error?.message || "تعذر الاتصال بتوتي.";
@@ -238,7 +465,7 @@ async function askToti(question) {
         if (typeof payload?.error === "string") message = payload.error;
       }
     } catch (_) {}
-    pending.remove(); addMessage(message);
+    pending.remove(); addMessage(message); speak(message);
   } finally {
     busy = false;
   }
@@ -296,10 +523,15 @@ async function startListening() {
         "not-allowed": "لم يُسمح باستخدام الميكروفون. فعّل إذن الميكروفون لهذا الموقع.",
         "service-not-allowed": "خدمة التعرف الصوتي غير مسموح بها في المتصفح أو الجهاز.",
         "language-not-supported": "خدمة التعرف الصوتي لا تدعم العربية على هذا المتصفح.",
-        "no-speech": "لم أسمع كلامًا. سأحاول الاستماع مرة أخرى.",
+        "no-speech": "ما وصلنيش كلام. اضغط «ابدأ المحادثة الصوتية» وحاول مرة تانية.",
         "audio-capture": "تعذر الوصول إلى ميكروفون الهاتف.",
         "network": "تعذر الاتصال بخدمة التعرف الصوتي. تحقق من الإنترنت وحاول مرة أخرى."
       };
+      if (event.error === "no-speech") {
+        stopListening();
+        sayStatus(errors[event.error]);
+        return;
+      }
       if (event.error === "not-allowed" || event.error === "service-not-allowed" || event.error === "audio-capture") {
         stopListening();
       }
@@ -321,7 +553,7 @@ async function startListening() {
   }
 }
 
-const TOTI_GREETING = "أهلًا بك، أنا توتي. أقدر أساعدك في الاستعلام عن المتجر والتقارير. لن أنفذ تغييرات أو معاملات دون موافقة منفصلة.";
+const TOTI_GREETING = "يا مساء الخير يا صالح! نورتني يا صاحبي. أنا معاكي، قولّي نبدأ بإيه؟ هراجع لك بيانات المتجر ونمشي في الشغل سوا خطوة خطوة.";
 let totiGreetingShown = false;
 const replayGreetingButton = $("#aiAssistantReplayGreeting");
 replayGreetingButton?.addEventListener("click", () => speak(TOTI_GREETING));
@@ -368,26 +600,74 @@ geminiTestButton?.addEventListener("click", async () => {
     addMessage(greeting);
     speak(greeting);
 
-    const { data, error } = await storeSupabase.functions.invoke("toti-chat", {
-      body: { message: "اختبار اتصال توتي. أجيبي بجملة قصيرة تؤكد نجاح الاختبار." }
-    });
-    if (error) {
-      let message = error.message || "تعذر الوصول إلى وظيفة توتي.";
-      try {
-        const payload = await error.context?.clone?.().json();
-        if (typeof payload?.error === "string") message = payload.error;
-      } catch (_) {}
-      throw new Error(message);
-    }
-    if (!data?.reply) throw new Error(data?.error || "لم يصل رد من Gemini.");
+    const data = await requestTotiChat("اختبار اتصال توتي. أجيبي بجملة قصيرة تؤكد نجاح الاختبار.");
     const success = "اتصال Gemini ناجح. " + (data.model ? "النموذج: " + data.model : "");
     if (geminiConnectionStatus) geminiConnectionStatus.textContent = success;
     addMessage("نتيجة اختبار Gemini: " + data.reply);
+    await speak(data.reply);
   } catch (error) {
     const message = error?.message || "فشل اختبار الاتصال.";
     if (geminiConnectionStatus) geminiConnectionStatus.textContent = message;
     addMessage("تعذر إكمال اختبار Gemini: " + message);
   } finally {
     geminiTestButton.disabled = false;
+  }
+});
+
+
+whatsappForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (whatsappBusy) return;
+  const to = whatsappTo?.value.trim() || "";
+  const text = whatsappText?.value.trim() || "";
+  const templateName = whatsappTemplateName?.value.trim() || "";
+  const templateLanguage = whatsappTemplateLanguage?.value.trim() || "ar";
+  const templateParams = (whatsappTemplateParams?.value || "").split("|").map(value => value.trim()).filter(Boolean);
+  if (!to || (!text && !templateName)) {
+    if (whatsappStatus) whatsappStatus.textContent = "أدخل رقم المستلم ونص الرسالة أولًا.";
+    return;
+  }
+  if (!whatsappConsent?.checked) {
+    if (whatsappStatus) whatsappStatus.textContent = "أكد موافقة المستلم قبل الإرسال.";
+    return;
+  }
+  if (!await isAuthorizedAdmin()) {
+    if (whatsappStatus) whatsappStatus.textContent = "يلزم تسجيل الدخول والتحقق بالبصمة أولًا.";
+    return;
+  }
+  const approved = window.confirm("راجع الرسالة قبل إرسالها عبر WhatsApp. هل تؤكد إرسالها إلى " + to + "؟");
+  if (!approved) return;
+
+  whatsappBusy = true;
+  if (whatsappSendButton) whatsappSendButton.disabled = true;
+  if (whatsappStatus) whatsappStatus.textContent = "جارٍ التحقق من نافذة المحادثة وإرسال الرسالة…";
+  try {
+    const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
+    if (sessionError || !session?.access_token) throw new Error("انتهت جلسة المدير. سجّل الدخول مرة أخرى.");
+    const response = await fetch(`${SUPABASE_URL}/functions/v1/whatsapp-send`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${session.access_token}`,
+        "apikey": SUPABASE_PUBLISHABLE_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ to, text, templateName, templateLanguage, templateParams, consentConfirmed: true, confirm: true })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload?.error || "تعذر إرسال الرسالة (HTTP " + response.status + ").");
+    const message = "قبلت WhatsApp الرسالة للإرسال إلى " + payload.recipient + ". رقم الرسالة: " + payload.messageId + ". هذا تأكيد قبول الطلب وليس تأكيد وصول الرسالة إلى المستلم.";
+    if (whatsappStatus) whatsappStatus.textContent = "تم قبول طلب الإرسال من WhatsApp. راجع حالة التسليم من حساب WhatsApp Business.";
+    addMessage(message);
+    if (whatsappText) whatsappText.value = "";
+    if (whatsappTemplateName) whatsappTemplateName.value = "";
+    if (whatsappTemplateParams) whatsappTemplateParams.value = "";
+    if (whatsappConsent) whatsappConsent.checked = false;
+  } catch (error) {
+    const message = error?.message || "تعذر إرسال رسالة WhatsApp.";
+    if (whatsappStatus) whatsappStatus.textContent = message;
+    addMessage("تعذر إرسال WhatsApp: " + message);
+  } finally {
+    whatsappBusy = false;
+    if (whatsappSendButton) whatsappSendButton.disabled = false;
   }
 });
