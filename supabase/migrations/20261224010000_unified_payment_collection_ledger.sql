@@ -232,6 +232,7 @@ declare
   v_receipt_id uuid;
   v_movement_id uuid;
   v_existing uuid;
+  v_existing_movement public.store_cash_drawer_movements%rowtype;
   v_electronic_paid numeric(12,2);
   v_refunds numeric(12,2);
 begin
@@ -244,6 +245,35 @@ begin
 
   select id into v_existing from public.store_payment_receipts where idempotency_key = p_idempotency_key;
   if v_existing is not null then return v_existing; end if;
+
+  -- Reconcile a retry from the legacy drawer RPC if it committed just before this migration.
+  select * into v_existing_movement
+  from public.store_cash_drawer_movements
+  where idempotency_key = p_idempotency_key
+  for update;
+  if found then
+    if v_existing_movement.movement_type <> 'order_cash_receipt'
+       or v_existing_movement.related_order_id is distinct from p_order_id
+       or v_existing_movement.amount <> p_amount then
+      raise exception 'مفتاح العملية مستخدم في حركة خزينة مختلفة.';
+    end if;
+    select * into v_order from public.store_orders where id = p_order_id for update;
+    if not found or v_order.status <> 'delivered' or v_order.payment_method <> 'cod' then
+      raise exception 'الطلب غير مطابق لعملية التحصيل النقدي السابقة.';
+    end if;
+    insert into public.store_payment_receipts(
+      order_id, entry_type, payment_method, amount, status,
+      transaction_reference, note, idempotency_key, created_by, confirmed_by, confirmed_at
+    ) values (
+      p_order_id, 'collection', 'cod', p_amount, 'confirmed',
+      'تحصيل نقدي سابق تمت مطابقته', 'مطابقة إعادة محاولة بعد تحديث دفتر التحصيل',
+      p_idempotency_key, auth.uid(), auth.uid(), now()
+    ) returning id into v_receipt_id;
+    update public.store_cash_drawer_movements
+    set related_receipt_id = v_receipt_id
+    where id = v_existing_movement.id;
+    return v_receipt_id;
+  end if;
 
   select * into v_order from public.store_orders where id = p_order_id for update;
   if not found then raise exception 'الطلب غير موجود.'; end if;
