@@ -667,7 +667,7 @@ async function loadRemoteStoreData() {
   renderRemoteOrders(ordersResult.data);
   const due=deliveredOrders.filter(order=>order.payment_method==="cod"&&
     (window.__storeOrderOutstanding?.get(order.id) ?? (Number(order.total)-Number(order.cash_received_total||0)))>0);
-  const reminderSignature=due.map(order=>`${order.id}:${Number(order.cash_received_total||0)}`).sort().join("|");
+  const reminderSignature=due.map(order=>`${order.id}:${window.__storeOrderOutstanding?.get(order.id) ?? (Number(order.total)-Number(order.cash_received_total||0))}`).sort().join("|");
   if(reminderSignature && reminderSignature!==lastCashReminderSignature){
     lastCashReminderSignature=reminderSignature;
     const summary=due.slice(0,8).map(order=>`الطلب ${String(order.id).slice(0,8)} للعميل ${order.customer_name||"بدون اسم"}، المتبقي ${formatPrice(window.__storeOrderOutstanding?.get(order.id) ?? (Number(order.total)-Number(order.cash_received_total||0)))}`);
