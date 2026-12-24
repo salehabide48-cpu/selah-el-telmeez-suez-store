@@ -418,9 +418,9 @@ begin
   )
   select jsonb_build_object(
     'delivered_invoice_total', delivered_total,
-    'cod_collected', greatest(cash_gross - cod_refunds,0),
-    'instapay_collected', greatest(instapay_gross - instapay_refunds,0),
-    'vodafone_collected', greatest(vodafone_gross - vodafone_refunds,0),
+    'cod_collected', cash_gross,
+    'instapay_collected', instapay_gross,
+    'vodafone_collected', vodafone_gross,
     'gross_collected', cash_gross + instapay_gross + vodafone_gross,
     'refund_total', refunds,
     'net_collected', greatest(cash_gross + instapay_gross + vodafone_gross - refunds,0),
