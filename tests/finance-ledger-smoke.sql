@@ -1,0 +1,36 @@
+insert into auth.users(id) values ('00000000-0000-4000-8000-000000000001');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+select set_config('test.is_store_admin','true',false);
+select set_config('test.has_store_admin_mfa','true',false);
+insert into public.store_cash_drawer_sessions(id,status)
+values ('00000000-0000-4000-8000-000000000010','open');
+insert into public.store_orders(id,status,payment_method,total,cash_received_total)
+values
+ ('00000000-0000-4000-8000-000000000101','delivered','cod',100,0),
+ ('00000000-0000-4000-8000-000000000102','delivered','instapay',200,0);
+do $$
+declare
+  v_cash uuid; v_cash_retry uuid; v_claim uuid; v_rejected uuid; v_summary jsonb;
+begin
+  v_cash := public.admin_record_order_cash_receipt('00000000-0000-4000-8000-000000000101',30,'00000000-0000-4000-8000-000000000201');
+  v_cash_retry := public.admin_record_order_cash_receipt('00000000-0000-4000-8000-000000000101',30,'00000000-0000-4000-8000-000000000201');
+  if v_cash <> v_cash_retry then raise exception 'cash idempotency failed'; end if;
+  v_claim := public.admin_create_payment_claim('00000000-0000-4000-8000-000000000102',80,'instapay','TEST-INSTA-001',null,'pending transfer','00000000-0000-4000-8000-000000000202');
+  v_summary := public.store_payment_ledger_summary();
+  if (v_summary->>'gross_collected')::numeric <> 30 then raise exception 'pending electronic transfer was included: %',v_summary; end if;
+  perform public.admin_review_payment_receipt(v_claim,'confirmed','verified in test');
+  v_summary := public.store_payment_ledger_summary();
+  if (v_summary->>'gross_collected')::numeric <> 110 then raise exception 'confirmed electronic transfer missing: %',v_summary; end if;
+  perform public.admin_record_payment_refund(v_claim,20,'TEST-REFUND-001','partial electronic refund','00000000-0000-4000-8000-000000000203');
+  v_summary := public.store_payment_ledger_summary();
+  if (v_summary->>'net_collected')::numeric <> 90 or (v_summary->>'refund_total')::numeric <> 20 then raise exception 'electronic refund calculation failed: %',v_summary; end if;
+  perform public.admin_record_payment_refund(v_cash,10,'TEST-CASH-REFUND','partial cash refund','00000000-0000-4000-8000-000000000204');
+  v_summary := public.store_payment_ledger_summary();
+  if (v_summary->>'cod_collected')::numeric <> 30 or (v_summary->>'net_collected')::numeric <> 80 or (v_summary->>'remaining_total')::numeric <> 220 then raise exception 'cash refund or remaining balance calculation failed: %',v_summary; end if;
+  v_rejected := public.admin_create_payment_claim('00000000-0000-4000-8000-000000000102',10,'instapay','TEST-INSTA-REJECT',null,'rejection test','00000000-0000-4000-8000-000000000205');
+  perform public.admin_review_payment_receipt(v_rejected,'rejected','not found at bank');
+  v_summary := public.store_payment_ledger_summary();
+  if (v_summary->>'net_collected')::numeric <> 80 then raise exception 'rejected transfer changed collected total: %',v_summary; end if;
+  if (select count(*) from public.store_cash_drawer_movements) <> 2 then raise exception 'expected two cash drawer movements'; end if;
+  if not (select relrowsecurity from pg_class where oid='public.store_payment_receipts'::regclass) then raise exception 'RLS is not enabled'; end if;
+end $$;
