@@ -13,7 +13,7 @@ insert into public.store_cash_drawer_movements(session_id,movement_type,directio
 values ('00000000-0000-4000-8000-000000000010','order_cash_receipt','in',15,'00000000-0000-4000-8000-000000000103','legacy receipt before migration','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000206');
 do $$
 declare
-  v_cash uuid; v_cash_retry uuid; v_claim uuid; v_rejected uuid; v_summary jsonb;
+  v_cash uuid; v_cash_retry uuid; v_claim uuid; v_rejected uuid; v_legacy_reconciled uuid; v_summary jsonb;
 begin
   v_cash := public.admin_record_order_cash_receipt('00000000-0000-4000-8000-000000000101',30,'00000000-0000-4000-8000-000000000201');
   v_cash_retry := public.admin_record_order_cash_receipt('00000000-0000-4000-8000-000000000101',30,'00000000-0000-4000-8000-000000000201');
@@ -37,7 +37,7 @@ begin
   perform public.admin_review_payment_receipt(v_rejected,'rejected','not found at bank');
   v_summary := public.store_payment_ledger_summary();
   if (v_summary->>'net_collected')::numeric <> 95 then raise exception 'rejected transfer changed collected total: %',v_summary; end if;
-  if (select count(*) from public.store_cash_drawer_movements) <> 3 then raise exception 'expected two cash drawer movements'; end if;
+  if (select count(*) from public.store_cash_drawer_movements) <> 3 then raise exception 'expected three cash drawer movements'; end if;
   if not (select relrowsecurity from pg_class where oid='public.store_payment_receipts'::regclass) then raise exception 'RLS is not enabled'; end if;
   if has_table_privilege('authenticated','public.store_payment_receipts','INSERT') then raise exception 'authenticated must not write directly to receipts'; end if;
   if not has_table_privilege('authenticated','public.store_payment_receipts','SELECT') then raise exception 'authenticated should have SELECT subject to MFA RLS'; end if;
