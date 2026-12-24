@@ -677,23 +677,37 @@ async function loadFinanceLedger() {
     set("#financeNetTotal",summary.net_collected);
 
     const orders=window.__storeRemoteOrders||[];
+    const receiptRows=receiptsResult.data||[];
+    const paidByOrder=new Map();
+    for(const receipt of receiptRows){
+      const totals=paidByOrder.get(receipt.order_id)||{electronic:0,refunds:0};
+      if(receipt.entry_type==="collection"&&receipt.status==="confirmed"&&receipt.payment_method!=="cod")totals.electronic+=Number(receipt.amount)||0;
+      if(receipt.entry_type==="refund"&&receipt.status==="refunded")totals.refunds+=Number(receipt.amount)||0;
+      paidByOrder.set(receipt.order_id,totals);
+    }
+    const remainingForOrder=order=>{
+      const totals=paidByOrder.get(order.id)||{electronic:0,refunds:0};
+      const netPaid=Number(order.cash_received_total||0)+totals.electronic-totals.refunds;
+      return Math.max(0,Number(order.total||0)-netPaid);
+    };
     const previous=select?.value||"";
     if(select){
       select.replaceChildren(new Option("اختر فاتورة",""));
-      orders.filter(order=>order.status==="delivered" && ["instapay","vodafone"].includes(order.payment_method))
+      orders.filter(order=>order.status==="delivered" && ["instapay","vodafone"].includes(order.payment_method) && remainingForOrder(order)>0)
         .forEach(order=>{
+          const remaining=remainingForOrder(order);
           const option=new Option(
-            String(order.id).slice(0,8)+" — "+(order.customer_name||"عميل")+" — "+financePaymentLabel(order.payment_method)+" — "+formatPrice(order.total),
+            String(order.id).slice(0,8)+" — "+(order.customer_name||"عميل")+" — "+financePaymentLabel(order.payment_method)+" — المتبقي "+formatPrice(remaining),
             order.id
           );
           select.append(option);
         });
-      if(orders.some(order=>order.id===previous))select.value=previous;
+      if(orders.some(order=>order.id===previous&&remainingForOrder(order)>0))select.value=previous;
     }
 
     const orderMap=new Map(orders.map(order=>[order.id,order]));
     table.replaceChildren();
-    for(const receipt of receiptsResult.data||[]){
+    for(const receipt of receiptRows){
       const order=orderMap.get(receipt.order_id);
       const tr=document.createElement("tr");
       const values=[
