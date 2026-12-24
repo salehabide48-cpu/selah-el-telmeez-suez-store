@@ -14,7 +14,7 @@ returns boolean language sql stable as $$
   select coalesce(current_setting('test.has_store_admin_mfa', true), 'false') = 'true'
 $$;
 create table public.store_orders (
-  id uuid primary key, status text not null,
+  id uuid primary key, created_at timestamptz not null default now(), status text not null,
   payment_method text not null check (payment_method in ('cod','instapay','vodafone')),
   total numeric(12,2) not null check (total > 0),
   cash_received_total numeric(12,2) not null default 0,
