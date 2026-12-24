@@ -118,8 +118,14 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
     <form id="aiAssistantWhatsappForm">
       <label for="aiAssistantWhatsappTo">رقم المستلم</label>
       <input id="aiAssistantWhatsappTo" type="tel" inputmode="tel" autocomplete="tel" placeholder="+201xxxxxxxxx" required>
-      <label for="aiAssistantWhatsappText">نص الرسالة</label>
-      <textarea id="aiAssistantWhatsappText" rows="3" maxlength="1000" placeholder="اكتب الرسالة بعد مراجعتها…" required></textarea>
+      <label for="aiAssistantWhatsappText">نص الرسالة (للمحادثات المفتوحة خلال 24 ساعة)</label>
+      <textarea id="aiAssistantWhatsappText" rows="3" maxlength="1000" placeholder="اكتب الرسالة النصية بعد مراجعتها…"></textarea>
+      <label for="aiAssistantWhatsappTemplate">اسم قالب Meta المعتمد (اختياري)</label>
+      <input id="aiAssistantWhatsappTemplate" type="text" autocomplete="off" placeholder="مثال: order_update">
+      <label for="aiAssistantWhatsappLanguage">لغة القالب</label>
+      <input id="aiAssistantWhatsappLanguage" type="text" value="ar" maxlength="12">
+      <label for="aiAssistantWhatsappParams">متغيرات نص القالب بالترتيب (افصل بينها بعلامة |)</label>
+      <input id="aiAssistantWhatsappParams" type="text" placeholder="مثال: أحمد | طلب 123 | جاهز للاستلام">
       <label><input id="aiAssistantWhatsappConsent" type="checkbox" required> تأكدت من موافقة المستلم على استقبال رسائل من المتجر.</label>
       <button id="aiAssistantWhatsappSend" class="btn secondary" type="submit">مراجعة وإرسال عبر WhatsApp</button>
       <small id="aiAssistantWhatsappStatus" role="status">الإرسال النصي متاح فقط إذا راسل المستلم رقم المتجر خلال آخر 24 ساعة.</small>
