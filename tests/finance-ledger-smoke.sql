@@ -1,5 +1,7 @@
 insert into auth.users(id) values ('00000000-0000-4000-8000-000000000001');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+select set_config('test.is_store_admin','true',false);
+select set_config('test.has_store_admin_mfa','true',false);
 insert into public.store_cash_drawer_sessions(id,status)
 values ('00000000-0000-4000-8000-000000000010','open');
 insert into public.store_orders(id,status,payment_method,total,cash_received_total)
@@ -31,4 +33,14 @@ begin
   if (v_summary->>'net_collected')::numeric <> 80 then raise exception 'rejected transfer changed collected total: %',v_summary; end if;
   if (select count(*) from public.store_cash_drawer_movements) <> 2 then raise exception 'expected two cash drawer movements'; end if;
   if not (select relrowsecurity from pg_class where oid='public.store_payment_receipts'::regclass) then raise exception 'RLS is not enabled'; end if;
+  if has_table_privilege('authenticated','public.store_payment_receipts','INSERT') then raise exception 'authenticated must not write directly to receipts'; end if;
+  if not has_table_privilege('authenticated','public.store_payment_receipts','SELECT') then raise exception 'authenticated should have SELECT subject to MFA RLS'; end if;
+  if (select coalesce(sum(case when direction='in' then amount else -amount end),0) from public.store_cash_drawer_movements) <> 20 then raise exception 'cash drawer net movement should be 20'; end if;
+  perform set_config('test.is_store_admin','false',true);
+  begin
+    perform public.store_payment_ledger_summary();
+    raise exception 'non-admin was allowed to read the ledger summary';
+  exception when others then
+    if sqlerrm = 'non-admin was allowed to read the ledger summary' then raise; end if;
+  end;
 end $$;
