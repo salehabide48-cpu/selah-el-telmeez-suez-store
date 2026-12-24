@@ -65,37 +65,83 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => ({}));
     const rawTo = typeof body.to === "string" ? body.to.trim() : "";
     const message = typeof body.text === "string" ? body.text.trim() : "";
+    const templateName = typeof body.templateName === "string" ? body.templateName.trim() : "";
+    const templateLanguage = typeof body.templateLanguage === "string" ? body.templateLanguage.trim() : "ar";
+    const templateParams = Array.isArray(body.templateParams)
+      ? body.templateParams.filter((value: unknown) => typeof value === "string").map((value: string) => value.trim())
+      : [];
     if (body.confirm !== true || body.consentConfirmed !== true) {
       return json({ error: "يلزم تأكيد مراجعة الرسالة وموافقة المستلم على استقبال رسائل WhatsApp." }, 400);
     }
     const to = normalizePhone(rawTo);
     if (!to) return json({ error: "رقم الهاتف غير صالح. أدخل رقمًا دوليًا مثل +201xxxxxxxxx." }, 400);
-    if (!message || message.length > 1000) return json({ error: "اكتب رسالة من 1 إلى 1000 حرف." }, 400);
 
-    // Free-form text is permitted only while the recipient's 24-hour customer-service
-    // window is open. The webhook records inbound messages with this business phone ID.
-    const serviceClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data: lastInbound, error: inboundError } = await serviceClient
-      .from("whatsapp_messages")
-      .select("message_timestamp")
-      .eq("sender_wa_id", to)
-      .eq("business_phone_number_id", WHATSAPP_PHONE_NUMBER_ID)
-      .order("message_timestamp", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    let outboundPayload: Record<string, unknown>;
+    if (templateName) {
+      if (!/^[a-z0-9_]{1,512}$/.test(templateName)) {
+        return json({ error: "اسم قالب WhatsApp غير صالح." }, 400);
+      }
+      if (!/^[a-z]{2}(?:_[A-Z]{2})?$/.test(templateLanguage)) {
+        return json({ error: "رمز لغة قالب WhatsApp غير صالح، مثل ar أو ar_EG." }, 400);
+      }
+      if (templateParams.length > 10 || templateParams.some(value => !value || value.length > 1024)) {
+        return json({ error: "متغيرات القالب غير صالحة؛ الحد الأقصى 10 متغيرات نصية." }, 400);
+      }
+      const template: Record<string, unknown> = {
+        name: templateName,
+        language: { code: templateLanguage },
+      };
+      if (templateParams.length) {
+        template.components = [{
+          type: "body",
+          parameters: templateParams.map(text => ({ type: "text", text })),
+        }];
+      }
+      outboundPayload = {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to,
+        type: "template",
+        template,
+      };
+    } else {
+      if (!message || message.length > 1000) {
+        return json({ error: "اكتب رسالة من 1 إلى 1000 حرف، أو أدخل اسم قالب معتمد." }, 400);
+      }
 
-    if (inboundError) {
-      console.error("WhatsApp inbound-window lookup failed:", inboundError.message);
-      return json({ error: "تعذر التحقق من نافذة المحادثة. لم يتم إرسال الرسالة." }, 503);
-    }
-    const lastInboundMs = lastInbound?.message_timestamp ? Date.parse(lastInbound.message_timestamp) : NaN;
-    if (!Number.isFinite(lastInboundMs) || Date.now() - lastInboundMs > WINDOW_MS || lastInboundMs > Date.now() + 60_000) {
-      return json({
-        error: "لا توجد نافذة محادثة مفتوحة لهذا الرقم. اطلب من المستلم مراسلة رقم المتجر أولًا، أو استخدم قالبًا معتمدًا من Meta بعد إضافته.",
-        code: "WHATSAPP_24H_WINDOW_CLOSED",
-      }, 409);
+      // Free-form text is permitted only while the recipient's 24-hour customer-service
+      // window is open. The webhook records inbound messages with this business phone ID.
+      const serviceClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data: lastInbound, error: inboundError } = await serviceClient
+        .from("whatsapp_messages")
+        .select("message_timestamp")
+        .eq("sender_wa_id", to)
+        .eq("business_phone_number_id", WHATSAPP_PHONE_NUMBER_ID)
+        .order("message_timestamp", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (inboundError) {
+        console.error("WhatsApp inbound-window lookup failed:", inboundError.message);
+        return json({ error: "تعذر التحقق من نافذة المحادثة. لم يتم إرسال الرسالة." }, 503);
+      }
+      const lastInboundMs = lastInbound?.message_timestamp ? Date.parse(lastInbound.message_timestamp) : NaN;
+      if (!Number.isFinite(lastInboundMs) || Date.now() - lastInboundMs > WINDOW_MS || lastInboundMs > Date.now() + 60_000) {
+        return json({
+          error: "لا توجد نافذة محادثة مفتوحة لهذا الرقم. اطلب من المستلم مراسلة رقم المتجر أولًا، أو استخدم قالبًا معتمدًا من Meta.",
+          code: "WHATSAPP_24H_WINDOW_CLOSED",
+        }, 409);
+      }
+
+      outboundPayload = {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to,
+        type: "text",
+        text: { preview_url: false, body: message },
+      };
     }
 
     const response = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${WHATSAPP_PHONE_NUMBER_ID}/messages`, {
@@ -104,13 +150,7 @@ Deno.serve(async (req: Request) => {
         Authorization: `Bearer ${WHATSAPP_ACCESS_TOKEN}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        messaging_product: "whatsapp",
-        recipient_type: "individual",
-        to,
-        type: "text",
-        text: { preview_url: false, body: message },
-      }),
+      body: JSON.stringify(outboundPayload),
       signal: AbortSignal.timeout(20000),
     });
     const result = await response.json().catch(() => ({}));
