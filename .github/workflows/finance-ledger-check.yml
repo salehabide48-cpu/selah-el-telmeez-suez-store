@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/finance-ledger-*
+      - fix/finance-ledger-*
   pull_request:
     branches:
       - main
