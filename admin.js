@@ -117,6 +117,33 @@ function addRemoteManagementPanel() {
       <div class="admin-actions"><label>قيمة المصروف <input id="drawerExpenseAmount" type="number" min="0.01" step="0.01"></label><label>بيان المصروف <input id="drawerExpenseDescription" type="text" maxlength="500"></label><button class="btn secondary" id="addDrawerExpense" type="button" disabled>تسجيل مصروف</button></div>
       <p class="muted">لا يُسجل أي قبض تلقائيًا. تسجيل المقبوض النقدي يتطلب تأكيد استلامه فعليًا.</p>
     </section>
+    <section class="panel" id="financeLedgerPanel">
+      <h3>دفتر التحصيل الموحد</h3>
+      <p class="muted">النقدية تُسجل في الدرج ودفتر التحصيل معًا. تحويلات InstaPay وفودافون كاش تظل معلّقة حتى مراجعتها واعتمادها. لا تُسجل التحويلات الإلكترونية في درج النقدية.</p>
+      <div class="stats" id="financeLedgerStats">
+        <div class="stat">إجمالي الفواتير المسلّمة<b id="financeDeliveredTotal">—</b></div>
+        <div class="stat">إجمالي المحصّل<b id="financeCollectedTotal">—</b></div>
+        <div class="stat">الدفع عند الاستلام<b id="financeCodTotal">—</b></div>
+        <div class="stat">إنستا باي<b id="financeInstapayTotal">—</b></div>
+        <div class="stat">فودافون كاش<b id="financeVodafoneTotal">—</b></div>
+        <div class="stat">إجمالي المتبقي<b id="financeRemainingTotal">—</b></div>
+        <div class="stat">إجمالي المرتجعات<b id="financeRefundTotal">—</b></div>
+        <div class="stat">صافي التحصيل<b id="financeNetTotal">—</b></div>
+      </div>
+      <h4>تسجيل تحويل إلكتروني للمراجعة</h4>
+      <form id="financeLedgerForm">
+        <div class="grid">
+          <div class="field"><label for="financeOrderSelect">الفاتورة المسلّمة</label><select id="financeOrderSelect" required><option value="">اختر فاتورة</option></select></div>
+          <div class="field"><label for="financeAmount">المبلغ المحوّل (جنيه)</label><input id="financeAmount" type="number" min="0.01" step="0.01" required></div>
+          <div class="field"><label for="financeReference">مرجع التحويل</label><input id="financeReference" maxlength="180" required></div>
+          <div class="field"><label for="financeProofUrl">رابط إثبات التحويل (اختياري)</label><input id="financeProofUrl" type="url" maxlength="2000" placeholder="https://..."></div>
+          <div class="field"><label for="financeClaimNote">ملاحظة (اختياري)</label><input id="financeClaimNote" maxlength="500"></div>
+        </div>
+        <button class="btn primary" type="submit">تسجيل التحويل في انتظار المراجعة</button>
+      </form>
+      <p id="financeLedgerStatus" class="muted" role="status">جارٍ تحميل دفتر التحصيل…</p>
+      <div class="scroll"><table><thead><tr><th>التاريخ</th><th>الفاتورة / العميل</th><th>الوسيلة</th><th>المبلغ</th><th>الحالة</th><th>مرجع العملية / الإثبات</th><th>الإجراء</th></tr></thead><tbody id="financeReceiptsTable"></tbody></table></div>
+    </section>
     <section class="panel" id="stagePostersAdmin">
       <h3>توزيع بانرات المراحل</h3>
       <p class="muted">ارفع بانرًا مستقلًا لكل موضع. يظهر بانر الإنجليزي قبل كتب اللغة الإنجليزية الابتدائية، وبانر الابتدائي قبل بقية كتب الابتدائي، وبانر الإعدادي قبل كتب الإعدادي.</p>
@@ -515,7 +542,7 @@ async function loadRemoteStoreData() {
   const [settingsResult, ordersResult, salesResult] = await Promise.all([
     storeSupabase.from("store_settings").select("target, orders_enabled").eq("id", true).single(),
     storeSupabase.from("store_orders")
-      .select("id, created_at, customer_name, customer_phone, items, total_quantity, total, status, payment_method, cash_received_total, admin_note")
+      .select("id, created_at, delivered_at, customer_name, customer_phone, items, total_quantity, total, status, payment_method, cash_received_total, admin_note")
       .order("created_at", { ascending: false })
       .limit(100),
     storeSupabase.rpc("store_sales_summary")
@@ -535,6 +562,7 @@ async function loadRemoteStoreData() {
   status.textContent = `تم تحميل أحدث ${ordersResult.data.length} طلبًا. إجمالي النسخ المباعة في التارجت: ${Number(salesResult.data) || 0}.`;
   renderRemoteOrders(ordersResult.data);
   await loadCashDrawerSummary();
+  await loadFinanceLedger();
   const due=ordersResult.data.filter(order=>order.status==="delivered"&&order.payment_method==="cod"&&Number(order.cash_received_total||0)<Number(order.total));
   const reminderSignature=due.map(order=>`${order.id}:${Number(order.cash_received_total||0)}`).sort().join("|");
   if(reminderSignature && reminderSignature!==lastCashReminderSignature){
