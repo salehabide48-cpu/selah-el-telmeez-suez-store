@@ -11,10 +11,9 @@ create index if not exists store_orders_delivered_at_idx
   on public.store_orders(delivered_at desc)
   where status = 'delivered';
 
--- Backfill delivery timestamps for historical delivered invoices so chronological lists remain stable.
-update public.store_orders
-set delivered_at = created_at
-where status = 'delivered' and delivered_at is null;
+-- Historical created_at is not proof of actual delivery. Keep delivered_at NULL for
+-- orders that were already delivered before this migration; the trigger below records
+-- timestamps only when an order transitions to delivered after this migration.
 
 create table if not exists public.store_payment_receipts (
   id uuid primary key default gen_random_uuid(),
