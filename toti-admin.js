@@ -254,6 +254,18 @@ async function handleCashDrawerCommand(question) {
 
 const moneyEGP = value => Number(value || 0).toLocaleString("ar-EG",{minimumFractionDigits:2,maximumFractionDigits:2})+" جنيه";
 
+async function fetchAllTotiRows(query, pageSize = 500, maxRows = 50000) {
+  const rows = [];
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    const { data, error } = await query.range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    const page = Array.isArray(data) ? data : [];
+    rows.push(...page);
+    if (page.length < pageSize) return rows;
+  }
+  throw new Error("عدد السجلات تجاوز الحد الآمن للتقرير؛ قسّم الاستعلام حسب الفترة حتى لا أعرض إجماليًا ناقصًا.");
+}
+
 async function handleStoreReadCommand(question) {
   const q=String(question||"").trim();
   const asksToRecord=/(سجل|سجلي|تسجيل|ضيف|ضيفي|اثبت|اثبتي|قيد|قيّدي)/i.test(q);
@@ -273,21 +285,19 @@ async function handleStoreReadCommand(question) {
   }
 
   if(/(المبالغ المتبقية|المديونية|المتأخرات|المبالغ المستحقة|تحصيل ناقص)/i.test(q)) {
-    const [{data:orders,error:ordersError},{data:receipts,error:receiptsError}]=await Promise.all([
-      storeSupabase.from("store_orders")
+    const [orders,receipts]=await Promise.all([
+      fetchAllTotiRows(storeSupabase.from("store_orders")
         .select("id,customer_name,status,total,cash_received_total,created_at")
-        .eq("status","delivered").order("created_at",{ascending:false}).limit(1000),
-      storeSupabase.from("store_payment_receipts")
+        .eq("status","delivered").order("created_at",{ascending:false})),
+      fetchAllTotiRows(storeSupabase.from("store_payment_receipts")
         .select("order_id,entry_type,payment_method,amount,status")
-        .limit(10000)
-    ]);
-    if(ordersError)throw ordersError;
-    if(receiptsError) {
-      if(["42P01","PGRST205"].includes(receiptsError.code)) {
-        return "دفتر التحصيل الموحد لم يُفعّل في قاعدة البيانات بعد؛ لن أحسب المديونية من النقدية وحدها حتى لا أعطيك رصيدًا ناقصًا أو مضللًا.";
+        .order("created_at",{ascending:false}))
+    ]).catch(error=>{
+      if(["42P01","PGRST205"].includes(error?.code)) {
+        throw new Error("دفتر التحصيل الموحد لم يُفعّل في قاعدة البيانات بعد؛ لن أحسب المديونية من النقدية وحدها حتى لا أعطيك رصيدًا ناقصًا أو مضللًا.");
       }
-      throw receiptsError;
-    }
+      throw error;
+    });
     const byOrder=new Map();
     for(const receipt of receipts||[]) {
       const row=byOrder.get(receipt.order_id)||{electronic:0,refunds:0};
@@ -302,7 +312,7 @@ async function handleStoreReadCommand(question) {
     }).filter(row=>row.remaining>0.009);
     const total=pending.reduce((sum,row)=>sum+row.remaining,0);
     const lines=pending.slice(0,10).map(row=>"طلب "+String(row.id).slice(0,8)+" — "+(row.customer_name||"بدون اسم")+" — متبقٍ "+moneyEGP(row.remaining));
-    return "راجعت الطلبات المسلّمة فقط، واحتسبت النقدية والتحويلات الإلكترونية المؤكدة بعد خصم المرتجعات.\\nعدد الطلبات التي بها مبالغ متبقية: "+pending.length+"\\nإجمالي المتبقي: "+moneyEGP(total)+(lines.length?"\\n"+lines.join("\\n"):"\\nلا توجد مبالغ متبقية مسجلة على طلبات مسلّمة.");
+    return "راجعت "+orders.length+" طلبًا مسلّمًا، واحتسبت النقدية والتحويلات الإلكترونية المؤكدة بعد خصم المرتجعات.\\nعدد الطلبات التي بها مبالغ متبقية: "+pending.length+"\\nإجمالي المتبقي: "+moneyEGP(total)+(lines.length?"\\n"+lines.join("\\n"):"\\nلا توجد مبالغ متبقية مسجلة على طلبات مسلّمة.");
   }
 
   if(/(رصيد الخزينة|حركة الخزينة|درج الخزينة|الخزينة كام|رصيد الدرج)/i.test(q)) {
