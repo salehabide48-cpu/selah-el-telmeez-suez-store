@@ -273,14 +273,36 @@ async function handleStoreReadCommand(question) {
   }
 
   if(/(المبالغ المتبقية|المديونية|المتأخرات|المبالغ المستحقة|تحصيل ناقص)/i.test(q)) {
-    const {data,error}=await storeSupabase.from("store_orders")
-      .select("id,customer_name,status,total,cash_received_total,created_at")
-      .eq("status","delivered").order("created_at",{ascending:false}).limit(1000);
-    if(error)throw error;
-    const pending=(data||[]).map(row=>({...row,remaining:Math.max(0,Number(row.total)-Number(row.cash_received_total||0))})).filter(row=>row.remaining>0.009);
+    const [{data:orders,error:ordersError},{data:receipts,error:receiptsError}]=await Promise.all([
+      storeSupabase.from("store_orders")
+        .select("id,customer_name,status,total,cash_received_total,created_at")
+        .eq("status","delivered").order("created_at",{ascending:false}).limit(1000),
+      storeSupabase.from("store_payment_receipts")
+        .select("order_id,entry_type,payment_method,amount,status")
+        .limit(10000)
+    ]);
+    if(ordersError)throw ordersError;
+    if(receiptsError) {
+      if(["42P01","PGRST205"].includes(receiptsError.code)) {
+        return "دفتر التحصيل الموحد لم يُفعّل في قاعدة البيانات بعد؛ لن أحسب المديونية من النقدية وحدها حتى لا أعطيك رصيدًا ناقصًا أو مضللًا.";
+      }
+      throw receiptsError;
+    }
+    const byOrder=new Map();
+    for(const receipt of receipts||[]) {
+      const row=byOrder.get(receipt.order_id)||{electronic:0,refunds:0};
+      if(receipt.entry_type==="refund"&&receipt.status==="refunded") row.refunds+=Number(receipt.amount||0);
+      else if(receipt.entry_type==="collection"&&receipt.status==="confirmed"&&receipt.payment_method!=="cod") row.electronic+=Number(receipt.amount||0);
+      byOrder.set(receipt.order_id,row);
+    }
+    const pending=(orders||[]).map(row=>{
+      const ledger=byOrder.get(row.id)||{electronic:0,refunds:0};
+      const paid=Number(row.cash_received_total||0)+ledger.electronic-ledger.refunds;
+      return {...row,remaining:Math.max(0,Number(row.total)-paid)};
+    }).filter(row=>row.remaining>0.009);
     const total=pending.reduce((sum,row)=>sum+row.remaining,0);
     const lines=pending.slice(0,10).map(row=>"طلب "+String(row.id).slice(0,8)+" — "+(row.customer_name||"بدون اسم")+" — متبقٍ "+moneyEGP(row.remaining));
-    return "راجعت الطلبات المسلّمة فقط، وليس الطلبات المعلقة أو غير المسلّمة.\nعدد الطلبات التي بها مبالغ غير مسجلة كتحصيل: "+pending.length+"\nإجمالي المتبقي: "+moneyEGP(total)+(lines.length?"\n"+lines.join("\n"):"\nلا توجد مبالغ متبقية مسجلة على طلبات مسلّمة.");
+    return "راجعت الطلبات المسلّمة فقط، واحتسبت النقدية والتحويلات الإلكترونية المؤكدة بعد خصم المرتجعات.\\nعدد الطلبات التي بها مبالغ متبقية: "+pending.length+"\\nإجمالي المتبقي: "+moneyEGP(total)+(lines.length?"\\n"+lines.join("\\n"):"\\nلا توجد مبالغ متبقية مسجلة على طلبات مسلّمة.");
   }
 
   if(/(رصيد الخزينة|حركة الخزينة|درج الخزينة|الخزينة كام|رصيد الدرج)/i.test(q)) {
