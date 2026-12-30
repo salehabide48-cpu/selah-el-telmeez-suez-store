@@ -20,6 +20,8 @@ create table public.store_orders (
   cash_received_total numeric(12,2) not null default 0,
   delivered_at timestamptz
 );
+insert into public.store_orders(id,created_at,status,payment_method,total,cash_received_total,delivered_at)
+values ('00000000-0000-4000-8000-000000000099','2020-01-01 09:00:00+00','delivered','cod',10,0,null);
 create table public.store_cash_drawer_sessions (
   id uuid primary key default gen_random_uuid(),
   status text not null check (status in ('open','closed'))
