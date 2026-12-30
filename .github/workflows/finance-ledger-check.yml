@@ -30,6 +30,10 @@ jobs:
           node-version: 22
       - name: Check admin JavaScript syntax
         run: node --check admin.js
+      - name: Check Toti and delivery module syntax
+        run: |
+          node --input-type=module --check < toti-admin.js
+          node --input-type=module --check < primary-deliveries.js
       - name: Test finance ledger UI helpers
         run: node tests/finance-ledger-ui.test.cjs
       - name: Install PostgreSQL client
