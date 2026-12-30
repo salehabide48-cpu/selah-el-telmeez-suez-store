@@ -4,6 +4,19 @@ select set_config('test.is_store_admin','true',false);
 select set_config('test.has_store_admin_mfa','true',false);
 insert into public.store_cash_drawer_sessions(id,status)
 values ('00000000-0000-4000-8000-000000000010','open');
+-- Historical delivered orders must remain undated when the source has no delivery date.
+do $
+begin
+  if (select delivered_at from public.store_orders where id='00000000-0000-4000-8000-000000000099') is not null then
+    raise exception 'historical delivered_at was fabricated';
+  end if;
+  -- A post-migration transition to delivered receives a real timestamp from the trigger.
+  update public.store_orders set status='approved' where id='00000000-0000-4000-8000-000000000101';
+  update public.store_orders set status='delivered' where id='00000000-0000-4000-8000-000000000101';
+  if (select delivered_at from public.store_orders where id='00000000-0000-4000-8000-000000000101') is null then
+    raise exception 'new delivery transition did not receive delivered_at';
+  end if;
+end $;
 insert into public.store_orders(id,status,payment_method,total,cash_received_total)
 values
  ('00000000-0000-4000-8000-000000000101','delivered','cod',100,0),
