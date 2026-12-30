@@ -10,18 +10,16 @@ values
  ('00000000-0000-4000-8000-000000000102','delivered','instapay',200,0),
  ('00000000-0000-4000-8000-000000000103','delivered','cod',50,15);
 -- Historical delivered orders must remain undated when the source has no delivery date.
-do $
-begin
-  if (select delivered_at from public.store_orders where id='00000000-0000-4000-8000-000000000099') is not null then
-    raise exception 'historical delivered_at was fabricated';
-  end if;
-  -- A post-migration transition to delivered receives a real timestamp from the trigger.
-  update public.store_orders set status='approved' where id='00000000-0000-4000-8000-000000000101';
-  update public.store_orders set status='delivered' where id='00000000-0000-4000-8000-000000000101';
-  if (select delivered_at from public.store_orders where id='00000000-0000-4000-8000-000000000101') is null then
-    raise exception 'new delivery transition did not receive delivered_at';
-  end if;
-end $;
+DO 'BEGIN
+  IF (SELECT delivered_at FROM public.store_orders WHERE id = ''00000000-0000-4000-8000-000000000099'') IS NOT NULL THEN
+    RAISE EXCEPTION ''historical delivered_at was fabricated'';
+  END IF;
+  UPDATE public.store_orders SET status = ''approved'' WHERE id = ''00000000-0000-4000-8000-000000000101'';
+  UPDATE public.store_orders SET status = ''delivered'' WHERE id = ''00000000-0000-4000-8000-000000000101'';
+  IF (SELECT delivered_at FROM public.store_orders WHERE id = ''00000000-0000-4000-8000-000000000101'') IS NULL THEN
+    RAISE EXCEPTION ''new delivery transition did not receive delivered_at'';
+  END IF;
+END';
 
 insert into public.store_cash_drawer_movements(session_id,movement_type,direction,amount,related_order_id,description,created_by,idempotency_key)
 values ('00000000-0000-4000-8000-000000000010','order_cash_receipt','in',15,'00000000-0000-4000-8000-000000000103','legacy receipt before migration','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000206');
