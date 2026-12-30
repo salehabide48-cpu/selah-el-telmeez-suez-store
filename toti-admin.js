@@ -437,12 +437,6 @@ async function askToti(question) {
     if (!await isAuthorizedAdmin()) throw new Error("الدخول لتوتي يتطلب إكمال PIN والتحقق بالبصمة من لوحة الإدارة.");
     const directiveReply = await handleTotiDirectiveCommand(question);
     if (directiveReply) { pending.remove(); addMessage(directiveReply); speak(directiveReply); return; }
-    const deliveryCommand = await window.primaryDeliveries?.handleCommand(question);
-    if (deliveryCommand?.handled) {
-      pending.remove();
-      if (deliveryCommand.reply) { addMessage(deliveryCommand.reply); speak(deliveryCommand.reply); }
-      return;
-    }
     const storeReadReply = await handleStoreReadCommand(question);
     if (storeReadReply) { pending.remove(); addMessage(storeReadReply); speak(storeReadReply); return; }
     if (await handleCashDrawerCommand(question)) { pending.remove(); return; }
