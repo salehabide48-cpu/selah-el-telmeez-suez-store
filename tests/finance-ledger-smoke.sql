@@ -4,6 +4,11 @@ select set_config('test.is_store_admin','true',false);
 select set_config('test.has_store_admin_mfa','true',false);
 insert into public.store_cash_drawer_sessions(id,status)
 values ('00000000-0000-4000-8000-000000000010','open');
+insert into public.store_orders(id,status,payment_method,total,cash_received_total)
+values
+ ('00000000-0000-4000-8000-000000000101','delivered','cod',100,0),
+ ('00000000-0000-4000-8000-000000000102','delivered','instapay',200,0),
+ ('00000000-0000-4000-8000-000000000103','delivered','cod',50,15);
 -- Historical delivered orders must remain undated when the source has no delivery date.
 do $
 begin
@@ -17,11 +22,7 @@ begin
     raise exception 'new delivery transition did not receive delivered_at';
   end if;
 end $;
-insert into public.store_orders(id,status,payment_method,total,cash_received_total)
-values
- ('00000000-0000-4000-8000-000000000101','delivered','cod',100,0),
- ('00000000-0000-4000-8000-000000000102','delivered','instapay',200,0),
- ('00000000-0000-4000-8000-000000000103','delivered','cod',50,15);
+
 insert into public.store_cash_drawer_movements(session_id,movement_type,direction,amount,related_order_id,description,created_by,idempotency_key)
 values ('00000000-0000-4000-8000-000000000010','order_cash_receipt','in',15,'00000000-0000-4000-8000-000000000103','legacy receipt before migration','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000206');
 do $$
