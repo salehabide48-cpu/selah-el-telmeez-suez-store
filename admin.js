@@ -645,7 +645,7 @@ async function loadRemoteStoreData() {
     fetchAllSupabaseRows(storeSupabase.from("store_orders")
       .select("id, created_at, delivered_at, customer_name, customer_phone, total, status, payment_method, cash_received_total")
       .eq("status", "delivered")
-      .order("delivered_at", { ascending: false }))
+      .order("delivered_at", { ascending: false, nullsFirst: false }))
   ]);
   if (settingsResult.error) throw settingsResult.error;
   if (ordersResult.error) throw ordersResult.error;
