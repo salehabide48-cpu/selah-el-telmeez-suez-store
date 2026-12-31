@@ -105,6 +105,8 @@ Deno.serve(async (req: Request) => {
       { data: coupons, error: couponsError },
       { count: complaintsCount, error: complaintsError },
       { data: positiveCount, error: positiveError },
+      teachers,
+      teacherSubjects,
     ] = await Promise.all([
       client.rpc("store_sales_summary"),
       client.from("store_settings").select("target,orders_enabled").eq("id", true).single(),
@@ -113,8 +115,10 @@ Deno.serve(async (req: Request) => {
       client.from("store_app_coupons").select("title,price,discount_percent,stock,active").eq("active", true).order("sort_order", { ascending: true }),
       client.from("store_product_surveys").select("id", { count: "exact", head: true }).lte("rating", 3),
       client.rpc("get_store_product_survey_positive_count"),
+      readAll((from, to) => client.from("sales_teachers").select("id,teacher_category,is_active,is_placeholder").eq("is_placeholder", false).range(from, to)),
+      readAll((from, to) => client.from("sales_teacher_subjects").select("teacher_id,subject_name,grade_label,quantity_total").range(from, to)),
     ]);
-    if (salesError || settingsError || couponsError || complaintsError || positiveError || soldBooks == null || !settings || !Array.isArray(coupons)) {
+    if (salesError || settingsError || couponsError || complaintsError || positiveError || soldBooks == null || !settings || !Array.isArray(coupons) || teachers.error || teacherSubjects.error) {
       console.error("Toti read-only summary lookup failed.");
       return json({ error: "تعذر قراءة ملخص المتجر المحمي. لم يتم تعديل أي بيانات." }, 503);
     }
@@ -129,6 +133,41 @@ Deno.serve(async (req: Request) => {
       current.stock += Math.max(0, Number(row.Stock) || 0);
       stockByEducation.set(stage, current);
     }
+    // Teacher CRM: aggregate locally and send no teacher names, phone numbers,
+    // notes, UUIDs, or per-teacher rows to Gemini.
+    const teacherIdsByCategory = new Map<string, Set<string>>();
+    const subjectDemand = new Map<string, { teacherIds: Set<string>; quantity: number }>();
+    const gradeDemand = new Map<string, { teacherIds: Set<string>; quantity: number }>();
+    for (const teacher of teachers.data || []) {
+      if (teacher.is_active !== false) {
+        const category = String(teacher.teacher_category || "غير مصنف");
+        if (!teacherIdsByCategory.has(category)) teacherIdsByCategory.set(category, new Set());
+        teacherIdsByCategory.get(category)!.add(teacher.id);
+      }
+    }
+    for (const row of teacherSubjects.data || []) {
+      const subject = String(row.subject_name || "غير محدد");
+      const grade = String(row.grade_label || "غير محدد");
+      const quantity = Math.max(0, Number(row.quantity_total) || 0);
+      if (!subjectDemand.has(subject)) subjectDemand.set(subject, { teacherIds: new Set(), quantity: 0 });
+      subjectDemand.get(subject)!.teacherIds.add(row.teacher_id);
+      subjectDemand.get(subject)!.quantity += quantity;
+      if (!gradeDemand.has(grade)) gradeDemand.set(grade, { teacherIds: new Set(), quantity: 0 });
+      gradeDemand.get(grade)!.teacherIds.add(row.teacher_id);
+      gradeDemand.get(grade)!.quantity += quantity;
+    }
+    const teacherCrmSummary = {
+      active_teachers: (teachers.data || []).filter(row => row.is_active !== false).length,
+      pending_blank_slots: (teachers.data || []).filter(row => row.is_active !== false && row.is_placeholder === true).length,
+      by_category: Object.fromEntries([...teacherIdsByCategory].map(([key, ids]) => [key, ids.size])),
+      by_subject: Object.fromEntries([...subjectDemand].map(([key, value]) => [key, {
+        teachers: value.teacherIds.size, planned_quantity: Number(value.quantity.toFixed(2)),
+      }])),
+      by_grade: Object.fromEntries([...gradeDemand].map(([key, value]) => [key, {
+        teachers: value.teacherIds.size, planned_quantity: Number(value.quantity.toFixed(2)),
+      }])),
+    };
+
     const summary = {
       generated_at: new Date().toISOString(),
       source: "production",
@@ -158,6 +197,7 @@ Deno.serve(async (req: Request) => {
         positive_counter: Math.max(4, Number(positiveCount) || 4),
         complaints_count: complaintsCount || 0,
       },
+      teacher_crm: teacherCrmSummary,
     };
 
     const system = [
@@ -173,6 +213,9 @@ Deno.serve(async (req: Request) => {
       "إذا كان المتحدث عميلًا أو مستخدمًا غير المدير، التزمي المهنية والاحترام ولا تفترضي أنه صالح ولا تستخدمي معه الغزل أو الدلع الشخصي.",
       "أجيبي بإيجاز ووضوح اعتمادًا على ملخص Production الحالي المرفق فقط.",
       "إجمالي النسخ في الطلبات المسجلة ليس دليلًا على التحصيل أو البيع النهائي؛ لا تصفيه بأنه مبيعات محصلة.",
+      "ملخص سجل المدرسين التجاريين متاح في teacher_crm: أعداد المدرسين حسب التصنيف والمادة والصف، وإجماليات الكميات المخططة فقط.",
+      "بيانات المدرسين مجمعة فقط؛ لا توجد لديك أسماء أو أرقام هواتف أو معرفات أو ملاحظات أو تفاصيل فردية. لا تطلبيها ولا تحاولي استنتاجها.",
+      "استخدمي teacher_crm للإجابة عن أسئلة توزيع المدرسين والمواد والكميات المخططة، ووضحي أن القائمة التفصيلية تبقى داخل لوحة الإدارة.",
       "الأرقام مجمعة ومقروءة فقط؛ لا توجد لديك أسماء أو هواتف أو عناوين أو أرقام طلبات أو تفاصيل كتب مشتراة أو ملاحظات الشكاوى.",
       "لا تخترعي أرقامًا أو أسماء أو مواعيد. إذا سُئلتِ عن معلومة غير موجودة فقولي إنها غير متاحة في الملخص الحالي.",
       "لا تصفي أي مبلغ بأنه متأخر؛ بيانات تواريخ الاستحقاق غير متاحة في هذا الملخص.",
