@@ -451,6 +451,26 @@ async function loadTeacherDebtReminderCards() {
   if (messages) messages.scrollTop = messages.scrollHeight;
 }
 
+async function refreshTeacherDebtReminderBadge() {
+  try {
+    const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
+    if (sessionError || !session?.access_token) return;
+    const { count, error } = await storeSupabase
+      .from("sales_teacher_debt_reminders")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pending")
+      .lte("scheduled_for", new Date().toISOString());
+    if (error) return;
+    if (Number(count || 0) > 0) {
+      toggle?.classList.add("has-alert");
+      toggle?.setAttribute("aria-label", "توتي — توجد تذكيرات مديونيات مستحقة");
+    }
+  } catch (_) {}
+}
+refreshTeacherDebtReminderBadge();
+setInterval(refreshTeacherDebtReminderBadge, 5 * 60 * 1000);
+storeSupabase.auth.onAuthStateChange(() => refreshTeacherDebtReminderBadge());
+
 async function handleStoreReadCommand(question) {
   const q=String(question||"").trim();
   const asksToRecord=/(سجل|سجلي|تسجيل|ضيف|ضيفي|اثبت|اثبتي|قيد|قيّدي)/i.test(q);
