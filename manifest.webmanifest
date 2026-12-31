@@ -1,0 +1,22 @@
+{
+  "id": "./",
+  "name": "سلاح التلميذ – سوبر ستور السويس",
+  "short_name": "سلاح التلميذ",
+  "description": "متجر كتب سلاح التلميذ في محافظة السويس",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#0b2545",
+  "icons": [
+    {
+      "src": "./store-app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
