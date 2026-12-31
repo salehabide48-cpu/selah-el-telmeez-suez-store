@@ -546,3 +546,91 @@ main.wrap{width:min(1480px,calc(100% - 48px))!important;max-width:1480px!importa
 @media(prefers-reduced-motion:reduce){
   .term2-promo-track{animation:none!important}
 }
+
+
+/* === 2027-01 storefront legibility, unmistakable cart controls, and stage banners === */
+body{font-size:21px!important;line-height:1.9!important}
+.intro-note,.coupon-banner p,.app-coupons-intro,.teacher-banner p{font-size:21px!important;line-height:1.9!important}
+.section-head h2,.coupon-banner h2,.teacher-banner h2,.app-coupons-heading h2,.store-survey h2{font-size:clamp(30px,3.3vw,40px)!important;line-height:1.45!important}
+.feature-row article b{font-size:22px!important}
+.feature-row article small{font-size:19px!important;line-height:1.8!important}
+.storefront-quicknav a{font-size:20px!important;min-height:60px!important}
+.filters input,.filters select{font-size:21px!important;min-height:68px!important}
+.product-title{font-size:25px!important;line-height:1.7!important}
+.product-body .muted{font-size:19px!important;line-height:1.75!important}
+.product-availability{font-size:18px!important}
+.price{font-size:30px!important}
+.old-price{font-size:18px!important}
+.product-body .btn{font-size:21px!important;min-height:66px!important}
+.stage-poster-slot{
+  grid-column:1/-1!important;
+  width:100vw!important;max-width:none!important;
+  margin-inline:calc(50% - 50vw)!important;
+  padding:0!important;overflow:hidden!important;
+}
+.stage-poster-slot .stage-poster-link{display:block!important;width:100%!important;line-height:0!important}
+.stage-poster-slot img{display:block!important;width:100%!important;max-width:none!important;height:auto!important;max-height:none!important;object-fit:cover!important}
+#cartDrawer:not(.invoice-view) .cart-line{
+  display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+  gap:16px!important;padding:20px 10px!important;
+}
+#cartDrawer:not(.invoice-view) .cart-line>div:first-child{min-width:0!important}
+#cartDrawer:not(.invoice-view) .cart-line strong{font-size:23px!important;line-height:1.7!important}
+#cartDrawer:not(.invoice-view) .cart-line>div:first-child>div{font-size:20px!important}
+#cartDrawer:not(.invoice-view) .cart-controls{
+  display:flex!important;align-items:center!important;justify-content:space-between!important;
+  gap:22px!important;flex-wrap:wrap!important;width:100%!important;
+}
+#cartDrawer:not(.invoice-view) .cart-quantity-controls{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  gap:14px!important;padding:7px!important;border:2px solid #a9c5d2!important;
+  border-radius:16px!important;background:#f2f7fa!important;
+}
+#cartDrawer:not(.invoice-view) .cart-quantity-controls button{
+  display:inline-grid!important;place-items:center!important;
+  width:66px!important;min-width:66px!important;height:66px!important;min-height:66px!important;
+  padding:0!important;border:2px solid transparent!important;border-radius:14px!important;
+  font-size:34px!important;font-weight:1000!important;line-height:1!important;
+}
+#cartDrawer:not(.invoice-view) .cart-quantity-increase{
+  background:#087b50!important;color:#fff!important;border-color:#087b50!important;
+  box-shadow:0 3px 0 #075d3e!important;
+}
+#cartDrawer:not(.invoice-view) .cart-quantity-decrease{
+  background:#e5edf3!important;color:#173b57!important;border-color:#b8cbd8!important;
+}
+#cartDrawer:not(.invoice-view) .cart-quantity-value{
+  display:inline-grid!important;place-items:center!important;
+  min-width:42px!important;font-size:24px!important;font-weight:950!important;color:#102f4b!important;
+}
+#cartDrawer:not(.invoice-view) .cart-remove-button{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  min-width:132px!important;min-height:58px!important;padding:12px 20px!important;
+  border:2px solid #d78b82!important;border-radius:14px!important;
+  background:#fff0ed!important;color:#982b21!important;font-size:18px!important;
+  font-weight:950!important;white-space:nowrap!important;
+}
+@media(max-width:760px){
+  body{font-size:20px!important}
+  .intro-note,.coupon-banner p,.app-coupons-intro,.teacher-banner p{font-size:19px!important}
+  .section-head h2,.coupon-banner h2,.teacher-banner h2,.app-coupons-heading h2,.store-survey h2{font-size:29px!important}
+  .storefront-quicknav a{font-size:18px!important}
+  .filters input,.filters select{font-size:20px!important}
+  .product-title{font-size:24px!important}
+  .product-body .muted{font-size:18px!important}
+  .price{font-size:29px!important}
+  .product-body .btn{font-size:20px!important;min-height:66px!important}
+  .term2-promo{width:100vw!important;margin-inline:calc(50% - 50vw)!important}
+  .stage-poster-slot{width:100vw!important;margin-inline:calc(50% - 50vw)!important}
+  #cartDrawer:not(.invoice-view) .cart-line strong{font-size:21px!important}
+  #cartDrawer:not(.invoice-view) .cart-controls{gap:18px!important}
+  #cartDrawer:not(.invoice-view) .cart-quantity-controls{gap:10px!important}
+  #cartDrawer:not(.invoice-view) .cart-quantity-controls button{width:62px!important;min-width:62px!important;height:62px!important;min-height:62px!important}
+  #cartDrawer:not(.invoice-view) .cart-remove-button{min-width:128px!important;min-height:58px!important;font-size:18px!important}
+}
+@media(max-width:390px){
+  #cartDrawer:not(.invoice-view) .cart-controls{justify-content:space-between!important;gap:12px!important}
+  #cartDrawer:not(.invoice-view) .cart-quantity-controls{gap:7px!important}
+  #cartDrawer:not(.invoice-view) .cart-quantity-controls button{width:56px!important;min-width:56px!important;height:56px!important;min-height:56px!important}
+  #cartDrawer:not(.invoice-view) .cart-remove-button{min-width:116px!important;padding-inline:12px!important}
+}
