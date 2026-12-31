@@ -317,3 +317,73 @@ main.wrap{position:relative!important;left:auto!important;right:auto!important;m
   .product-title{font-size:14.5px}
   .product-body .muted{font-size:12.5px}
 }
+
+
+/* Accessibility-first storefront pass: readable type, stronger contrast and touch targets. */
+:root{
+  --sf-ink:#142b3d;
+  --sf-muted:#455c70;
+  --sf-teal:#17645f;
+  --sf-line:#cbd8e2;
+}
+body{font-size:17px;line-height:1.8}
+.topbar .brand b{font-size:19px}
+.topbar .brand small{font-size:14px}
+.btn,.storefront-quicknav a,.term2-promo-cta{
+  min-height:48px;
+  font-size:16px;
+}
+.storefront-quicknav a{
+  gap:8px;padding:10px 16px;border:1px solid #d4e0e8;
+}
+.storefront-quicknav a::before{
+  display:inline-grid;place-items:center;width:25px;height:25px;flex:0 0 25px;
+  border-radius:8px;background:#e9f1f5;color:#173b58;font-size:16px;
+}
+.storefront-quicknav a[href="#catalog"]::before{content:"📚"}
+.storefront-quicknav a[href="#appCouponsSection"]::before{content:"🎟️"}
+.storefront-quicknav a[href="#teacherTitle"]::before{content:"👨‍🏫"}
+.storefront-quicknav a[href="#storeDevelopmentSurvey"]::before{content:"⭐"}
+.intro-note,.coupon-banner p,.app-coupons-intro,.teacher-banner p{font-size:17px;line-height:1.9}
+.section-head h2,.coupon-banner h2,.teacher-banner h2,.app-coupons-heading h2,.store-survey h2{line-height:1.45}
+.filters input,.filters select{
+  min-height:54px;font-size:17px!important;color:#142b3d;
+  border:2px solid #9aafbf;background:#fff;
+}
+.filters input::placeholder{color:#4b6072;opacity:1}
+.product-card{border-color:#cbd8e2}
+.product-cover-frame{background:#f0f4f7}
+.product-title{font-size:18px;line-height:1.65;color:#102f50}
+.product-body .muted{font-size:15px;color:#455c70}
+.product-availability{font-size:14px;color:#145b3b;background:#e8f5ed;border-color:#9bc9ae}
+.price{font-size:22px;color:#124d70}
+.old-price{font-size:14px;color:#53687a}
+.product-body .btn{min-height:50px;font-size:16px}
+.teacher-mark{font-size:17px;font-weight:900}
+.survey-rating-options label span{width:48px;height:48px;font-size:17px;border:1px solid #b8c9d5}
+#cartDrawer:not(.invoice-view) .cart-foot label{font-size:16px!important}
+#cartDrawer:not(.invoice-view) .cart-foot input,
+#cartDrawer:not(.invoice-view) .cart-foot select{min-height:54px!important;font-size:17px!important}
+#cartDrawer:not(.invoice-view) #checkout{min-height:56px!important;font-size:18px!important}
+#cartDrawer:not(.invoice-view) .cart-foot small{font-size:14px!important;color:#455c70!important}
+.cover-integrity-status{padding:12px 14px;border:1px solid #b9d2df;border-right:5px solid #17645f;border-radius:12px;background:#f1f7fa;color:#18384e;font-size:15px;line-height:1.8}
+.cover-integrity-warning{color:#713b08!important;background:#fff5df!important;border-color:#e6c27a!important}
+@media(max-width:760px){
+  body{font-size:16px}
+  .topbar .brand b{font-size:16px}
+  .topbar .brand small{font-size:12px}
+  .storefront-quicknav a{font-size:15px;padding:10px 13px}
+  .intro-note,.coupon-banner p,.app-coupons-intro,.teacher-banner p{font-size:16px}
+  .product-title{font-size:16.5px;line-height:1.6}
+  .product-body .muted{font-size:14px}
+  .price{font-size:20px}
+  .product-body .btn{font-size:15px;min-height:48px}
+}
+@media(max-width:390px){
+  .products-grid{grid-template-columns:1fr}
+  .product-cover-frame{height:210px}
+  .product-title{font-size:17px}
+  .product-body .muted{font-size:14px}
+  .price{font-size:21px}
+  .topbar .brand small{font-size:11px}
+}

@@ -327,9 +327,11 @@ async function loadBookCovers() {
     if (error) throw error;
     const covers = new Map((data || []).map(row => [String(row.product_id), row.image_url]));
     state.products.forEach(product => {
-      const imageUrl = covers.get(String(product.id));
-      if (imageUrl) product.image = imageUrl;
+      // Supabase is the authoritative source for uploaded book covers.
+      // Clear stale local/browser values when no shared cover mapping exists.
+      product.image = covers.get(String(product.id)) || "";
     });
+    console.info(`تم تحميل أغلفة الكتب المشتركة: ${covers.size} غلافًا من Supabase.`);
     renderProducts();
     renderGiftProducts();
   } catch (error) {

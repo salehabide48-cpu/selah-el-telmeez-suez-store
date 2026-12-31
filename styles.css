@@ -1015,3 +1015,13 @@ footer a{color:#bfe5e2}
 @media(prefers-reduced-motion:reduce){
   #cartDrawer.drawer{transition:none!important}
 }
+
+
+/* Cover-integrity status in the admin panel */
+.cover-integrity-status{
+  margin:12px 0;padding:12px 14px;border:1px solid #b9d2df;border-right:5px solid #17645f;
+  border-radius:12px;background:#f1f7fa;color:#18384e;font-size:15px;line-height:1.8;
+}
+.cover-integrity-warning{color:#713b08!important;background:#fff5df!important;border-color:#e6c27a!important}
+.cover-manager-card .cover-manager-preview{background:#f0f4f7;object-fit:contain}
+.cover-manager-card [data-cover-status]{display:block;min-height:24px;font-size:14px;line-height:1.7}
