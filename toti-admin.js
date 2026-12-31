@@ -593,6 +593,56 @@ $("#aiAssistantClose")?.addEventListener("click", () => {
 form?.addEventListener("submit", event => {
   event.preventDefault(); const question = input?.value.trim(); if (!question) return; input.value = ""; askToti(question);
 });
+
+// Android handoff: use the native share sheet so the owner can choose Gemini.
+// No teacher CRM rows, phone numbers, email addresses, or store records are attached.
+const sendToGeminiButton = $("#aiAssistantSendToGemini");
+sendToGeminiButton?.addEventListener("click", async () => {
+  if (busy) return;
+  if (!await isAuthorizedAdmin()) {
+    sayStatus("يلزم إكمال تسجيل الدخول والتحقق بالبصمة أولًا.");
+    return;
+  }
+  const task = input?.value.trim() || "";
+  if (!task) {
+    sayStatus("اكتب المهمة أولًا. اكتب المطلوب دون أرقام هواتف أو بريد إلكتروني؛ اختر جهة الاتصال من Gemini على الهاتف.");
+    input?.focus();
+    return;
+  }
+  const normalized = task
+    .replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+    .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)));
+  const compact = normalized.replace(/[\s().-]/g, "");
+  if (/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(task)
+      || /(?:\+?20)?0?1[0125]\d{8}/.test(compact)) {
+    sayStatus("حمايةً للخصوصية، لا ترسل أرقام هواتف أو بريدًا إلكترونيًا إلى Gemini. اطلب منه اختيار جهة الاتصال من تطبيق جهات الاتصال.");
+    return;
+  }
+  if (!navigator.share) {
+    sayStatus("المتصفح لا يدعم قائمة المشاركة على هذا الجهاز. افتح Gemini يدويًا واكتب المهمة هناك.");
+    return;
+  }
+  const handoff = [
+    "أنت Gemini على هاتف صالح. هذه مهمة واردة من واجهة توتي لمتجر سلاح التلميذ.",
+    "استخدم تطبيقات الهاتف المرتبطة بك عند الحاجة، مثل جهات الاتصال وWhatsApp.",
+    "لا تطلب أو تستخدم أي رقم هاتف مكتوب في الرسالة. اختر جهة الاتصال من تطبيق جهات الاتصال بعد أن تسأل صالح عن الشخص المقصود إذا لم يكن واضحًا.",
+    "اعرض نص الرسالة على صالح واطلب موافقته الصريحة قبل الإرسال. لا تدّعِ الإرسال قبل إتمامه.",
+    "لا تعدّل بيانات المتجر أو ترسل رسالة خارجية دون موافقة صريحة.",
+    "",
+    "المهمة:",
+    task
+  ].join("\n");
+  try {
+    await navigator.share({ title: "مهمة من توتي إلى Gemini", text: handoff });
+    sayStatus("تم تسليم النص إلى قائمة مشاركة Android. اختر Gemini لإكمال المهمة هناك.");
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      sayStatus("أُغلقت قائمة المشاركة دون إرسال المهمة إلى Gemini.");
+    } else {
+      sayStatus("تعذرت مشاركة المهمة: " + (error?.message || "خطأ غير معروف."));
+    }
+  }
+});
 micStart?.addEventListener("click", startListening);
 micStop?.addEventListener("click", stopListening);
 
