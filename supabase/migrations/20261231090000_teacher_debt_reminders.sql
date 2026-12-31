@@ -19,6 +19,7 @@ create index if not exists sales_teacher_debt_reminders_pending_idx
   where status = 'pending';
 
 alter table public.sales_teacher_debt_reminders enable row level security;
+grant select on public.sales_teacher_debt_reminders to authenticated;
 
 drop policy if exists "Verified admins read teacher debt reminders" on public.sales_teacher_debt_reminders;
 create policy "Verified admins read teacher debt reminders"
