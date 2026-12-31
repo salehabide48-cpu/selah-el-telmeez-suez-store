@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" rx="112" fill="#0b2545"/>
+<path d="M104 132c58-24 111-13 152 18v238c-41-31-94-42-152-18z" fill="#fff"/>
+<path d="M408 132c-58-24-111-13-152 18v238c41-31 94-42 152-18z" fill="#f2c46d"/>
+<path d="M256 150v238" stroke="#0b2545" stroke-width="12"/>
+<text x="256" y="300" text-anchor="middle" font-family="Arial,sans-serif" font-size="116" font-weight="700" fill="#0b2545">س</text>
+</svg>
