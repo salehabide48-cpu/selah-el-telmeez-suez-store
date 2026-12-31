@@ -290,10 +290,10 @@ async function handleTeacherDebtCommand(question) {
   };
   const wantsDraft = /(جهز|جهزي|حضّر|حضري|صيّغ|صيغ|رسالة)/i.test(q);
   const wantsMarkSent = /(سجل|أكد|اثبت).*(اترسلت|اتبعت|أرسلت|بعت|إرسال)/i.test(q);
-  const nameQuery = q.replace(/(من فضلك|لو سمحت|يا توتي|توتي|جهز|جهزي|حضّر|حضري|صيّغ|صيغ|رسالة|تذكير|فكرني|ذكرني|مديونية|المديونية|مديون|المستحقات|مستحقات|المتأخرات|متأخرات|المدرس|مدرس|المدرسين|مدرسين|للأستاذ|للاستاذ|للأستاذة|لل|على|بتاعة|بتاعته|بتاع|بالمبلغ|المبلغ|المستحق|المتبقي|اترسلت|اتبعت|أرسلت|بعت|إرسال|سجل|أكد|اثبت)/g, " ").replace(/[،,؛;.!؟?]/g, " ").replace(/\s+/g, " ").trim();
-  if (wantsDraft && nameQuery.length >= 3) {
-    const matches = (teachers || []).filter(t => !t.is_placeholder && t.is_active !== false && String(t.full_name || "").includes(nameQuery));
-    if (matches.length !== 1) return matches.length ? "وجدت أكثر من مدرس مطابق. اكتب الاسم بشكل أوضح حتى لا أجهز رسالة على حساب الشخص الخطأ." : "لم أجد المدرس في سجل المدرسين التجاريين. تأكد من الاسم أو أضفه من لوحة الإدارة أولًا.";
+  const namedTeachers = (teachers || []).filter(t => !t.is_placeholder && t.is_active !== false && String(t.full_name || "").trim().length >= 2 && q.includes(String(t.full_name).trim()));
+  if (wantsDraft) {
+    if (namedTeachers.length !== 1) return namedTeachers.length ? "وجدت أكثر من مدرس مطابق. اكتب الاسم بشكل أوضح حتى لا أجهز رسالة على حساب الشخص الخطأ." : "حدد اسم المدرس كما هو مسجل في لوحة الإدارة، وسأجهز الرسالة من مديونيته الفعلية دون افتراض مرحلته أو تخصصه.";
+    const matches = namedTeachers;
     const rows = active.filter(d => d.teacher_id === matches[0].id);
     if (!rows.length) return "لم أجد مديونية مفتوحة مسجلة لهذا المدرس. لن أخمّن أي مبلغ.";
     const total = rows.reduce((sum,d) => sum + d.remaining, 0);
@@ -308,9 +308,9 @@ async function handleTeacherDebtCommand(question) {
     ].join("\n");
     return "جهزت رسالة تذكير حسب الرصيد المسجل، من غير افتراض مرحلة أو تخصص. إجمالي المتبقي: " + moneyEGP(total) + ". وضعت تعليمات الإرسال في خانة توتي؛ اضغط «إرسال المهمة إلى Gemini على الهاتف» بعد مراجعة النص.";
   }
-  if (wantsMarkSent && nameQuery.length >= 3) {
-    const matches = (teachers || []).filter(t => !t.is_placeholder && String(t.full_name || "").includes(nameQuery));
-    if (matches.length !== 1) return "لم أستطع تحديد مدرس واحد بالاسم المذكور؛ لم أغيّر سجل التذكير.";
+  if (wantsMarkSent) {
+    const matches = namedTeachers;
+    if (matches.length !== 1) return "حدد اسم المدرس كما هو مسجل في لوحة الإدارة؛ لم أغيّر سجل التذكير.";
     const rows = active.filter(d => d.teacher_id === matches[0].id);
     if (!rows.length) return "لا توجد مديونية مفتوحة لتحديث تذكيرها.";
     if (!window.confirm("هل أرسلت بالفعل تذكير المديونية لهذا المدرس؟ سأحدّث سجل التذكير فقط.")) return "لم أغيّر سجل التذكير.";
@@ -639,6 +639,7 @@ async function startListening() {
 
 const TOTI_GREETING = "يا مساء الخير يا صالح! نورتني يا صاحبي. أنا معاكي، قولّي نبدأ بإيه؟ هراجع لك بيانات المتجر ونمشي في الشغل سوا خطوة خطوة.";
 let totiGreetingShown = false;
+let teacherDebtReminderChecked = false;
 const replayGreetingButton = $("#aiAssistantReplayGreeting");
 replayGreetingButton?.addEventListener("click", () => speak(TOTI_GREETING));
 
@@ -651,6 +652,12 @@ toggle?.addEventListener("click", async () => {
     totiGreetingShown = true;
     addMessage(TOTI_GREETING);
     speak(TOTI_GREETING);
+  }
+  if (open && !teacherDebtReminderChecked) {
+    teacherDebtReminderChecked = true;
+    handleTeacherDebtCommand("فكرني بمديونيات المدرسين").then(reply => {
+      if (reply && !reply.startsWith("راجعت مديونيات المدرسين المفتوحة. لا يوجد تذكير مستحق")) addMessage(reply);
+    }).catch(error => addMessage("تعذر فحص تذكيرات مديونيات المدرسين: " + (error.message || "خطأ غير معروف")));
   }
 });
 $("#aiAssistantClose")?.addEventListener("click", () => {
