@@ -74,6 +74,21 @@ function formatPrice(value) {
   return `${(Number(value) || 0).toFixed(2).replace(/\.00$/, "")} ج.م`;
 }
 
+function applyPrimaryEnglishDiscount(products) {
+  return (Array.isArray(products) ? products : []).map(product => {
+    const stage = String(product?.stage || "").trim().toLocaleLowerCase("ar");
+    const subject = String(product?.subject || "").trim();
+    const name = String(product?.name || "").trim();
+    const isPrimary = ["ابتدائي", "ابتدائى", "primary"].includes(stage);
+    const isEnglish = /^(?:اللغة\s*)?(?:إنجليزي|انجليزي|إنجليزية|انجليزية|english)$/i.test(subject) ||
+      /(?:إنجليزي|انجليزي|إنجليزية|انجليزية|انجليزيه|انجليزية)/i.test(name);
+    const originalPrice = Number(product?.originalPrice);
+    if (!isPrimary || !isEnglish || !Number.isFinite(originalPrice) || originalPrice <= 0) return product;
+    const discountedPrice = Number((originalPrice * 0.7).toFixed(2));
+    return { ...product, discountRate: 0.3, price: discountedPrice, customerPrice: discountedPrice };
+  });
+}
+
 function salePrice(product) {
   return Number(product.customerPrice ?? product.price) || 0;
 }
@@ -2048,7 +2063,7 @@ async function init() {
     }
   }
 
-  state.products = Array.isArray(saved?.products) ? saved.products : baseProducts;
+  state.products = applyPrimaryEnglishDiscount(Array.isArray(saved?.products) ? saved.products : baseProducts);
   state.coupons = Array.isArray(saved?.coupons) ? saved.coupons : baseCoupons;
   state.target = Number(saved?.target) || 0;
   state.sales = Array.isArray(saved?.sales) ? saved.sales : [];

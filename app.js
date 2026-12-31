@@ -94,6 +94,21 @@ function getItemPrice(product) {
   return Number(product.customerPrice ?? product.price) || 0;
 }
 
+function applyPrimaryEnglishDiscount(products) {
+  return (Array.isArray(products) ? products : []).map(product => {
+    const stage = String(product?.stage || "").trim().toLocaleLowerCase("ar");
+    const subject = String(product?.subject || "").trim();
+    const name = String(product?.name || "").trim();
+    const isPrimary = ["ابتدائي", "ابتدائى", "primary"].includes(stage);
+    const isEnglish = /^(?:اللغة\s*)?(?:إنجليزي|انجليزي|إنجليزية|انجليزية|english)$/i.test(subject) ||
+      /(?:إنجليزي|انجليزي|إنجليزية|انجليزية|انجليزيه|انجليزية)/i.test(name);
+    const originalPrice = Number(product?.originalPrice);
+    if (!isPrimary || !isEnglish || !Number.isFinite(originalPrice) || originalPrice <= 0) return product;
+    const discountedPrice = Number((originalPrice * 0.7).toFixed(2));
+    return { ...product, discountRate: 0.3, price: discountedPrice, customerPrice: discountedPrice };
+  });
+}
+
 function getAvailableProducts() {
   return state.products.filter(product =>
     Number(product.stock) > 0 && getItemPrice(product) > 0
@@ -397,7 +412,14 @@ function renderProducts() {
     const englishBookTitle = /^(?:كتاب\\s+)?(?:اللغة\\s*)?(?:الإنجليزية|الانجليزية|إنجليزي|انجليزي)(?:\\s|$)/i.test(bookName);
     return englishSubject || englishBookTitle;
   };
-  const hasPreparatory = !query && filtered.some(isPreparatory);
+  const displayProducts = [...filtered].map((product, index) => ({ product, index })).sort((a, b) => {
+    const stageRank = product => isPrimary(product) ? 0 : isPreparatory(product) ? 1 : 2;
+    const stageDifference = stageRank(a.product) - stageRank(b.product);
+    if (stageDifference) return stageDifference;
+    const englishDifference = Number(isEnglish(a.product)) - Number(isEnglish(b.product));
+    return englishDifference || a.index - b.index;
+  }).map(item => item.product);
+  const hasPreparatory = !query && displayProducts.some(isPreparatory);
   const shouldShowClassAVip = hasPreparatory || (!query && preparatorySelected);
   const slotLabels = {
     "primary-english-before": "موضع بوستر كتب اللغة الإنجليزية للمرحلة الابتدائية",
@@ -422,8 +444,8 @@ function renderProducts() {
     productGrid.append(empty);
     return;
   }
-  const lastPreparatoryIndex = shouldShowClassAVip ? filtered.reduce((last, product, index) => isPreparatory(product) ? index : last, -1) : -1;
-  filtered.forEach((product, index) => {
+  const lastPreparatoryIndex = shouldShowClassAVip ? displayProducts.reduce((last, product, index) => isPreparatory(product) ? index : last, -1) : -1;
+  displayProducts.forEach((product, index) => {
     if (!query && isPrimary(product) && isEnglish(product)) appendPosterSlot("primary-english-before");
     if (!query && isPrimary(product) && !isEnglish(product)) appendPosterSlot("primary-before");
     if (!query && isPreparatory(product)) appendPosterSlot("preparatory-before");
@@ -673,9 +695,9 @@ async function init() {
       Number(product?.stock) > 0 &&
       Number(product?.price ?? product?.customerPrice) > 0
     );
-  state.products = savedProductsAreUsable
+  state.products = applyPrimaryEnglishDiscount(savedProductsAreUsable
     ? saved.products
-    : Array.isArray(baseProducts) ? baseProducts : [];
+    : Array.isArray(baseProducts) ? baseProducts : []);
   state.coupons = Array.isArray(saved?.coupons)
     ? saved.coupons
     : Array.isArray(baseCoupons) ? baseCoupons : [];
