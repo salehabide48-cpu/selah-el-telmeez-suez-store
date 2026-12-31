@@ -115,10 +115,10 @@ Deno.serve(async (req: Request) => {
       client.from("store_app_coupons").select("title,price,discount_percent,stock,active").eq("active", true).order("sort_order", { ascending: true }),
       client.from("store_product_surveys").select("id", { count: "exact", head: true }).lte("rating", 3),
       client.rpc("get_store_product_survey_positive_count"),
-      readAll((from, to) => client.from("sales_teachers").select("id,teacher_category,is_active,is_placeholder").eq("is_placeholder", false).range(from, to)),
+      readAll((from, to) => client.from("sales_teachers").select("id,teacher_category,is_active,is_placeholder").range(from, to)),
       readAll((from, to) => client.from("sales_teacher_subjects").select("teacher_id,subject_name,grade_label,quantity_total").range(from, to)),
     ]);
-    if (salesError || settingsError || couponsError || complaintsError || positiveError || soldBooks == null || !settings || !Array.isArray(coupons) || teachers.error || teacherSubjects.error) {
+    if (salesError || settingsError || couponsError || complaintsError || positiveError || soldBooks == null || !settings || !Array.isArray(coupons)) {
       console.error("Toti read-only summary lookup failed.");
       return json({ error: "تعذر قراءة ملخص المتجر المحمي. لم يتم تعديل أي بيانات." }, 503);
     }
@@ -138,14 +138,14 @@ Deno.serve(async (req: Request) => {
     const teacherIdsByCategory = new Map<string, Set<string>>();
     const subjectDemand = new Map<string, { teacherIds: Set<string>; quantity: number }>();
     const gradeDemand = new Map<string, { teacherIds: Set<string>; quantity: number }>();
-    for (const teacher of teachers.data || []) {
+    for (const teacher of teachers) {
       if (teacher.is_active !== false) {
         const category = String(teacher.teacher_category || "غير مصنف");
         if (!teacherIdsByCategory.has(category)) teacherIdsByCategory.set(category, new Set());
         teacherIdsByCategory.get(category)!.add(teacher.id);
       }
     }
-    for (const row of teacherSubjects.data || []) {
+    for (const row of teacherSubjects) {
       const subject = String(row.subject_name || "غير محدد");
       const grade = String(row.grade_label || "غير محدد");
       const quantity = Math.max(0, Number(row.quantity_total) || 0);
@@ -157,8 +157,8 @@ Deno.serve(async (req: Request) => {
       gradeDemand.get(grade)!.quantity += quantity;
     }
     const teacherCrmSummary = {
-      active_teachers: (teachers.data || []).filter(row => row.is_active !== false).length,
-      pending_blank_slots: (teachers.data || []).filter(row => row.is_active !== false && row.is_placeholder === true).length,
+      active_teachers: teachers.filter(row => row.is_active !== false && row.is_placeholder !== true).length,
+      pending_blank_slots: teachers.filter(row => row.is_active !== false && row.is_placeholder === true).length,
       by_category: Object.fromEntries([...teacherIdsByCategory].map(([key, ids]) => [key, ids.size])),
       by_subject: Object.fromEntries([...subjectDemand].map(([key, value]) => [key, {
         teachers: value.teacherIds.size, planned_quantity: Number(value.quantity.toFixed(2)),
