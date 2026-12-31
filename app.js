@@ -390,7 +390,13 @@ function renderProducts() {
 
   const isPreparatory = product => ["إعدادي", "اعدادي", "preparatory"].includes(String(product.stage || "").trim().toLocaleLowerCase("ar"));
   const isPrimary = product => ["ابتدائي", "ابتدائى", "primary"].includes(String(product.stage || "").trim().toLocaleLowerCase("ar"));
-  const isEnglish = product => /(إنجليزي|انجليزي|لغة إنجليزية|لغة انجليزية|english)/i.test(String(product.subject || "") + " " + String(product.name || ""));
+  const isEnglish = product => {
+    const subjectName = String(product.subject || "").trim();
+    const bookName = String(product.name || "").trim();
+    const englishSubject = /^(?:اللغة\\s*)?(?:إنجليزي|انجليزي|إنجليزية|انجليزية|english)$/i.test(subjectName);
+    const englishBookTitle = /^(?:كتاب\\s+)?(?:اللغة\\s*)?(?:الإنجليزية|الانجليزية|إنجليزي|انجليزي)(?:\\s|$)/i.test(bookName);
+    return englishSubject || englishBookTitle;
+  };
   const hasPreparatory = !query && filtered.some(isPreparatory);
   const shouldShowClassAVip = hasPreparatory || (!query && preparatorySelected);
   const slotLabels = {
@@ -550,21 +556,33 @@ function renderCart() {
     details.append(name, price);
 
     const controls = document.createElement("div");
+    controls.className = "cart-controls";
+    const quantityControls = document.createElement("div");
+    quantityControls.className = "cart-quantity-controls";
     const decrease = document.createElement("button");
     decrease.type = "button";
+    decrease.className = "cart-quantity-decrease";
     decrease.textContent = "−";
     decrease.setAttribute("aria-label", `تقليل كمية ${product.name}`);
     decrease.dataset.decrease = String(product.id);
+    const quantityLabel = document.createElement("span");
+    quantityLabel.className = "cart-quantity-value";
+    quantityLabel.textContent = String(quantity);
+    quantityLabel.setAttribute("aria-label", `الكمية ${quantity}`);
     const increase = document.createElement("button");
     increase.type = "button";
+    increase.className = "cart-quantity-increase";
     increase.textContent = "+";
     increase.setAttribute("aria-label", `زيادة كمية ${product.name}`);
     increase.dataset.increase = String(product.id);
     const remove = document.createElement("button");
     remove.type = "button";
-    remove.textContent = "حذف";
+    remove.className = "cart-remove-button";
+    remove.textContent = "حذف الكتاب";
+    remove.setAttribute("aria-label", `حذف ${product.name} من السلة`);
     remove.dataset.remove = String(product.id);
-    controls.append(decrease, ` ${quantity} `, increase, " ", remove);
+    quantityControls.append(decrease, quantityLabel, increase);
+    controls.append(quantityControls, remove);
 
     row.append(details, controls);
     cartItems.append(row);
