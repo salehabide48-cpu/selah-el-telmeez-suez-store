@@ -34,6 +34,8 @@ let adminInitialized = false;
 let knownSurveyComplaintIds = null;
 let surveyComplaintPollTimer = null;
 let lastCashReminderSignature = "";
+let remoteBookCoverIds = new Set();
+let remoteBookCoversLoaded = false;
 
 function readSavedState() {
   try {
@@ -816,9 +818,11 @@ async function initializeRemoteManagement() {
       const { data: coverRows, error: coverError } = await storeSupabase.from("store_book_covers").select("product_id,image_url");
       if (coverError) throw coverError;
       const coverMap = new Map((coverRows || []).map(row => [String(row.product_id), row.image_url]));
+      remoteBookCoverIds = new Set(coverMap.keys());
+      remoteBookCoversLoaded = true;
       state.products.forEach(product => {
-        const imageUrl = coverMap.get(String(product.id));
-        if (imageUrl) product.image = imageUrl;
+        // Use the shared mapping as the only source of truth for book covers.
+        product.image = coverMap.get(String(product.id)) || "";
       });
       renderCoverManager();
       await loadSurveyComplaints(false);
@@ -1207,6 +1211,14 @@ function renderCoverManager() {
   if (!grid) return;
   const products = state.products.filter(product => coverCategoryFor(product) === activeCoverCategory);
   $("#coverManagerCount").textContent = `${coverCategoryLabels[activeCoverCategory]} — ${products.length} كتابًا`;
+  const integrity = $("#coverManagerIntegrity");
+  if (integrity) {
+    const total = state.products.length;
+    integrity.textContent = remoteBookCoversLoaded
+      ? `حالة الأغلفة المشتركة: ${remoteBookCoverIds.size} من ${total} غلافًا محفوظًا في Supabase. الصور وبيانات ربطها منفصلة عن ملفات GitHub Pages، ونشر تحديث للموقع لا يحذفها.`
+      : "جارٍ فحص الأغلفة المحفوظة في Supabase…";
+    integrity.classList.toggle("cover-integrity-warning", remoteBookCoversLoaded && remoteBookCoverIds.size < total);
+  }
   document.querySelectorAll("[data-cover-category]").forEach(button => {
     const active = button.dataset.coverCategory === activeCoverCategory;
     button.setAttribute("aria-pressed", String(active));
@@ -1229,9 +1241,20 @@ function renderCoverManager() {
       <img class="cover-manager-preview" src="${escapeCoverText(image)}" alt="غلاف ${escapeCoverText(product.name)}" ${image ? "" : "hidden"}>
       <strong>${escapeCoverText(product.name)}</strong>
       <small class="muted">${escapeCoverText(product.subject || "المادة غير محددة")} — الصف ${escapeCoverText(product.grade || "غير محدد")}</small>
-      <small class="muted">${image ? "يوجد غلاف حالي" : "لم يُضف غلاف لهذا الكتاب بعد"}</small>
+      <small class="muted" data-cover-status>${image ? "جارٍ التحقق من تحميل الغلاف…" : "لا يوجد غلاف محفوظ لهذا الكتاب"}</small>
       <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="اختيار غلاف ${escapeCoverText(product.name)}" data-cover-file="${escapeCoverText(product.id)}">
       <button class="btn primary" type="button" data-cover-save="${escapeCoverText(product.id)}">حفظ الغلاف</button>`;
+    const preview = card.querySelector(".cover-manager-preview");
+    const coverStatus = card.querySelector("[data-cover-status]");
+    if (preview && image) {
+      preview.addEventListener("load", () => {
+        if (coverStatus) coverStatus.textContent = "الغلاف محفوظ ويُحمّل بنجاح";
+      }, { once: true });
+      preview.addEventListener("error", () => {
+        if (coverStatus) coverStatus.textContent = "الرابط موجود لكن الصورة لم تُحمّل؛ يلزم فحص ملف التخزين.";
+        if (coverStatus) coverStatus.classList.add("cover-integrity-warning");
+      }, { once: true });
+    }
     grid.append(card);
   });
 }
@@ -1284,7 +1307,10 @@ $("#coverManagerGrid")?.addEventListener("click", async event => {
     }, { onConflict: "product_id" });
     if (saveError) throw saveError;
     product.image = publicData.publicUrl;
+    remoteBookCoverIds.add(String(product.id));
+    remoteBookCoversLoaded = true;
     renderProducts();
+    renderCoverManager();
     alert("تم رفع الغلاف وحفظ رابطه في Supabase. سيظهر لزوار المتجر بعد تحديث الصفحة.");
   } catch (error) {
     console.error("تعذر حفظ غلاف الكتاب:", error);
