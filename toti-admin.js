@@ -270,16 +270,21 @@ async function handleTeacherDebtCommand(question) {
   const q = String(question || "").trim();
   const debtTopic = /(مديون|مستحقات|متأخرات|فلوس المدرس|حساب المدرس)/i.test(q);
   if (!debtTopic || !/(مدرس|مدرسين|مدرسة|المدرسين|المدرس|جهز|جهزي|حضّر|حضري|رسالة|فكرني|ذكرني|تذكير|ابعت|ابعث|سجل)/i.test(q)) return null;
-  const { data: debts, error: debtError } = await storeSupabase.from("sales_teacher_debts")
-    .select("id,teacher_id,amount,paid_amount,due_date,description,status,reminder_count,last_reminded_at")
-    .eq("status", "open").order("due_date", { ascending: true });
-  if (debtError) {
-    if (["42P01","PGRST205"].includes(debtError.code)) throw new Error("سجل مديونيات المدرسين لم يُفعّل بعد. يلزم تطبيق ترحيل مديونيات المدرسين في Supabase أولًا.");
-    throw debtError;
+  let debts, teachers;
+  try {
+    [debts, teachers] = await Promise.all([
+      fetchAllTotiRows(storeSupabase.from("sales_teacher_debts")
+        .select("id,teacher_id,amount,paid_amount,due_date,description,status,reminder_count,last_reminded_at")
+        .eq("status", "open").order("due_date", { ascending: true })),
+      fetchAllTotiRows(storeSupabase.from("sales_teachers")
+        .select("id,full_name,teacher_category,is_active,is_placeholder"))
+    ]);
+  } catch (error) {
+    if (["42P01","PGRST205"].includes(error?.code)) {
+      throw new Error("سجل مديونيات المدرسين لم يُفعّل بعد. يلزم تطبيق ترحيل مديونيات المدرسين في Supabase أولًا.");
+    }
+    throw error;
   }
-  const { data: teachers, error: teacherError } = await storeSupabase.from("sales_teachers")
-    .select("id,full_name,teacher_category,is_active,is_placeholder");
-  if (teacherError) throw teacherError;
   const teacherById = new Map((teachers || []).map(t => [t.id, t]));
   const active = (debts || []).map(d => ({...d, teacher: teacherById.get(d.teacher_id), remaining: Math.max(0, Number(d.amount) - Number(d.paid_amount || 0))}))
     .filter(d => d.teacher && d.teacher.is_active !== false && !d.teacher.is_placeholder && d.remaining > 0.009);
@@ -330,7 +335,7 @@ async function handleTeacherDebtCommand(question) {
       const days = Math.floor((today.getTime() - new Date(d.due_date + "T00:00:00").getTime()) / 86400000);
       return d.teacher.full_name + " — " + (d.teacher.teacher_category || "تصنيف غير محدد") + " — متبقي " + moneyEGP(d.remaining) + " — تاريخ الاستحقاق " + d.due_date + (days > 0 ? " — متأخر " + days + " يوم" : "");
     });
-    return "راجعت سجل المديونيات المفتوحة مباشرةً بنجاح.\\nعدد المدرسين أصحاب الأرصدة المتبقية: " + new Set(active.map(d => d.teacher_id)).size + "\\nعدد سجلات المديونية المفتوحة: " + active.length + "\\nإجمالي المبالغ المتبقية: " + moneyEGP(totalRemaining) + "\\nالتفاصيل:\\n" + debtLines.join("\\n") + (active.length > 30 ? "\\nتم عرض أول 30 سجلًا فقط؛ الإجمالي محسوب على كل السجلات." : "") + "\\nملحوظة: وجود مديونية شيء، وموعد إرسال التذكير شيء آخر.";
+    return "راجعت سجل المديونيات المفتوحة مباشرةً بنجاح.\nعدد المدرسين أصحاب الأرصدة المتبقية: " + new Set(active.map(d => d.teacher_id)).size + "\nعدد سجلات المديونية المفتوحة: " + active.length + "\nإجمالي المبالغ المتبقية: " + moneyEGP(totalRemaining) + "\nالتفاصيل:\n" + debtLines.join("\n") + (active.length > 30 ? "\nتم عرض أول 30 سجلًا فقط؛ الإجمالي محسوب على كل السجلات." : "") + "\nملحوظة: وجود مديونية شيء، وموعد إرسال التذكير شيء آخر.";
   }
   const due = active.filter(reminderDue);
   const lines = due.slice(0, 20).map(d => {
@@ -338,7 +343,7 @@ async function handleTeacherDebtCommand(question) {
     return d.teacher.full_name + " — " + d.teacher.teacher_category + " — متبقي " + moneyEGP(d.remaining) + " — متأخر " + Math.max(0, days) + " يوم";
   });
   if (!due.length) return "راجعت سجل المديونيات المفتوحة بنجاح. توجد أرصدة قد تكون قائمة، لكن لا يوجد تذكير مستحق الآن حسب الجدول (أول تذكير بعد 7 أيام من الاستحقاق، والمتابعة بعد 10 أيام من تسجيل إرسال التذكير السابق).";
-  return "توجد " + due.length + " مديونية حان موعد تذكيرها. لم أرسل أي رسائل:\\n" + lines.join("\\n") + "\\nقل: جهزي رسالة مديونية للمدرس [الاسم]، وسأجهزها من رصيده المسجل.";
+  return "توجد " + due.length + " مديونية حان موعد تذكيرها. لم أرسل أي رسائل:\n" + lines.join("\n") + "\nقل: جهزي رسالة مديونية للمدرس [الاسم]، وسأجهزها من رصيده المسجل.";
 }
 
 async function handleStoreReadCommand(question) {
