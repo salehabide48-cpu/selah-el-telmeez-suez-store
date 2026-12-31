@@ -1025,3 +1025,33 @@ footer a{color:#bfe5e2}
 .cover-integrity-warning{color:#713b08!important;background:#fff5df!important;border-color:#e6c27a!important}
 .cover-manager-card .cover-manager-preview{background:#f0f4f7;object-fit:contain}
 .cover-manager-card [data-cover-status]{display:block;min-height:24px;font-size:14px;line-height:1.7}
+
+
+/* === More legible customer header and full-width homepage video banner === */
+.topbar .admin-entry,.topbar .cart-open-btn{font-size:16px;font-weight:900;min-height:46px}
+.topbar .admin-entry::before{content:"⚙️";margin-inline-end:6px;font-size:18px}
+.topbar .cart-open-btn .cart-icon{font-size:24px;line-height:1}
+.topbar .cart-open-btn>span:not(.cart-icon):not(.cart-count){font-size:16px}
+.topbar .cart-count{min-width:25px;height:25px;font-size:14px}
+.hero:has(#heroBannerVideo){padding:0 0 28px;overflow:hidden}
+.hero:has(#heroBannerVideo) .hero-inner{
+  display:flex;flex-direction:column;align-items:stretch;gap:18px;
+  width:100%;max-width:none;margin:0 auto;text-align:center
+}
+.hero:has(#heroBannerVideo) .hero-copy{
+  width:min(calc(100% - 36px),1152px);margin:26px auto 0;text-align:center
+}
+.hero:has(#heroBannerVideo) #heroBannerVideo{
+  display:block;width:100%;max-width:none;height:clamp(230px,42vw,520px);
+  max-height:none;margin:0;justify-self:stretch;object-fit:cover;
+  border-radius:0;border:0;box-shadow:0 10px 28px rgba(8,28,48,.18)
+}
+@media(max-width:650px){
+  .topbar .admin-entry,.topbar .cart-open-btn{font-size:15px;min-height:44px;padding:9px 10px}
+  .topbar .admin-entry::before{font-size:16px;margin-inline-end:4px}
+  .topbar .cart-open-btn .cart-icon{font-size:22px}
+  .topbar .cart-open-btn>span:not(.cart-icon):not(.cart-count){font-size:15px}
+  .hero:has(#heroBannerVideo){padding-bottom:18px}
+  .hero:has(#heroBannerVideo) .hero-copy{width:calc(100% - 24px);margin-top:20px}
+  .hero:has(#heroBannerVideo) #heroBannerVideo{height:clamp(210px,58vw,330px)}
+}
