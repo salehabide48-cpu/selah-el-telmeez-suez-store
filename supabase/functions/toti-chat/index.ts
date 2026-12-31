@@ -139,7 +139,7 @@ Deno.serve(async (req: Request) => {
     const subjectDemand = new Map<string, { teacherIds: Set<string>; quantity: number }>();
     const gradeDemand = new Map<string, { teacherIds: Set<string>; quantity: number }>();
     for (const teacher of teachers) {
-      if (teacher.is_active !== false) {
+      if (teacher.is_active !== false && teacher.is_placeholder !== true) {
         const category = String(teacher.teacher_category || "غير مصنف");
         if (!teacherIdsByCategory.has(category)) teacherIdsByCategory.set(category, new Set());
         teacherIdsByCategory.get(category)!.add(teacher.id);
