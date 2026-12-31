@@ -46,7 +46,7 @@ jobs:
       - name: Apply ledger migration to isolated test database
         env:
           PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d finance_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261224010000_unified_payment_collection_ledger.sql
+        run: psql -h localhost -U postgres -d finance_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261231020558_unified_payment_collection_ledger.sql
       - name: Run finance ledger smoke tests
         env:
           PGPASSWORD: postgres
