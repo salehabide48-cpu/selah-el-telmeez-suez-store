@@ -314,7 +314,7 @@ function addRemoteManagementPanel() {
       else if(action==="reject"){const note=prompt("سبب رفض الفاتورة (اختياري):")||"";if(!confirm("تأكيد رفض الفاتورة؟"))return;result=await storeSupabase.rpc("reject_store_order",{p_order_id:orderId,p_admin_note:note});}
       else if(action==="receipt"){
         const order=(window.__storeRemoteOrders||[]).find(item=>item.id===orderId);if(!order)throw new Error("تعذر العثور على الفاتورة.");
-        const remaining=Math.max(0,Number(order.total)-Number(order.cash_received_total||0));
+        const remaining=getOrderOutstandingAmount(order,window.__storeOrderOutstanding);
         const raw=prompt("هل استلمت المبلغ نقدًا بالفعل؟ أدخل المبلغ المستلم فعليًا:",remaining.toFixed(2));if(raw===null)return;
         const amount=Number(raw);if(!Number.isFinite(amount)||amount<=0||amount>remaining)throw new Error("قيمة المقبوض غير صحيحة.");
         if(!confirm("تأكيد تسجيل "+formatPrice(amount)+" كمبلغ تم استلامه نقدًا بالفعل؟"))return;
@@ -613,6 +613,12 @@ function buildOrderOutstandingMap(orders, receipts) {
   }));
 }
 
+function getOrderOutstandingAmount(order, outstandingMap) {
+  const calculated = outstandingMap?.get(order.id);
+  if (Number.isFinite(calculated)) return Math.max(0, calculated);
+  return Math.max(0, (Number(order.total) || 0) - (Number(order.cash_received_total) || 0));
+}
+
 function renderRemoteOrders(orders) {
   const table=$("#remoteOrdersTable");if(!table)return;window.__storeRemoteOrders=orders;table.replaceChildren();
   const labels={pending_approval:"بانتظار موافقتك",approved:"معتمد",postponed:"مؤجل",delivered:"تم التسليم",rejected:"مرفوض",cancelled:"ملغي"};
@@ -623,9 +629,9 @@ function renderRemoteOrders(orders) {
     if(order.status==="pending_approval"){add("approve","اعتماد الفاتورة");add("reject","رفض");}
     if(["approved","postponed"].includes(order.status)){add("postponed","تأجيل");add("delivered","تسجيل التسليم");add("cancelled","إلغاء الطلب");}
     if(order.status==="delivered"&&order.payment_method==="cod"&&
-      (window.__storeOrderOutstanding?.get(order.id) ?? (Number(order.total)-Number(order.cash_received_total||0)))>0){
+      getOrderOutstandingAmount(order,window.__storeOrderOutstanding)>0){
       add("receipt","تسجيل المقبوض النقدي");
-      const remaining=window.__storeOrderOutstanding?.get(order.id) ?? (Number(order.total)-Number(order.cash_received_total||0));
+      const remaining=getOrderOutstandingAmount(order,window.__storeOrderOutstanding);
       const note=document.createElement("small");note.textContent="المتبقي: "+formatPrice(remaining);actions.append(note);
     }
     if(!actions.childElementCount)actions.textContent="لا يوجد إجراء مطلوب.";row.append(actions);table.append(row);
