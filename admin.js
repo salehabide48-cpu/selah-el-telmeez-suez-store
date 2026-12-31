@@ -897,6 +897,7 @@ function renderSalesTeachers() {
     card.append(salesTeacherEl("h4", teacher.full_name || "خانة اسم فارغة — قابلة للتحرير"));
     card.append(salesTeacherEl("p", "الهاتف: " + (teacher.phone || "—")));
     card.append(salesTeacherEl("p", "التصنيف: " + (teacher.teacher_category || "—")));
+    card.append(salesTeacherEl("p", "عدد الطلاب: " + (Number(teacher.student_count) || 0)));
     const subjects = (teacher.sales_teacher_subjects || []).map(s =>
       [s.subject_name, s.grade_label, "الكمية: " + s.quantity_total].filter(Boolean).join(" — "));
     card.append(salesTeacherEl("p", subjects.length ? "المواد: " + subjects.join(" | ") : "لا توجد مواد مسجلة بعد.", "muted"));
@@ -923,7 +924,7 @@ async function loadSalesTeachers() {
     if (verifyError) throw verifyError;
     if (verified !== true) throw new Error("انتهت صلاحية التحقق بالبصمة. أعد تسجيل الدخول.");
     const { data, error } = await storeSupabase.from("sales_teachers")
-      .select("id,full_name,phone,teacher_category,is_active,is_placeholder,notes,created_at,updated_at,sales_teacher_subjects(id,subject_name,grade_label,quantity_total,quantity_details,sort_order)")
+      .select("id,full_name,phone,teacher_category,student_count,is_active,is_placeholder,notes,created_at,updated_at,sales_teacher_subjects(id,subject_name,grade_label,quantity_total,quantity_details,sort_order)")
       .order("created_at", { ascending: true });
     if (error) throw error;
     salesTeachersCache = data || [];
@@ -940,6 +941,7 @@ function editSalesTeacher(teacher) {
   $("#salesTeacherId").value = teacher.id;
   $("#salesTeacherName").value = teacher.full_name || "";
   $("#salesTeacherPhone").value = teacher.phone || "";
+  $("#salesTeacherStudentCount").value = Number(teacher.student_count) || 0;
   $("#salesTeacherCategory").value = teacher.teacher_category || "";
   $("#salesTeacherNotes").value = teacher.notes || "";
   $("#salesTeacherFormTitle").textContent = teacher.is_placeholder ? "استكمال خانة اسم فارغة" : "تعديل بيانات المدرس";
@@ -959,6 +961,8 @@ async function saveSalesTeacher(event) {
   const full_name = $("#salesTeacherName").value.trim();
   const teacher_category = $("#salesTeacherCategory").value.trim();
   const phone = $("#salesTeacherPhone").value.trim() || null;
+  const student_count = Number($("#salesTeacherStudentCount").value || 0);
+  if (!Number.isInteger(student_count) || student_count < 0) { alert("عدد الطلاب يجب أن يكون رقمًا صحيحًا يساوي صفرًا أو أكثر."); return; }
   if (full_name.length < 2) { alert("اكتب اسم المدرس (حرفين على الأقل)."); return; }
   if (!teacher_category) { alert("اكتب تصنيف المدرس أو المادة."); return; }
   const subjectRows = [];
@@ -982,7 +986,7 @@ async function saveSalesTeacher(event) {
   const button = $("#salesTeacherSave");
   button.disabled = true;
   try {
-    const payload = {full_name,phone,teacher_category,is_placeholder:false,notes:$("#salesTeacherNotes").value.trim(),updated_at:new Date().toISOString()};
+    const payload = {full_name,phone,teacher_category,student_count,is_placeholder:false,notes:$("#salesTeacherNotes").value.trim(),updated_at:new Date().toISOString()};
     let teacherId = id;
     if (id) {
       const {error} = await storeSupabase.from("sales_teachers").update(payload).eq("id",id);
