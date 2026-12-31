@@ -252,3 +252,68 @@ main.wrap{position:relative!important;left:auto!important;right:auto!important;m
     width:calc(100vw - 24px)!important;max-width:calc(100vw - 24px)!important;
   }
 }
+
+
+/* Term 2 campaign marquee — storefront only */
+.term2-promo{
+  position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:clamp(10px,2vw,22px);
+  min-height:88px;padding:14px clamp(14px,3vw,34px);overflow:hidden;
+  color:#fff;background:linear-gradient(105deg,#092744 0%,#155b70 52%,#a86d12 100%);
+  border-top:4px solid #f5c65b;border-bottom:4px solid #f5c65b;
+  box-shadow:0 10px 24px rgba(12,42,65,.18)
+}
+.term2-promo-badge{
+  display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:7px 13px;
+  border:1px solid rgba(255,255,255,.42);border-radius:12px;background:rgba(255,255,255,.13);
+  color:#fff3c5;font-size:clamp(14px,1.5vw,17px);font-weight:950;white-space:nowrap
+}
+.term2-promo-window{min-width:0;overflow:hidden}
+.term2-promo-track{display:flex;align-items:center;width:max-content;min-width:max-content;animation:term2-promo-scroll 24s linear infinite}
+.term2-promo-track a{
+  display:block;flex:0 0 auto;padding-inline:34px;color:#fff;text-decoration:none;
+  font-size:clamp(19px,2.25vw,27px);font-weight:950;line-height:1.5;white-space:nowrap;
+  text-shadow:0 2px 8px rgba(0,0,0,.22)
+}
+.term2-promo-track a::after{content:"  ✦  ";color:#ffe08a}
+.term2-promo-cta{
+  display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:9px 18px;
+  border-radius:12px;background:#ffe08a;color:#17324d;text-decoration:none;font-size:16px;font-weight:950;white-space:nowrap;
+  box-shadow:0 4px 12px rgba(0,0,0,.16)
+}
+.term2-promo-cta:hover{background:#fff1bd}
+@keyframes term2-promo-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media(max-width:680px){
+  .term2-promo{grid-template-columns:auto minmax(0,1fr);gap:8px;min-height:82px;padding:10px 12px}
+  .term2-promo-badge{grid-column:1;grid-row:1;font-size:12px;padding:6px 9px;min-height:36px}
+  .term2-promo-window{grid-column:2;grid-row:1}
+  .term2-promo-track a{font-size:18px;padding-inline:24px}
+  .term2-promo-cta{grid-column:1/-1;grid-row:2;min-height:42px;font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){
+  .term2-promo-track{animation:none;transform:none}
+  .term2-promo-window{overflow-x:auto}
+}
+
+
+/* Readability polish for customer-facing storefront text */
+.intro-note{font-size:16px;line-height:1.9}
+.feature-row article b{font-size:17px}
+.feature-row article small{font-size:14px}
+.coupon-banner p,.app-coupons-intro,.teacher-banner p{font-size:16px}
+.product-title{font-size:17px;line-height:1.6}
+.product-body .muted{font-size:13px}
+.product-availability{font-size:13px}
+.price{font-size:21px}
+.filters input,.filters select{font-size:16px}
+@media(max-width:760px){
+  .intro-note{font-size:15px}
+  .product-title{font-size:15px;line-height:1.55}
+  .product-body .muted{font-size:13px}
+  .price{font-size:18px}
+  .feature-row article b{font-size:16px}
+  .feature-row article small{font-size:14px}
+}
+@media(max-width:390px){
+  .product-title{font-size:14.5px}
+  .product-body .muted{font-size:12.5px}
+}
