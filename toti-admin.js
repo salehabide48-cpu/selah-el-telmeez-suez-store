@@ -346,6 +346,110 @@ async function handleTeacherDebtCommand(question) {
   return "توجد " + due.length + " مديونية حان موعد تذكيرها. لم أرسل أي رسائل:\n" + lines.join("\n") + "\nقل: جهزي رسالة مديونية للمدرس [الاسم]، وسأجهزها من رصيده المسجل.";
 }
 
+async function loadTeacherDebtReminderCards() {
+  const { data: reminders, error: reminderError } = await storeSupabase
+    .from("sales_teacher_debt_reminders")
+    .select("id,debt_id,teacher_id,reminder_number,scheduled_for")
+    .eq("status", "pending")
+    .lte("scheduled_for", new Date().toISOString())
+    .order("scheduled_for", { ascending: true })
+    .limit(30);
+  if (reminderError) throw reminderError;
+  if (!reminders?.length) {
+    addMessage("راجعت تنبيهات المديونيات المجدولة. لا يوجد تذكير مستحق حاليًا.");
+    return;
+  }
+
+  const [debtRows, teacherRows] = await Promise.all([
+    fetchAllTotiRows(storeSupabase.from("sales_teacher_debts")
+      .select("id,teacher_id,amount,paid_amount,due_date,status")
+      .in("id", [...new Set(reminders.map(r => r.debt_id))])),
+    fetchAllTotiRows(storeSupabase.from("sales_teachers")
+      .select("id,full_name,phone,teacher_category,is_active,is_placeholder")
+      .in("id", [...new Set(reminders.map(r => r.teacher_id))]))
+  ]);
+  const debtById = new Map((debtRows || []).map(d => [d.id, d]));
+  const teacherById = new Map((teacherRows || []).map(t => [t.id, t]));
+  const dueCards = reminders.map(r => {
+    const debt = debtById.get(r.debt_id);
+    const teacher = teacherById.get(r.teacher_id);
+    if (!debt || !teacher || debt.status !== "open" || teacher.is_active === false || teacher.is_placeholder) return null;
+    const remaining = Math.max(0, Number(debt.amount) - Number(debt.paid_amount || 0));
+    if (remaining <= 0.009) return null;
+    const message = "صباح الخير يا أستاذ " + teacher.full_name + "، أتمنى تكون بخير. بنراجع الحساب، وظهر عندنا مبلغ مستحق متبقٍ قدره " + moneyEGP(remaining) + ". نرجو من حضرتك مراجعته وإفادتنا بموعد السداد المناسب. ولو تم السداد بالفعل، برجاء إبلاغنا لتحديث الحساب. شكرًا لحضرتك.";
+    const rawPhone = String(teacher.phone || "").replace(/[^0-9]/g, "");
+    const waPhone = rawPhone.startsWith("00") ? rawPhone.slice(2)
+      : rawPhone.startsWith("20") ? rawPhone
+      : rawPhone.startsWith("0") ? "2" + rawPhone
+      : rawPhone.startsWith("1") && rawPhone.length === 10 ? "20" + rawPhone
+      : rawPhone;
+    return { reminder: r, debt, teacher, remaining, message, waPhone };
+  }).filter(Boolean);
+
+  if (!dueCards.length) {
+    addMessage("لا توجد تنبيهات مستحقة مرتبطة بمديونيات ما زالت مفتوحة. لم يتم إرسال أي رسالة.");
+    return;
+  }
+
+  const summary = "عندك " + dueCards.length + " تنبيه مديونية مستحق. جهزت الرسائل للمراجعة فقط؛ لن يتم الإرسال إلا بضغطك على زر واتساب.";
+  addMessage(summary);
+  toggle?.classList.add("has-alert");
+  toggle?.setAttribute("aria-label", "توتي — توجد تذكيرات مديونيات مستحقة");
+
+  for (const item of dueCards) {
+    const card = document.createElement("div");
+    card.className = "ai-message";
+    const heading = document.createElement("strong");
+    heading.textContent = item.teacher.full_name + " — " + moneyEGP(item.remaining);
+    const detail = document.createElement("div");
+    detail.textContent = "الهاتف: " + (item.teacher.phone || "غير مسجل") + " | الاستحقاق: " + item.debt.due_date + " | التذكير رقم " + item.reminder.reminder_number;
+    const draft = document.createElement("p");
+    draft.textContent = item.message;
+    card.append(heading, detail, draft);
+
+    if (item.waPhone.length >= 10) {
+      const sendButton = document.createElement("button");
+      sendButton.type = "button";
+      sendButton.className = "btn secondary";
+      sendButton.textContent = "فتح واتساب ومراجعة الرسالة";
+      sendButton.addEventListener("click", () => {
+        const url = "https://wa.me/" + item.waPhone + "?text=" + encodeURIComponent(item.message);
+        window.open(url, "_blank", "noopener");
+      });
+      card.append(sendButton);
+    } else {
+      const missingPhone = document.createElement("div");
+      missingPhone.textContent = "لا يوجد رقم هاتف صالح؛ حدّث بيانات المدرس قبل الإرسال.";
+      card.append(missingPhone);
+    }
+
+    const confirmButton = document.createElement("button");
+    confirmButton.type = "button";
+    confirmButton.className = "btn primary";
+    confirmButton.textContent = "تأكيد أن الرسالة أُرسلت";
+    confirmButton.addEventListener("click", async () => {
+      if (!window.confirm("هل أرسلت الرسالة بالفعل إلى المدرس عبر واتساب؟ لن يتم تحديث موعد المتابعة إلا بعد تأكيدك.")) return;
+      confirmButton.disabled = true;
+      try {
+        const { data, error } = await storeSupabase.rpc("mark_sales_teacher_debt_reminder_sent", {
+          p_reminder_id: item.reminder.id
+        });
+        if (error) throw error;
+        if (data?.status !== "sent" && data?.status !== "already_sent") throw new Error("لم يؤكد النظام تسجيل الإرسال.");
+        confirmButton.textContent = "تم تسجيل الإرسال";
+        sendButton && (sendButton.disabled = true);
+        card.dataset.reminderStatus = "sent";
+      } catch (error) {
+        confirmButton.disabled = false;
+        addMessage("تعذر تسجيل التذكير: " + (error?.message || "خطأ غير معروف"));
+      }
+    });
+    card.append(confirmButton);
+    messages?.append(card);
+  }
+  if (messages) messages.scrollTop = messages.scrollHeight;
+}
+
 async function handleStoreReadCommand(question) {
   const q=String(question||"").trim();
   const asksToRecord=/(سجل|سجلي|تسجيل|ضيف|ضيفي|اثبت|اثبتي|قيد|قيّدي)/i.test(q);
@@ -670,9 +774,7 @@ toggle?.addEventListener("click", async () => {
   }
   if (open && !teacherDebtReminderChecked) {
     teacherDebtReminderChecked = true;
-    handleTeacherDebtCommand("فكرني بمديونيات المدرسين").then(reply => {
-      if (reply && !reply.startsWith("راجعت مديونيات المدرسين المفتوحة. لا يوجد تذكير مستحق")) addMessage(reply);
-    }).catch(error => addMessage("تعذر فحص تذكيرات مديونيات المدرسين: " + (error.message || "خطأ غير معروف")));
+    loadTeacherDebtReminderCards().catch(error => addMessage("تعذر تحميل تنبيهات مديونيات المدرسين: " + (error.message || "خطأ غير معروف")));
   }
 });
 $("#aiAssistantClose")?.addEventListener("click", () => {
