@@ -53,7 +53,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 </div><div class="admin-actions" style="margin-top:14px"><button class="btn primary" type="button" id="saveGiftCampaign">حفظ إعدادات الهدايا</button></div></section>
 <section class="panel" id="coverManagerPanel">
 <h2>إدارة أغلفة الكتب</h2>
-<p class="muted">الأغلفة مقسّمة إلى ثلاث مجموعات مستقلة. اختر المجموعة ثم حدّد الكتاب وارفع غلافه عند جاهزيته. لا يتم رفع أي صورة تلقائيًا.</p>
+<p class="muted">الأغلفة تُحفظ في Supabase Storage وتُربط بكل كتاب في قاعدة البيانات، وليست داخل ملفات نشر الموقع. لذلك تحديث GitHub Pages لا يفترض أن يحذفها. اختر المجموعة ثم حدّد الكتاب وارفع غلافه عند جاهزيته.</p>
+<p id="coverManagerIntegrity" class="cover-integrity-status" role="status" aria-live="polite">جارٍ فحص الأغلفة المحفوظة في Supabase…</p>
 <div class="cover-category-tabs" role="tablist" aria-label="تصنيف أغلفة الكتب">
 <button class="btn primary" type="button" data-cover-category="primary" aria-pressed="true">أغلفة المرحلة الابتدائية</button>
 <button class="btn secondary" type="button" data-cover-category="preparatory" aria-pressed="false">أغلفة المرحلة الإعدادية</button>
