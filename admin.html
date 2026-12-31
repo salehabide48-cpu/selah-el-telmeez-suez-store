@@ -97,6 +97,65 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   #adminMain .stat{padding:12px;font-size:14px}
   #adminMain .stat b{font-size:22px}
 }
+
+/* === Corrected admin sizing: natural page scale, readable content === */
+.admin-wrap{
+  width:min(calc(100% - 36px),1152px)!important;
+  max-width:1152px!important;
+  margin-inline:auto!important;
+  padding:22px 0!important;
+  box-sizing:border-box!important;
+}
+#adminMain{font-size:17px;line-height:1.75}
+#adminMain .panel h2{font-size:clamp(25px,2.4vw,31px)!important;font-weight:900}
+#adminMain .panel h3{font-size:clamp(21px,2vw,25px)!important;font-weight:850}
+#adminMain .field label,#adminMain .sales-subject-row label{font-size:17px!important;line-height:1.7}
+#adminMain .muted,#adminMain small.muted{font-size:16px!important;line-height:1.8}
+#adminMain input,#adminMain select,#adminMain textarea{font-size:17px!important;min-height:50px}
+#adminMain th,#adminMain td{font-size:16px!important;line-height:1.7;padding:13px}
+#adminMain .btn{font-size:17px!important;min-height:50px;font-weight:850}
+#adminMain .stat{font-size:17px}
+#adminMain .stat b{font-size:clamp(26px,2.6vw,32px)!important}
+body>header.topbar .brand-mark{width:48px;height:48px;font-size:27px}
+body>header.topbar .brand b{font-size:clamp(19px,2vw,23px);font-weight:950}
+body>header.topbar .brand small{font-size:14px}
+body>header.topbar>.btn{font-size:17px;min-height:48px;padding:11px 17px}
+body>header.topbar>.btn::before{content:"🏪";margin-inline-end:7px;font-size:19px}
+#adminMain>.ai-assistant-toggle{
+  top:50%!important;right:max(8px,env(safe-area-inset-right))!important;
+  bottom:auto!important;left:auto!important;transform:translateY(-50%)!important;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:5px;min-width:58px;min-height:82px;padding:10px 8px!important;
+  border-radius:18px!important;font-size:15px!important;z-index:10010
+}
+#adminMain>.ai-assistant-toggle span:first-child{font-size:25px;line-height:1.1}
+#adminMain .ai-assistant{
+  top:50%!important;right:76px!important;bottom:auto!important;left:auto!important;
+  transform:translateY(-50%)!important;width:min(410px,calc(100vw - 92px))!important;
+  max-width:calc(100vw - 92px)!important;height:min(72dvh,600px)!important;
+  max-height:72dvh!important
+}
+@media(max-width:760px){
+  .admin-wrap{width:calc(100% - 24px)!important;max-width:100%!important;padding:16px 0!important}
+  #adminMain .panel{padding:16px!important;margin:13px 0!important}
+  #adminMain .field label,#adminMain .sales-subject-row label{font-size:16px!important}
+  #adminMain .muted,#adminMain small.muted{font-size:15px!important}
+  #adminMain th,#adminMain td{font-size:15px!important;padding:10px}
+  #adminMain .btn{font-size:16px!important}
+  body>header.topbar{padding-inline:12px;gap:10px}
+  body>header.topbar .brand-mark{width:42px;height:42px;font-size:24px}
+  body>header.topbar .brand b{font-size:18px}
+  body>header.topbar .brand small{font-size:12px}
+  body>header.topbar>.btn{font-size:15px;padding:10px 12px}
+  #adminMain .ai-assistant{right:72px!important;width:calc(100vw - 84px)!important;max-width:calc(100vw - 84px)!important}
+}
+@media(max-width:390px){
+  .admin-wrap{width:calc(100% - 20px)!important}
+  #adminMain .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #adminMain .stat{padding:12px}
+  #adminMain .stat b{font-size:23px!important}
+}
+
 </style></head><body><header class="topbar"><a class="brand" href="index.html"><span class="brand-mark">س</span><span><b>إدارة المتجر</b><small>سلاح التلميذ – السويس</small></span></a><a class="btn gold" href="index.html">واجهة العملاء</a></header><section id="adminAuthBackdrop" class="admin-auth-backdrop show" aria-hidden="false"><section class="admin-auth-modal" role="dialog" aria-modal="true" aria-labelledby="adminAuthTitle"><h2 id="adminAuthTitle">دخول آمن إلى لوحة الإدارة</h2><p class="muted">الدخول متاح لحساب المدير المعتمد فقط.</p><form id="adminAuthForm"><label for="adminAuthPin">رمز PIN<input id="adminAuthPin" type="password" inputmode="numeric" pattern="[0-9]{4,12}" minlength="4" maxlength="12" autocomplete="one-time-code" required placeholder="أدخل رمز الدخول" aria-label="رمز PIN"></label><p id="adminAuthError" class="auth-error" role="alert"></p><button id="adminAuthSubmit" class="btn primary full" type="submit">متابعة</button></form><section id="adminWebAuthnStep" hidden><p id="adminWebAuthnMessage" class="muted" role="status"></p><p class="muted">التسجيل الأولي متاح بعد التحقق من PIN وحساب المدير؛ لا تحتاج إلى رمز إضافي.</p><button id="adminWebAuthnRegister" class="btn primary full" type="button" hidden>تجهيز تسجيل البصمة</button><button id="adminWebAuthnStartRegistration" class="btn primary full" type="button" hidden>فتح نافذة بصمة الهاتف وتسجيلها</button><button id="adminWebAuthnAuthenticate" class="btn primary full" type="button" hidden>التحقق بالبصمة أو الوجه</button><button id="adminWebAuthnRetry" class="btn secondary full" type="button" hidden>إعادة محاولة تجهيز التحقق الحيوي</button></section></section></section><main id="adminMain" class="admin-wrap" hidden><button id="aiAssistantToggle" class="ai-assistant-toggle" type="button" aria-controls="aiAssistant" aria-expanded="false" aria-label="فتح توتي"><span aria-hidden="true">🤖</span><span>توتي</span></button><div class="warning"><b>تنبيه أمني:</b> لا تُفتح لوحة الإدارة إلا بعد التحقق من حساب Supabase وعضويته في قائمة مديري المتجر. حافظ على سرية كلمة المرور وسجّل الخروج بعد الانتهاء.</div><section class="panel"><h2>لوحة المؤشرات</h2><div class="stats"><div class="stat">التارجت (نسخ)<b id="targetStat">0</b></div><div class="stat">المحقق<b id="soldStat">0</b></div><div class="stat">المتبقي<b id="remainingStat">0</b></div><div class="stat">إجمالي قيمة المخزون<b id="stockValue">0</b></div><div class="stat">قيمة البيع المتاحة<b id="salesValue">0</b></div><div class="stat">هامش الربح المتوقع<b id="profitValue">0</b></div></div><div class="grid"><div class="field"><label>التارجت المستهدف بالنسخ</label><input id="target" type="number" min="0"></div><div class="field" style="align-self:end"><button class="btn primary" id="saveTarget">حفظ التارجت</button></div></div></section>
 <section class="panel"><h2>بانر المتجر الرئيسي</h2><div class="grid"><div class="field"><label for="bannerImage">اختيار صورة أو فيديو للبانر</label><input id="bannerImage" type="file" accept="image/*,video/*"><small class="muted">الصور حتى 5 ميجابايت، ومدة الفيديو 5 ثوانٍ كحد أقصى. تُحفظ الوسائط في هذا المتصفح فقط.</small></div><div class="field"><img id="bannerPreview" class="banner-preview" src="arabic---prim-1.png" alt="معاينة صورة البانر الحالي"><video id="bannerVideoPreview" class="banner-preview" controls muted loop playsinline hidden aria-label="معاينة فيديو البانر"></video></div></div><div class="admin-actions" style="margin-top:14px"><button class="btn primary" type="button" id="saveBannerImage">حفظ البانر</button><button class="btn secondary" type="button" id="resetBannerImage">استعادة الصورة الأصلية</button></div></section>
 <section class="panel"><h2>مواضع البانرات وقسم الهدايا</h2><div class="grid">
