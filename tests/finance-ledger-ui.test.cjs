@@ -12,7 +12,8 @@ const sandbox = {};
 vm.runInNewContext(
   adminSource.slice(start, end) +
     "\nglobalThis.fetchAllSupabaseRows = fetchAllSupabaseRows;" +
-    "\nglobalThis.buildOrderOutstandingMap = buildOrderOutstandingMap;\n    " + "\nglobalThis.getOrderOutstandingAmount = getOrderOutstandingAmount;"",
+    "\nglobalThis.buildOrderOutstandingMap = buildOrderOutstandingMap;" +
+    "\nglobalThis.getOrderOutstandingAmount = getOrderOutstandingAmount;",
   sandbox
 );
 
