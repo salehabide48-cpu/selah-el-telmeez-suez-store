@@ -836,6 +836,7 @@ async function initializeRemoteManagement() {
 
 // Commercial teacher CRM — independent from orders, deliveries and payment ledger.
 let salesTeachersCache = [];
+let salesTeacherDebtsCache = [];
 let salesTeachersReady = false;
 
 function salesTeacherEl(tag, text, className) {
@@ -931,12 +932,118 @@ async function loadSalesTeachers() {
     salesTeachersReady = true;
     renderSalesTeachers();
     status.textContent = "تم تحميل سجل المدرسين من قاعدة البيانات بأمان.";
+    await loadSalesTeacherDebts();
   } catch (error) {
     salesTeachersReady = false;
     status.textContent = "تعذر تحميل سجل المدرسين: " + (error.message || "خطأ غير معروف");
     console.error("Sales teachers load error:", error);
   }
 }
+ 
+async function loadSalesTeacherDebts() {
+  const status = $("#salesTeacherDebtStatus");
+  try {
+    if (!salesTeachersReady || !remoteAdminReady) throw new Error("جلسة المدير غير جاهزة.");
+    const { data: verified, error: verifyError } = await storeSupabase.rpc("has_store_admin_mfa");
+    if (verifyError) throw verifyError;
+    if (verified !== true) throw new Error("انتهت صلاحية التحقق بالبصمة. أعد تسجيل الدخول.");
+    const { data, error } = await storeSupabase.from("sales_teacher_debts")
+      .select("id,teacher_id,amount,paid_amount,due_date,description,status,reminder_count,last_reminded_at,created_at")
+      .order("due_date", { ascending: true });
+    if (error) throw error;
+    salesTeacherDebtsCache = data || [];
+    const select = $("#salesTeacherDebtTeacher");
+    const selected = select.value;
+    select.replaceChildren(new Option("اختر المدرس", ""));
+    salesTeachersCache.filter(t => !t.is_placeholder && t.is_active !== false).forEach(t => {
+      select.add(new Option(t.full_name + (t.teacher_category ? " — " + t.teacher_category : ""), t.id));
+    });
+    if (salesTeachersCache.some(t => t.id === selected)) select.value = selected;
+    renderSalesTeacherDebts();
+    status.textContent = "تم تحميل " + salesTeacherDebtsCache.length + " سجل مديونية.";
+  } catch (error) {
+    status.textContent = "تعذر تحميل المديونيات: " + (error.message || "خطأ غير معروف");
+  }
+}
+function renderSalesTeacherDebts() {
+  const list = $("#salesTeacherDebtsList");
+  if (!list) return;
+  list.replaceChildren();
+  const teachers = new Map(salesTeachersCache.map(t => [t.id, t]));
+  const openRows = salesTeacherDebtsCache.filter(d => d.status === "open" && Number(d.amount) > Number(d.paid_amount));
+  if (!openRows.length) { list.append(salesTeacherEl("p", "لا توجد مديونيات مفتوحة مسجلة.", "muted")); return; }
+  for (const debt of openRows) {
+    const teacher = teachers.get(debt.teacher_id);
+    const remaining = Math.max(0, Number(debt.amount) - Number(debt.paid_amount));
+    const card = salesTeacherEl("article", undefined, "sales-teacher-card");
+    card.append(salesTeacherEl("h4", (teacher?.full_name || "مدرس غير معروف") + " — " + remaining.toFixed(2) + " جنيه متبقية"));
+    card.append(salesTeacherEl("p", "التصنيف: " + (teacher?.teacher_category || "غير محدد") + " | الاستحقاق: " + debt.due_date));
+    if (debt.description) card.append(salesTeacherEl("p", "البيان: " + debt.description));
+    const reminderDue = debt.reminder_count === 0
+      ? new Date(debt.due_date + "T00:00:00").getTime() <= Date.now() - 7 * 86400000
+      : debt.last_reminded_at && new Date(debt.last_reminded_at).getTime() <= Date.now() - 10 * 86400000;
+    card.append(salesTeacherEl("p", reminderDue ? "حان موعد التذكير حسب الجدول." : "عدد التذكيرات المسجلة: " + debt.reminder_count, "muted"));
+    const actions = salesTeacherEl("div", undefined, "admin-actions");
+    const paid = salesTeacherEl("button", "تسجيل سداد", "btn secondary");
+    paid.type = "button";
+    paid.addEventListener("click", async () => {
+      const raw = prompt("أدخل المبلغ الذي تم تحصيله بالفعل:", remaining.toFixed(2));
+      if (raw === null) return;
+      const amount = Number(raw);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > remaining) { alert("قيمة السداد غير صحيحة."); return; }
+      if (!confirm("تأكيد تسجيل تحصيل " + amount.toFixed(2) + " جنيه؟")) return;
+      paid.disabled = true;
+      try {
+        const nextPaid = Number(debt.paid_amount) + amount;
+        const { error } = await storeSupabase.from("sales_teacher_debts").update({
+          paid_amount: nextPaid, status: nextPaid >= Number(debt.amount) ? "settled" : "open",
+          updated_at: new Date().toISOString(), updated_by: (await storeSupabase.auth.getUser()).data.user?.id
+        }).eq("id", debt.id);
+        if (error) throw error;
+        await loadSalesTeacherDebts();
+      } catch (error) { alert("تعذر تسجيل السداد: " + (error.message || "خطأ")); paid.disabled = false; }
+    });
+    actions.append(paid);
+    const reminded = salesTeacherEl("button", "تأكيد إرسال التذكير", "btn secondary");
+    reminded.type = "button";
+    reminded.addEventListener("click", async () => {
+      if (!confirm("هل أرسلت الرسالة بالفعل إلى المدرس؟ سيتم تسجيل وقت التذكير وبدء مهلة المتابعة التالية.")) return;
+      reminded.disabled = true;
+      try {
+        const { error } = await storeSupabase.from("sales_teacher_debts").update({
+          reminder_count: Number(debt.reminder_count || 0) + 1,
+          last_reminded_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+          updated_by: (await storeSupabase.auth.getUser()).data.user?.id
+        }).eq("id", debt.id);
+        if (error) throw error;
+        await loadSalesTeacherDebts();
+      } catch (error) { alert("تعذر تحديث سجل التذكير: " + (error.message || "خطأ")); reminded.disabled = false; }
+    });
+    actions.append(reminded);
+    card.append(actions);
+    list.append(card);
+  }
+}
+async function saveSalesTeacherDebt() {
+  if (!salesTeachersReady || !remoteAdminReady) throw new Error("سجّل الدخول وتحقق بالبصمة أولًا.");
+  const teacherId = $("#salesTeacherDebtTeacher").value;
+  const amount = Number($("#salesTeacherDebtAmount").value);
+  const dueDate = $("#salesTeacherDebtDueDate").value;
+  if (!teacherId) throw new Error("اختر المدرس أولًا.");
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error("أدخل مبلغًا صحيحًا أكبر من صفر.");
+  if (!dueDate) throw new Error("حدد تاريخ الاستحقاق.");
+  const { data: userData } = await storeSupabase.auth.getUser();
+  const { error } = await storeSupabase.from("sales_teacher_debts").insert({
+    teacher_id: teacherId, amount, due_date: dueDate,
+    description: $("#salesTeacherDebtDescription").value.trim(),
+    created_by: userData.user?.id
+  });
+  if (error) throw error;
+  $("#salesTeacherDebtAmount").value = "";
+  $("#salesTeacherDebtDescription").value = "";
+  await loadSalesTeacherDebts();
+}
+
 function editSalesTeacher(teacher) {
   $("#salesTeacherId").value = teacher.id;
   $("#salesTeacherName").value = teacher.full_name || "";
@@ -1042,6 +1149,15 @@ function initSalesTeachersAdmin() {
   $("#salesTeacherClear").addEventListener("click",clearSalesTeacherForm);
   $("#salesTeacherRefresh").addEventListener("click",loadSalesTeachers);
   $("#salesTeacherSearch").addEventListener("input",renderSalesTeachers);
+  $("#salesTeacherDebtSave").addEventListener("click", async () => {
+    const button = $("#salesTeacherDebtSave");
+    button.disabled = true;
+    try { await saveSalesTeacherDebt(); $("#salesTeacherDebtStatus").textContent = "تم تسجيل المديونية."; }
+    catch (error) { $("#salesTeacherDebtStatus").textContent = error.message || "تعذر تسجيل المديونية."; }
+    finally { button.disabled = false; }
+  });
+  $("#salesTeacherDebtRefresh").addEventListener("click",loadSalesTeacherDebts);
+  $("#salesTeacherDebtDueDate").value = new Date().toLocaleDateString("en-CA");
   clearSalesTeacherForm();
   loadSalesTeachers();
 }

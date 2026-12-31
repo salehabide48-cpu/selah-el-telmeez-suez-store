@@ -266,6 +266,71 @@ async function fetchAllTotiRows(query, pageSize = 500, maxRows = 50000) {
   throw new Error("عدد السجلات تجاوز الحد الآمن للتقرير؛ قسّم الاستعلام حسب الفترة حتى لا أعرض إجماليًا ناقصًا.");
 }
 
+async function handleTeacherDebtCommand(question) {
+  const q = String(question || "").trim();
+  const debtTopic = /(مديون|مستحقات|متأخرات|فلوس المدرس|حساب المدرس)/i.test(q);
+  if (!debtTopic || !/(مدرس|مدرسين|مدرسة|المدرسين|المدرس|جهز|جهزي|حضّر|حضري|رسالة|فكرني|ذكرني|تذكير|ابعت|ابعث|سجل)/i.test(q)) return null;
+  const { data: debts, error: debtError } = await storeSupabase.from("sales_teacher_debts")
+    .select("id,teacher_id,amount,paid_amount,due_date,description,status,reminder_count,last_reminded_at")
+    .eq("status", "open").order("due_date", { ascending: true });
+  if (debtError) {
+    if (["42P01","PGRST205"].includes(debtError.code)) throw new Error("سجل مديونيات المدرسين لم يُفعّل بعد. يلزم تطبيق ترحيل مديونيات المدرسين في Supabase أولًا.");
+    throw debtError;
+  }
+  const { data: teachers, error: teacherError } = await storeSupabase.from("sales_teachers")
+    .select("id,full_name,teacher_category,is_active,is_placeholder");
+  if (teacherError) throw teacherError;
+  const teacherById = new Map((teachers || []).map(t => [t.id, t]));
+  const active = (debts || []).map(d => ({...d, teacher: teacherById.get(d.teacher_id), remaining: Math.max(0, Number(d.amount) - Number(d.paid_amount || 0))}))
+    .filter(d => d.teacher && d.teacher.is_active !== false && !d.teacher.is_placeholder && d.remaining > 0.009);
+  const today = new Date(); today.setHours(0,0,0,0);
+  const reminderDue = d => {
+    if (!d.reminder_count) return new Date(d.due_date + "T00:00:00").getTime() <= today.getTime() - 7 * 86400000;
+    return !!d.last_reminded_at && new Date(d.last_reminded_at).getTime() <= Date.now() - 10 * 86400000;
+  };
+  const wantsDraft = /(جهز|جهزي|حضّر|حضري|صيّغ|صيغ|رسالة)/i.test(q);
+  const wantsMarkSent = /(سجل|أكد|اثبت).*(اترسلت|اتبعت|أرسلت|بعت|إرسال)/i.test(q);
+  const namedTeachers = (teachers || []).filter(t => !t.is_placeholder && t.is_active !== false && String(t.full_name || "").trim().length >= 2 && q.includes(String(t.full_name).trim()));
+  if (wantsDraft) {
+    if (namedTeachers.length !== 1) return namedTeachers.length ? "وجدت أكثر من مدرس مطابق. اكتب الاسم بشكل أوضح حتى لا أجهز رسالة على حساب الشخص الخطأ." : "حدد اسم المدرس كما هو مسجل في لوحة الإدارة، وسأجهز الرسالة من مديونيته الفعلية دون افتراض مرحلته أو تخصصه.";
+    const matches = namedTeachers;
+    const rows = active.filter(d => d.teacher_id === matches[0].id);
+    if (!rows.length) return "لم أجد مديونية مفتوحة مسجلة لهذا المدرس. لن أخمّن أي مبلغ.";
+    const total = rows.reduce((sum,d) => sum + d.remaining, 0);
+    const debtLines = rows.map(d => (d.description ? d.description + ": " : "") + moneyEGP(d.remaining) + " (استحقاق " + d.due_date + ")");
+    const message = "صباح الخير يا أستاذنا، أتمنى تكون بخير. بنراجع الحساب، وظهر عندنا مبلغ مستحق متبقٍ قدره " + moneyEGP(total) + ". نرجو من حضرتك مراجعته وإفادتنا بموعد السداد المناسب. ولو تم السداد بالفعل، برجاء إبلاغنا لتحديث الحساب. شكرًا لحضرتك.";
+    input.value = [
+      "أنت Gemini على هاتف صالح. أريد إرسال رسالة واتساب تذكير بمستحق مالي.",
+      "لا أرسل لك اسم المدرس أو رقم هاتفه أو بيانات CRM. اسألني عن جهة الاتصال المقصودة واخترها من جهات الاتصال على الهاتف.",
+      "اعرض نص الرسالة التالي واسم جهة الاتصال المختارة عليّ، ولا ترسل إلا بعد موافقتي الصريحة. لا تدّعِ الإرسال قبل تنفيذه.",
+      "نص الرسالة:",
+      message
+    ].join("\n");
+    return "جهزت رسالة تذكير حسب الرصيد المسجل، من غير افتراض مرحلة أو تخصص. إجمالي المتبقي: " + moneyEGP(total) + ". وضعت تعليمات الإرسال في خانة توتي؛ اضغط «إرسال المهمة إلى Gemini على الهاتف» بعد مراجعة النص.";
+  }
+  if (wantsMarkSent) {
+    const matches = namedTeachers;
+    if (matches.length !== 1) return "حدد اسم المدرس كما هو مسجل في لوحة الإدارة؛ لم أغيّر سجل التذكير.";
+    const rows = active.filter(d => d.teacher_id === matches[0].id);
+    if (!rows.length) return "لا توجد مديونية مفتوحة لتحديث تذكيرها.";
+    if (!window.confirm("هل أرسلت بالفعل تذكير المديونية لهذا المدرس؟ سأحدّث سجل التذكير فقط.")) return "لم أغيّر سجل التذكير.";
+    for (const d of rows) {
+      const { error } = await storeSupabase.from("sales_teacher_debts").update({
+        reminder_count: Number(d.reminder_count || 0) + 1, last_reminded_at: new Date().toISOString(), updated_at: new Date().toISOString()
+      }).eq("id", d.id);
+      if (error) throw error;
+    }
+    return "تم تسجيل وقت إرسال التذكير للمدرس. المتابعة التالية ستكون بعد 10 أيام إذا ظلت المديونية مفتوحة.";
+  }
+  const due = active.filter(reminderDue);
+  const lines = due.slice(0, 20).map(d => {
+    const days = Math.floor((today.getTime() - new Date(d.due_date + "T00:00:00").getTime()) / 86400000);
+    return d.teacher.full_name + " — " + d.teacher.teacher_category + " — متبقي " + moneyEGP(d.remaining) + " — متأخر " + Math.max(0, days) + " يوم";
+  });
+  if (!due.length) return "راجعت مديونيات المدرسين المفتوحة. لا يوجد تذكير مستحق الآن حسب الجدول (أول تذكير بعد 7 أيام من الاستحقاق، والمتابعة بعد 10 أيام من تسجيل إرسال التذكير السابق).";
+  return "توجد " + due.length + " مديونية حان موعد تذكيرها. لم أرسل أي رسائل:\n" + lines.join("\n") + "\nقل: جهزي رسالة مديونية للمدرس [الاسم]، وسأجهزها من رصيده المسجل.";
+}
+
 async function handleStoreReadCommand(question) {
   const q=String(question||"").trim();
   const asksToRecord=/(سجل|سجلي|تسجيل|ضيف|ضيفي|اثبت|اثبتي|قيد|قيّدي)/i.test(q);
@@ -469,6 +534,8 @@ async function askToti(question) {
     if (!await isAuthorizedAdmin()) throw new Error("الدخول لتوتي يتطلب إكمال PIN والتحقق بالبصمة من لوحة الإدارة.");
     const directiveReply = await handleTotiDirectiveCommand(question);
     if (directiveReply) { pending.remove(); addMessage(directiveReply); speak(directiveReply); return; }
+    const teacherDebtReply = await handleTeacherDebtCommand(question);
+    if (teacherDebtReply) { pending.remove(); addMessage(teacherDebtReply); speak(teacherDebtReply); return; }
     const storeReadReply = await handleStoreReadCommand(question);
     if (storeReadReply) { pending.remove(); addMessage(storeReadReply); speak(storeReadReply); return; }
     if (await handleCashDrawerCommand(question)) { pending.remove(); return; }
@@ -572,6 +639,7 @@ async function startListening() {
 
 const TOTI_GREETING = "يا مساء الخير يا صالح! نورتني يا صاحبي. أنا معاكي، قولّي نبدأ بإيه؟ هراجع لك بيانات المتجر ونمشي في الشغل سوا خطوة خطوة.";
 let totiGreetingShown = false;
+let teacherDebtReminderChecked = false;
 const replayGreetingButton = $("#aiAssistantReplayGreeting");
 replayGreetingButton?.addEventListener("click", () => speak(TOTI_GREETING));
 
@@ -584,6 +652,12 @@ toggle?.addEventListener("click", async () => {
     totiGreetingShown = true;
     addMessage(TOTI_GREETING);
     speak(TOTI_GREETING);
+  }
+  if (open && !teacherDebtReminderChecked) {
+    teacherDebtReminderChecked = true;
+    handleTeacherDebtCommand("فكرني بمديونيات المدرسين").then(reply => {
+      if (reply && !reply.startsWith("راجعت مديونيات المدرسين المفتوحة. لا يوجد تذكير مستحق")) addMessage(reply);
+    }).catch(error => addMessage("تعذر فحص تذكيرات مديونيات المدرسين: " + (error.message || "خطأ غير معروف")));
   }
 });
 $("#aiAssistantClose")?.addEventListener("click", () => {

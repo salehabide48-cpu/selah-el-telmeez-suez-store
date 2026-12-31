@@ -95,6 +95,18 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
     </div>
     <div class="admin-actions"><button class="btn primary" type="submit" id="salesTeacherSave">حفظ المدرس</button><button class="btn secondary" type="button" id="salesTeacherClear">تفريغ الحقول</button></div>
   </form>
+  <hr>
+  <h3>مديونيات المدرسين ومواعيد التذكير</h3>
+  <p class="muted">هذا سجل مستقل عن مديونيات طلبات العملاء. التذكير الأول بعد 7 أيام من الاستحقاق، والمتابعة التالية بعد 10 أيام من تسجيل إرسال التذكير الأول. لا تُرسل توتي أي رسالة تلقائيًا.</p>
+  <div class="grid">
+    <div class="field"><label for="salesTeacherDebtTeacher">المدرس</label><select id="salesTeacherDebtTeacher"><option value="">اختر المدرس</option></select></div>
+    <div class="field"><label for="salesTeacherDebtAmount">قيمة المديونية (جنيه)</label><input id="salesTeacherDebtAmount" type="number" min="0.01" step="0.01" inputmode="decimal"></div>
+    <div class="field"><label for="salesTeacherDebtDueDate">تاريخ الاستحقاق</label><input id="salesTeacherDebtDueDate" type="date"></div>
+    <div class="field"><label for="salesTeacherDebtDescription">بيان المديونية (اختياري)</label><input id="salesTeacherDebtDescription" maxlength="500" placeholder="فاتورة / كتب / مستحقات"></div>
+  </div>
+  <div class="admin-actions"><button class="btn primary" id="salesTeacherDebtSave" type="button">تسجيل المديونية</button><button class="btn secondary" id="salesTeacherDebtRefresh" type="button">تحديث المديونيات</button></div>
+  <p id="salesTeacherDebtStatus" class="muted" role="status">سجل المديونيات ينتظر التحقق من المدير.</p>
+  <div id="salesTeacherDebtsList" class="grid"></div>
 </section>
 <section class="panel" id="aiAdmin"><h2>ربط Google Gemini بتوتي</h2><p class="muted">مفتاح Google لا يُكتب هنا ولا يُحفظ في المتصفح. يُضاف سرًا داخل Supabase فقط حتى لا يظهر لزوار الموقع أو في كود الصفحة.</p><div class="admin-actions" style="margin-top:12px"><a class="btn primary" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">فتح Google AI Studio وإنشاء مفتاح API</a><a class="btn secondary" href="https://supabase.com/dashboard/project/ysqmjfwddmztwtpwfnma/settings/functions" target="_blank" rel="noopener noreferrer">إعداد أسرار وظائف Supabase</a></div><p class="muted">في Supabase أضف اسم السر <code>GEMINI_API_KEY</code> وقيمته من Google AI Studio. لا تضع المفتاح في هذه الصفحة أو في كود المتصفح. لا تضف <code>GEMINI_FREE_TIER_CONFIRMED=true</code> إلا بعد التأكد بنفسك من عدم تفعيل الفوترة على مشروع Google.</p><div class="admin-actions"><button class="btn primary" id="testGeminiConnection" type="button">اختبار اتصال Gemini</button><span id="geminiConnectionStatus" class="muted" role="status">لم يتم اختبار الاتصال بعد.</span></div></section>
 
@@ -147,4 +159,4 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
     <button id="aiAssistantSendToGemini" class="btn secondary" type="button" style="grid-column:1/-1">إرسال المهمة إلى Gemini على الهاتف</button>
   </form>
 </aside>
-</section><div class="admin-actions"><button class="btn secondary" id="exportData">تصدير نسخة بيانات JSON</button><button class="btn secondary" id="resetData">إعادة بيانات الكتب الأصلية</button></div></main><script src="banner-media.js"></script><script src="admin.js?v=20261231-sales-teachers-v2"></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script><script type="module" src="primary-deliveries.js?v=20261221-primary-deliveries-v5"></script><script type="module" src="toti-admin.js?v=20261231-gemini-android-share-v1"></script></body></html>
+</section><div class="admin-actions"><button class="btn secondary" id="exportData">تصدير نسخة بيانات JSON</button><button class="btn secondary" id="resetData">إعادة بيانات الكتب الأصلية</button></div></main><script src="banner-media.js"></script><script src="admin.js?v=20261231-sales-teacher-debt-v1"></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script><script type="module" src="primary-deliveries.js?v=20261221-primary-deliveries-v5"></script><script type="module" src="toti-admin.js?v=20261231-teacher-debt-reminders-v1"></script></body></html>
