@@ -612,9 +612,9 @@ sendToGeminiButton?.addEventListener("click", async () => {
   const normalized = task
     .replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
     .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)));
-  const compact = normalized.replace(/[\\s().-]/g, "");
-  if (/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(task)
-      || /(?:\\+?20)?0?1[0125]\\d{8}/.test(compact)) {
+  const compact = normalized.replace(/[\s().-]/g, "");
+  if (/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(task)
+      || /(?:\+?20)?0?1[0125]\d{8}/.test(compact)) {
     sayStatus("حمايةً للخصوصية، لا ترسل أرقام هواتف أو بريدًا إلكترونيًا إلى Gemini. اطلب منه اختيار جهة الاتصال من تطبيق جهات الاتصال.");
     return;
   }
@@ -631,7 +631,7 @@ sendToGeminiButton?.addEventListener("click", async () => {
     "",
     "المهمة:",
     task
-  ].join("\\n");
+  ].join("\n");
   try {
     await navigator.share({ title: "مهمة من توتي إلى Gemini", text: handoff });
     sayStatus("تم تسليم النص إلى قائمة مشاركة Android. اختر Gemini لإكمال المهمة هناك.");
