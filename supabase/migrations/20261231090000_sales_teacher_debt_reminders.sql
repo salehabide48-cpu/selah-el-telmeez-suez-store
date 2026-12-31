@@ -28,4 +28,5 @@ create policy "Verified admins manage sales teacher debts" on public.sales_teach
   using (public.is_store_admin() and public.has_store_admin_mfa())
   with check (public.is_store_admin() and public.has_store_admin_mfa());
 
-grant select, insert, update, delete on public.sales_teacher_debts to authenticated;
+revoke all on table public.sales_teacher_debts from anon, authenticated;
+grant select, insert, update, delete on table public.sales_teacher_debts to authenticated;
