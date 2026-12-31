@@ -4,6 +4,7 @@ on:
     branches:
       - feature/finance-ledger-*
       - fix/finance-ledger-*
+      - main
   pull_request:
     branches:
       - main
