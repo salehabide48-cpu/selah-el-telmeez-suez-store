@@ -115,8 +115,8 @@ Deno.serve(async (req: Request) => {
       client.from("store_app_coupons").select("title,price,discount_percent,stock,active").eq("active", true).order("sort_order", { ascending: true }),
       client.from("store_product_surveys").select("id", { count: "exact", head: true }).lte("rating", 3),
       client.rpc("get_store_product_survey_positive_count"),
-      readAll((from, to) => client.from("sales_teachers").select("id,teacher_category,is_active,is_placeholder").range(from, to)),
-      readAll((from, to) => client.from("sales_teacher_subjects").select("teacher_id,subject_name,grade_label,quantity_total").range(from, to)),
+      readAll((from, to) => client.from("sales_teachers").select("id,teacher_category,student_count,is_active,is_placeholder").range(from, to)),
+      readAll((from, to) => client.from("sales_teacher_subjects").select("teacher_id,subject_name,grade_label,quantity_total,quantity_details").range(from, to)),
     ]);
     if (salesError || settingsError || couponsError || complaintsError || positiveError || soldBooks == null || !settings || !Array.isArray(coupons)) {
       console.error("Toti read-only summary lookup failed.");
@@ -136,34 +136,56 @@ Deno.serve(async (req: Request) => {
     // Teacher CRM: aggregate locally and send no teacher names, phone numbers,
     // notes, UUIDs, or per-teacher rows to Gemini.
     const teacherIdsByCategory = new Map<string, Set<string>>();
+    const studentCountByCategory = new Map<string, number>();
     const subjectDemand = new Map<string, { teacherIds: Set<string>; quantity: number }>();
     const gradeDemand = new Map<string, { teacherIds: Set<string>; quantity: number }>();
+    const subjectGradeDemand = new Map<string, { teacherIds: Set<string>; quantity: number }>();
+    let activeStudentCount = 0;
     for (const teacher of teachers) {
       if (teacher.is_active !== false && teacher.is_placeholder !== true) {
         const category = String(teacher.teacher_category || "غير مصنف");
+        const studentCount = Math.max(0, Number(teacher.student_count) || 0);
+        activeStudentCount += studentCount;
         if (!teacherIdsByCategory.has(category)) teacherIdsByCategory.set(category, new Set());
         teacherIdsByCategory.get(category)!.add(teacher.id);
+        studentCountByCategory.set(category, (studentCountByCategory.get(category) || 0) + studentCount);
       }
     }
     for (const row of teacherSubjects) {
       const subject = String(row.subject_name || "غير محدد");
-      const grade = String(row.grade_label || "غير محدد");
       const quantity = Math.max(0, Number(row.quantity_total) || 0);
       if (!subjectDemand.has(subject)) subjectDemand.set(subject, { teacherIds: new Set(), quantity: 0 });
       subjectDemand.get(subject)!.teacherIds.add(row.teacher_id);
       subjectDemand.get(subject)!.quantity += quantity;
-      if (!gradeDemand.has(grade)) gradeDemand.set(grade, { teacherIds: new Set(), quantity: 0 });
-      gradeDemand.get(grade)!.teacherIds.add(row.teacher_id);
-      gradeDemand.get(grade)!.quantity += quantity;
+      const details = row.quantity_details && typeof row.quantity_details === "object"
+        ? row.quantity_details as Record<string, unknown> : {};
+      for (const [gradeKey, rawQuantity] of Object.entries(details)) {
+        const gradeQuantity = Math.max(0, Number(rawQuantity) || 0);
+        if (!gradeDemand.has(gradeKey)) gradeDemand.set(gradeKey, { teacherIds: new Set(), quantity: 0 });
+        if (!subjectGradeDemand.has(`${subject} — ${gradeKey}`)) {
+          subjectGradeDemand.set(`${subject} — ${gradeKey}`, { teacherIds: new Set(), quantity: 0 });
+        }
+        if (gradeQuantity > 0) {
+          gradeDemand.get(gradeKey)!.teacherIds.add(row.teacher_id);
+          subjectGradeDemand.get(`${subject} — ${gradeKey}`)!.teacherIds.add(row.teacher_id);
+        }
+        gradeDemand.get(gradeKey)!.quantity += gradeQuantity;
+        subjectGradeDemand.get(`${subject} — ${gradeKey}`)!.quantity += gradeQuantity;
+      }
     }
     const teacherCrmSummary = {
       active_teachers: teachers.filter(row => row.is_active !== false && row.is_placeholder !== true).length,
+      active_student_count_total: activeStudentCount,
       pending_blank_slots: teachers.filter(row => row.is_active !== false && row.is_placeholder === true).length,
       by_category: Object.fromEntries([...teacherIdsByCategory].map(([key, ids]) => [key, ids.size])),
+      students_by_category: Object.fromEntries([...studentCountByCategory].map(([key, count]) => [key, count])),
       by_subject: Object.fromEntries([...subjectDemand].map(([key, value]) => [key, {
         teachers: value.teacherIds.size, planned_quantity: Number(value.quantity.toFixed(2)),
       }])),
       by_grade: Object.fromEntries([...gradeDemand].map(([key, value]) => [key, {
+        teachers: value.teacherIds.size, planned_quantity: Number(value.quantity.toFixed(2)),
+      }])),
+      by_subject_and_grade: Object.fromEntries([...subjectGradeDemand].map(([key, value]) => [key, {
         teachers: value.teacherIds.size, planned_quantity: Number(value.quantity.toFixed(2)),
       }])),
     };
@@ -213,9 +235,9 @@ Deno.serve(async (req: Request) => {
       "إذا كان المتحدث عميلًا أو مستخدمًا غير المدير، التزمي المهنية والاحترام ولا تفترضي أنه صالح ولا تستخدمي معه الغزل أو الدلع الشخصي.",
       "أجيبي بإيجاز ووضوح اعتمادًا على ملخص Production الحالي المرفق فقط.",
       "إجمالي النسخ في الطلبات المسجلة ليس دليلًا على التحصيل أو البيع النهائي؛ لا تصفيه بأنه مبيعات محصلة.",
-      "ملخص سجل المدرسين التجاريين متاح في teacher_crm: أعداد المدرسين حسب التصنيف والمادة والصف، وإجماليات الكميات المخططة فقط.",
+      "ملخص سجل المدرسين التجاريين متاح في teacher_crm: عدد المدرسين وإجمالي أعداد الطلاب حسب التصنيف، وإجماليات الكميات المخططة حسب المادة وكل صف على حدة.",
       "بيانات المدرسين مجمعة فقط؛ لا توجد لديك أسماء أو أرقام هواتف أو معرفات أو ملاحظات أو تفاصيل فردية. لا تطلبيها ولا تحاولي استنتاجها.",
-      "استخدمي teacher_crm للإجابة عن أسئلة توزيع المدرسين والمواد والكميات المخططة، ووضحي أن القائمة التفصيلية تبقى داخل لوحة الإدارة.",
+      "استخدمي teacher_crm للإجابة عن أسئلة توزيع المدرسين وأعداد الطلاب والمواد والكميات المخططة. في توزيع الصفوف اعتمدي by_subject_and_grade وby_grade؛ فكل مفتاح يمثل عمود صف مستقلًا، ولا تعاملي إجمالي المادة على أنه كمية كل صف. وضحي أن القائمة التفصيلية تبقى داخل لوحة الإدارة.",
       "الأرقام مجمعة ومقروءة فقط؛ لا توجد لديك أسماء أو هواتف أو عناوين أو أرقام طلبات أو تفاصيل كتب مشتراة أو ملاحظات الشكاوى.",
       "لا تخترعي أرقامًا أو أسماء أو مواعيد. إذا سُئلتِ عن معلومة غير موجودة فقولي إنها غير متاحة في الملخص الحالي.",
       "لا تصفي أي مبلغ بأنه متأخر؛ بيانات تواريخ الاستحقاق غير متاحة في هذا الملخص.",
