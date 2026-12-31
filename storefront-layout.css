@@ -741,8 +741,7 @@ body{font-size:23px!important;line-height:1.95!important}
   min-height:2.8em;display:block;line-height:1.45!important;
 }
 #productsGrid .product-title{
-  min-height:3.45em;display:-webkit-box;-webkit-box-orient:vertical;
-  -webkit-line-clamp:2;overflow:hidden;line-height:1.55!important;
+  min-height:3.45em;line-height:1.55!important;
 }
 #productsGrid .product-body>.price{
   min-height:1.55em;display:flex;align-items:center;flex-wrap:wrap;
