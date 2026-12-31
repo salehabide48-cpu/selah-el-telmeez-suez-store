@@ -81,6 +81,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
     <div class="grid">
       <div class="field"><label for="salesTeacherName">اسم المدرس</label><input id="salesTeacherName" maxlength="120" placeholder="اسم المدرس"></div>
       <div class="field"><label for="salesTeacherPhone">رقم الهاتف</label><input id="salesTeacherPhone" maxlength="40" inputmode="tel" placeholder="رقم الهاتف"></div>
+      <div class="field"><label for="salesTeacherStudentCount">عدد الطلاب</label><input id="salesTeacherStudentCount" type="number" min="0" step="1" value="0" inputmode="numeric"></div>
       <div class="field"><label for="salesTeacherCategory">التصنيف / المادة</label><input id="salesTeacherCategory" list="salesTeacherCategories" maxlength="80" placeholder="عربي / دراسات / كشكول"><datalist id="salesTeacherCategories"><option value="عربي"><option value="دراسات"><option value="رياضيات"><option value="عربي ودراسات"><option value="كشكول"></datalist></div>
       <div class="field"><label for="salesTeacherNotes">ملاحظات</label><input id="salesTeacherNotes" maxlength="2000" placeholder="ملاحظات اختيارية"></div>
     </div>
@@ -145,4 +146,4 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
     <button class="btn primary" type="submit">إرسال</button>
   </form>
 </aside>
-</section><div class="admin-actions"><button class="btn secondary" id="exportData">تصدير نسخة بيانات JSON</button><button class="btn secondary" id="resetData">إعادة بيانات الكتب الأصلية</button></div></main><script src="banner-media.js"></script><script src="admin.js?v=20261231-sales-teachers-v1"></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script><script type="module" src="primary-deliveries.js?v=20261221-primary-deliveries-v5"></script><script type="module" src="toti-admin.js?v=20261224-gemini-phone-bridge-v6"></script></body></html>
+</section><div class="admin-actions"><button class="btn secondary" id="exportData">تصدير نسخة بيانات JSON</button><button class="btn secondary" id="resetData">إعادة بيانات الكتب الأصلية</button></div></main><script src="banner-media.js"></script><script src="admin.js?v=20261231-sales-teachers-v2"></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script><script type="module" src="primary-deliveries.js?v=20261221-primary-deliveries-v5"></script><script type="module" src="toti-admin.js?v=20261224-gemini-phone-bridge-v6"></script></body></html>
