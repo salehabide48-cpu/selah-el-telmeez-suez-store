@@ -322,13 +322,23 @@ async function handleTeacherDebtCommand(question) {
     }
     return "تم تسجيل وقت إرسال التذكير للمدرس. المتابعة التالية ستكون بعد 10 أيام إذا ظلت المديونية مفتوحة.";
   }
+  const wantsReminderCheck = /(فكرني|فكّرني|ذكرني|ذكّرني|تذكير|موعد التذكير|حان موعد التذكير)/i.test(q);
+  if (!wantsReminderCheck) {
+    if (!active.length) return "راجعت سجل مديونيات المدرسين المفتوحة بنجاح، ولم أجد أي رصيد متبقٍ مسجل على مدرس نشط. هذا لا يشمل السجلات المسددة أو الملغاة.";
+    const totalRemaining = active.reduce((sum, d) => sum + d.remaining, 0);
+    const debtLines = active.slice(0, 30).map(d => {
+      const days = Math.floor((today.getTime() - new Date(d.due_date + "T00:00:00").getTime()) / 86400000);
+      return d.teacher.full_name + " — " + (d.teacher.teacher_category || "تصنيف غير محدد") + " — متبقي " + moneyEGP(d.remaining) + " — تاريخ الاستحقاق " + d.due_date + (days > 0 ? " — متأخر " + days + " يوم" : "");
+    });
+    return "راجعت سجل المديونيات المفتوحة مباشرةً بنجاح.\\nعدد المدرسين أصحاب الأرصدة المتبقية: " + new Set(active.map(d => d.teacher_id)).size + "\\nعدد سجلات المديونية المفتوحة: " + active.length + "\\nإجمالي المبالغ المتبقية: " + moneyEGP(totalRemaining) + "\\nالتفاصيل:\\n" + debtLines.join("\\n") + (active.length > 30 ? "\\nتم عرض أول 30 سجلًا فقط؛ الإجمالي محسوب على كل السجلات." : "") + "\\nملحوظة: وجود مديونية شيء، وموعد إرسال التذكير شيء آخر.";
+  }
   const due = active.filter(reminderDue);
   const lines = due.slice(0, 20).map(d => {
     const days = Math.floor((today.getTime() - new Date(d.due_date + "T00:00:00").getTime()) / 86400000);
     return d.teacher.full_name + " — " + d.teacher.teacher_category + " — متبقي " + moneyEGP(d.remaining) + " — متأخر " + Math.max(0, days) + " يوم";
   });
-  if (!due.length) return "راجعت مديونيات المدرسين المفتوحة. لا يوجد تذكير مستحق الآن حسب الجدول (أول تذكير بعد 7 أيام من الاستحقاق، والمتابعة بعد 10 أيام من تسجيل إرسال التذكير السابق).";
-  return "توجد " + due.length + " مديونية حان موعد تذكيرها. لم أرسل أي رسائل:\n" + lines.join("\n") + "\nقل: جهزي رسالة مديونية للمدرس [الاسم]، وسأجهزها من رصيده المسجل.";
+  if (!due.length) return "راجعت سجل المديونيات المفتوحة بنجاح. توجد أرصدة قد تكون قائمة، لكن لا يوجد تذكير مستحق الآن حسب الجدول (أول تذكير بعد 7 أيام من الاستحقاق، والمتابعة بعد 10 أيام من تسجيل إرسال التذكير السابق).";
+  return "توجد " + due.length + " مديونية حان موعد تذكيرها. لم أرسل أي رسائل:\\n" + lines.join("\\n") + "\\nقل: جهزي رسالة مديونية للمدرس [الاسم]، وسأجهزها من رصيده المسجل.";
 }
 
 async function handleStoreReadCommand(question) {
