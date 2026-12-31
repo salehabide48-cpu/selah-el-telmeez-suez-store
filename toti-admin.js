@@ -407,8 +407,9 @@ async function loadTeacherDebtReminderCards() {
     draft.textContent = item.message;
     card.append(heading, detail, draft);
 
+    let sendButton = null;
     if (item.waPhone.length >= 10) {
-      const sendButton = document.createElement("button");
+      sendButton = document.createElement("button");
       sendButton.type = "button";
       sendButton.className = "btn secondary";
       sendButton.textContent = "فتح واتساب ومراجعة الرسالة";
