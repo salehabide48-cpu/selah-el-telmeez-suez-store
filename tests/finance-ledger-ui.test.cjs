@@ -12,7 +12,7 @@ const sandbox = {};
 vm.runInNewContext(
   adminSource.slice(start, end) +
     "\nglobalThis.fetchAllSupabaseRows = fetchAllSupabaseRows;" +
-    "\nglobalThis.buildOrderOutstandingMap = buildOrderOutstandingMap;",
+    "\nglobalThis.buildOrderOutstandingMap = buildOrderOutstandingMap;\n    " + "\nglobalThis.getOrderOutstandingAmount = getOrderOutstandingAmount;"",
   sandbox
 );
 
@@ -55,6 +55,12 @@ function testInvoiceOutstandingBalances() {
   assert.equal(balances.get("cash"), 90, "cash refund must reduce the net amount paid");
   assert.equal(balances.get("electronic"), 170, "pending claims and COD ledger rows must not be counted as electronic receipts");
   assert.equal(balances.get("unpaid"), 75);
+  const cashOrder = orders[0];
+  assert.equal(
+    sandbox.getOrderOutstandingAmount(cashOrder, balances),
+    90,
+    "cash receipt prompt must include refunded cash in the outstanding balance"
+  );
 }
 
 (async () => {
