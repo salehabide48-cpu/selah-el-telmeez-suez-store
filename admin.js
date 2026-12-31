@@ -810,6 +810,7 @@ async function initializeRemoteManagement() {
     if (error) throw error;
     if (session) {
       await loadRemoteStoreData();
+      initSalesTeachersAdmin();
       await loadAppCouponsAdmin();
       await loadStagePostersAdmin();
       const { data: coverRows, error: coverError } = await storeSupabase.from("store_book_covers").select("product_id,image_url");
@@ -830,6 +831,215 @@ async function initializeRemoteManagement() {
     $("#remoteAdminStatus").textContent =
       "تعذر الاتصال بقاعدة الطلبات. تأكدي من إعداد مشروع Supabase وتشغيل الترحيل.";
   }
+}
+
+
+// Commercial teacher CRM — independent from orders, deliveries and payment ledger.
+let salesTeachersCache = [];
+let salesTeachersReady = false;
+
+function salesTeacherEl(tag, text, className) {
+  const el = document.createElement(tag);
+  if (text !== undefined && text !== null) el.textContent = text;
+  if (className) el.className = className;
+  return el;
+}
+function addSalesTeacherSubjectRow(subject = {}) {
+  const wrap = document.createElement("div");
+  wrap.className = "sales-subject-row";
+  wrap.dataset.subjectId = subject.id || "";
+  const fields = [
+    ["المادة", "subject", subject.subject_name || "", "text"],
+    ["الصف", "grade", subject.grade_label || "", "text"],
+    ["إجمالي الكمية", "quantity", subject.quantity_total ?? 0, "number"],
+    ["تفاصيل الكميات JSON", "details", subject.quantity_details ? JSON.stringify(subject.quantity_details) : "{}", "text"]
+  ];
+  for (const [labelText, key, value, type] of fields) {
+    const label = salesTeacherEl("label", labelText);
+    const input = document.createElement("input");
+    input.dataset.field = key;
+    input.type = type;
+    if (key === "quantity") { input.min = "0"; input.step = "0.01"; }
+    if (key === "details") input.placeholder = '{"عمود 1": 0}';
+    input.value = value;
+    label.append(input);
+    wrap.append(label);
+  }
+  const remove = salesTeacherEl("button", "حذف الصف", "btn secondary");
+  remove.type = "button";
+  remove.addEventListener("click", () => wrap.remove());
+  wrap.append(remove);
+  $("#salesTeacherSubjects").append(wrap);
+}
+function clearSalesTeacherForm() {
+  $("#salesTeacherForm").reset();
+  $("#salesTeacherId").value = "";
+  $("#salesTeacherSubjects").replaceChildren();
+  $("#salesTeacherFormTitle").textContent = "إضافة مدرس جديد";
+  addSalesTeacherSubjectRow();
+}
+function renderSalesTeachers() {
+  const list = $("#salesTeachersList");
+  if (!list) return;
+  const query = ($("#salesTeacherSearch").value || "").trim().toLocaleLowerCase("ar");
+  const filtered = salesTeachersCache.filter(t =>
+    !query || String(t.full_name || "").toLocaleLowerCase("ar").includes(query) ||
+      String(t.phone || "").toLocaleLowerCase("ar").includes(query));
+  $("#salesTeachersCount").textContent = String(salesTeachersCache.filter(t => !t.is_placeholder).length);
+  $("#salesTeachersBlankCount").textContent = String(salesTeachersCache.filter(t => t.is_placeholder).length);
+  list.replaceChildren();
+  if (!filtered.length) {
+    list.append(salesTeacherEl("p", "لا توجد نتائج مطابقة.", "muted"));
+    return;
+  }
+  for (const teacher of filtered) {
+    const card = salesTeacherEl("article", undefined, "sales-teacher-card");
+    card.append(salesTeacherEl("h4", teacher.full_name || "خانة اسم فارغة — قابلة للتحرير"));
+    card.append(salesTeacherEl("p", "الهاتف: " + (teacher.phone || "—")));
+    card.append(salesTeacherEl("p", "التصنيف: " + (teacher.teacher_category || "—")));
+    const subjects = (teacher.sales_teacher_subjects || []).map(s =>
+      [s.subject_name, s.grade_label, "الكمية: " + s.quantity_total].filter(Boolean).join(" — "));
+    card.append(salesTeacherEl("p", subjects.length ? "المواد: " + subjects.join(" | ") : "لا توجد مواد مسجلة بعد.", "muted"));
+    const actions = salesTeacherEl("div", undefined, "admin-actions");
+    const edit = salesTeacherEl("button", "تعديل", "btn secondary");
+    edit.type = "button";
+    edit.addEventListener("click", () => editSalesTeacher(teacher));
+    actions.append(edit);
+    if (!teacher.is_placeholder) {
+      const del = salesTeacherEl("button", "حذف", "btn secondary");
+      del.type = "button";
+      del.addEventListener("click", () => deleteSalesTeacher(teacher));
+      actions.append(del);
+    }
+    card.append(actions);
+    list.append(card);
+  }
+}
+async function loadSalesTeachers() {
+  const status = $("#salesTeacherStatus");
+  try {
+    if (!storeSupabase || !remoteAdminReady) throw new Error("جلسة المدير غير جاهزة.");
+    const { data: verified, error: verifyError } = await storeSupabase.rpc("has_store_admin_mfa");
+    if (verifyError) throw verifyError;
+    if (verified !== true) throw new Error("انتهت صلاحية التحقق بالبصمة. أعد تسجيل الدخول.");
+    const { data, error } = await storeSupabase.from("sales_teachers")
+      .select("id,full_name,phone,teacher_category,is_active,is_placeholder,notes,created_at,updated_at,sales_teacher_subjects(id,subject_name,grade_label,quantity_total,quantity_details,sort_order)")
+      .order("created_at", { ascending: true });
+    if (error) throw error;
+    salesTeachersCache = data || [];
+    salesTeachersReady = true;
+    renderSalesTeachers();
+    status.textContent = "تم تحميل سجل المدرسين من قاعدة البيانات بأمان.";
+  } catch (error) {
+    salesTeachersReady = false;
+    status.textContent = "تعذر تحميل سجل المدرسين: " + (error.message || "خطأ غير معروف");
+    console.error("Sales teachers load error:", error);
+  }
+}
+function editSalesTeacher(teacher) {
+  $("#salesTeacherId").value = teacher.id;
+  $("#salesTeacherName").value = teacher.full_name || "";
+  $("#salesTeacherPhone").value = teacher.phone || "";
+  $("#salesTeacherCategory").value = teacher.teacher_category || "";
+  $("#salesTeacherNotes").value = teacher.notes || "";
+  $("#salesTeacherFormTitle").textContent = teacher.is_placeholder ? "استكمال خانة اسم فارغة" : "تعديل بيانات المدرس";
+  $("#salesTeacherSubjects").replaceChildren();
+  (teacher.sales_teacher_subjects || []).forEach(addSalesTeacherSubjectRow);
+  if (!teacher.sales_teacher_subjects?.length && teacher.teacher_category === "كشكول") {
+    ["عربي", "رياضيات", "دراسات"].forEach(subject_name => addSalesTeacherSubjectRow({subject_name}));
+  }
+  if (!$("#salesTeacherSubjects").childElementCount) addSalesTeacherSubjectRow();
+  $("#salesTeacherActivity").value = "";
+  $("#salesTeachersPanel").scrollIntoView({behavior:"smooth",block:"start"});
+}
+async function saveSalesTeacher(event) {
+  event.preventDefault();
+  if (!salesTeachersReady || !remoteAdminReady) { alert("سجّل الدخول وتحقق من البصمة أولًا."); return; }
+  const id = $("#salesTeacherId").value || null;
+  const full_name = $("#salesTeacherName").value.trim();
+  const teacher_category = $("#salesTeacherCategory").value.trim();
+  const phone = $("#salesTeacherPhone").value.trim() || null;
+  if (full_name.length < 2) { alert("اكتب اسم المدرس (حرفين على الأقل)."); return; }
+  if (!teacher_category) { alert("اكتب تصنيف المدرس أو المادة."); return; }
+  const subjectRows = [];
+  for (const row of $("#salesTeacherSubjects").children) {
+    const get = key => row.querySelector('[data-field="' + key + '"]').value.trim();
+    const subject_name = get("subject");
+    if (!subject_name) continue;
+    const rawDetails = get("details") || "{}";
+    let quantity_details;
+    try { quantity_details = JSON.parse(rawDetails); }
+    catch { alert("تفاصيل الكميات لازم تكون JSON صحيحًا، أو اتركها {}."); return; }
+    const quantity_total = Number(get("quantity") || 0);
+    if (!Number.isFinite(quantity_total) || quantity_total < 0) { alert("إجمالي الكمية غير صحيح."); return; }
+    subjectRows.push({id: row.dataset.subjectId || undefined, subject_name, grade_label:get("grade"), quantity_total, quantity_details, sort_order:subjectRows.length});
+  }
+  if (teacher_category === "كشكول") {
+    const present = new Set(subjectRows.map(x => x.subject_name));
+    for (const subject_name of ["عربي","رياضيات","دراسات"]) if (!present.has(subject_name))
+      subjectRows.push({subject_name,grade_label:"",quantity_total:0,quantity_details:{},sort_order:subjectRows.length});
+  }
+  const button = $("#salesTeacherSave");
+  button.disabled = true;
+  try {
+    const payload = {full_name,phone,teacher_category,is_placeholder:false,notes:$("#salesTeacherNotes").value.trim(),updated_at:new Date().toISOString()};
+    let teacherId = id;
+    if (id) {
+      const {error} = await storeSupabase.from("sales_teachers").update(payload).eq("id",id);
+      if (error) throw error;
+    } else {
+      const {data,error} = await storeSupabase.from("sales_teachers").insert({...payload,created_by:(await storeSupabase.auth.getUser()).data.user?.id}).select("id").single();
+      if (error) throw error;
+      teacherId = data.id;
+    }
+    const existingIds = new Set((salesTeachersCache.find(t=>t.id===teacherId)?.sales_teacher_subjects || []).map(s=>s.id));
+    const keptIds = new Set();
+    for (const row of subjectRows) {
+      const record = {...row,teacher_id:teacherId,updated_at:new Date().toISOString()};
+      if (record.id) keptIds.add(record.id);
+      const {error} = await storeSupabase.from("sales_teacher_subjects").upsert(record);
+      if (error) throw error;
+    }
+    const removeIds = [...existingIds].filter(x=>!keptIds.has(x));
+    if (removeIds.length) {
+      const {error} = await storeSupabase.from("sales_teacher_subjects").delete().in("id",removeIds);
+      if (error) throw error;
+    }
+    const activity = $("#salesTeacherActivity").value.trim();
+    if (activity) {
+      const {data:userData} = await storeSupabase.auth.getUser();
+      const {error} = await storeSupabase.from("sales_teacher_activities").insert({
+        teacher_id:teacherId,activity_type:$("#salesTeacherActivityType").value,
+        summary:activity,created_by:userData.user?.id
+      });
+      if (error) throw error;
+    }
+    clearSalesTeacherForm();
+    await loadSalesTeachers();
+    $("#salesTeacherStatus").textContent = "تم حفظ بيانات المدرس وتحديث المواد.";
+  } catch (error) {
+    console.error("Sales teacher save error:",error);
+    alert("لم يكتمل الحفظ: " + (error.message || "خطأ غير معروف"));
+  } finally { button.disabled = false; }
+}
+async function deleteSalesTeacher(teacher) {
+  if (!confirm("هل تريد حذف سجل المدرس «" + teacher.full_name + "»؟ سيُحذف معه سجل المواد والمتابعات المرتبط به.")) return;
+  try {
+    const {error} = await storeSupabase.from("sales_teachers").delete().eq("id",teacher.id);
+    if (error) throw error;
+    await loadSalesTeachers();
+  } catch(error) { alert("تعذر حذف السجل: "+(error.message||"خطأ غير معروف")); }
+}
+function initSalesTeachersAdmin() {
+  if (!$("#salesTeachersPanel") || $("#salesTeacherForm").dataset.bound) return;
+  $("#salesTeacherForm").dataset.bound = "1";
+  $("#salesTeacherForm").addEventListener("submit",saveSalesTeacher);
+  $("#salesTeacherAddSubject").addEventListener("click",()=>addSalesTeacherSubjectRow());
+  $("#salesTeacherClear").addEventListener("click",clearSalesTeacherForm);
+  $("#salesTeacherRefresh").addEventListener("click",loadSalesTeachers);
+  $("#salesTeacherSearch").addEventListener("input",renderSalesTeachers);
+  clearSalesTeacherForm();
+  loadSalesTeachers();
 }
 
 function resetForm() {
