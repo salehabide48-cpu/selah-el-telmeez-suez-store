@@ -126,6 +126,6 @@ grant execute on function public.mark_sales_teacher_debt_reminder_sent(uuid) to 
 
 select cron.schedule(
   'refresh-sales-teacher-debt-reminders',
-  '0 6 * * *',
+  '*/15 * * * *',
   $$select public.refresh_sales_teacher_debt_reminders();$$
 );
