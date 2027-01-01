@@ -109,19 +109,21 @@ Deno.serve(async (req: Request) => {
       teachers,
       teacherSubjects,
       { data: latestDeliveryImport, error: deliveryImportError },
+      { data: inventoryThresholds, error: inventoryThresholdsError },
     ] = await Promise.all([
       client.rpc("store_sales_summary"),
       client.from("store_settings").select("target,orders_enabled").eq("id", true).single(),
       readAll((from, to) => client.from("store_orders").select("status,total,total_quantity,book_quantity").in("status", ["approved", "postponed", "delivered"]).range(from, to)),
-      readAll((from, to) => client.from("Subjects").select("education,Stock").eq("is_active", true).range(from, to)),
+      readAll((from, to) => client.from("Subjects").select("id,education,Stock").eq("is_active", true).range(from, to)),
       client.from("store_app_coupons").select("title,price,discount_percent,stock,active").eq("active", true).order("sort_order", { ascending: true }),
       client.from("store_product_surveys").select("id", { count: "exact", head: true }).lte("rating", 3),
       client.rpc("get_store_product_survey_positive_count"),
       readAll((from, to) => client.from("sales_teachers").select("id,full_name,teacher_category,student_count,is_active,is_placeholder").range(from, to)),
       readAll((from, to) => client.from("sales_teacher_subjects").select("teacher_id,subject_name,grade_label,quantity_total,quantity_details").range(from, to)),
       client.from("primary_delivery_imports").select("id,row_count").order("imported_at", { ascending: false }).limit(1).maybeSingle(),
+      client.from("store_inventory_alert_thresholds").select("product_id,threshold"),
     ]);
-    if (salesError || settingsError || couponsError || complaintsError || positiveError || soldBooks == null || !settings || !Array.isArray(coupons)) {
+    if (salesError || settingsError || couponsError || complaintsError || positiveError || inventoryThresholdsError || soldBooks == null || !settings || !Array.isArray(coupons) || !Array.isArray(inventoryThresholds)) {
       console.error("Toti read-only summary lookup failed.");
       return json({ error: "تعذر قراءة ملخص المتجر المحمي. لم يتم تعديل أي بيانات." }, 503);
     }
@@ -165,12 +167,16 @@ Deno.serve(async (req: Request) => {
     }
     const totalOrderValue = orders.reduce((sum, row) => sum + Number(row.total || 0), 0);
     const orderedBookQuantity = orders.reduce((sum, row) => sum + Number(row.book_quantity ?? row.total_quantity ?? 0), 0);
-    const stockByEducation = new Map<string, { books: number; stock: number }>();
+    const thresholdsByProduct = new Map((inventoryThresholds || []).map((row: { product_id: number; threshold: number }) => [Number(row.product_id), Number(row.threshold)]));
+    const stockByEducation = new Map<string, { books: number; stock: number; low_stock_books: number }>();
     for (const row of books) {
       const stage = String(row.education || "غير محدد");
-      const current = stockByEducation.get(stage) || { books: 0, stock: 0 };
+      const current = stockByEducation.get(stage) || { books: 0, stock: 0, low_stock_books: 0 };
+      const stock = Math.max(0, Number(row.Stock) || 0);
+      const threshold = thresholdsByProduct.get(Number(row.id)) ?? 5;
       current.books += 1;
-      current.stock += Math.max(0, Number(row.Stock) || 0);
+      current.stock += stock;
+      if (stock <= threshold) current.low_stock_books += 1;
       stockByEducation.set(stage, current);
     }
     // Teacher CRM: aggregate locally and send no teacher names, phone numbers,
@@ -246,7 +252,9 @@ Deno.serve(async (req: Request) => {
       },
       inventory: {
         active_book_titles: books.length,
+        inventory_thresholds: (inventoryThresholds || []).length,
         total_units_in_stock: books.reduce((sum, row) => sum + Math.max(0, Number(row.Stock) || 0), 0),
+        default_alert_threshold: 5,
         by_education_stage: Object.fromEntries(stockByEducation),
       },
       app_coupons: coupons.map(row => ({
@@ -277,6 +285,7 @@ Deno.serve(async (req: Request) => {
       "أجيبي بإيجاز ووضوح اعتمادًا على ملخص Production الحالي المرفق فقط.",
       "إجمالي النسخ في الطلبات المسجلة ليس دليلًا على التحصيل أو البيع النهائي؛ لا تصفيه بأنه مبيعات محصلة.",
       "ملخص سجل المدرسين التجاريين متاح في teacher_crm: عدد المدرسين وإجمالي أعداد الطلاب حسب التصنيف، وإجماليات الكميات المخططة حسب المادة وكل صف على حدة.",
+      "حدود تنبيه المخزون لكل كتاب موجودة في inventory_thresholds؛ الكتب التي ليس لها حد مخصص تستخدم 5 نسخ. استخدمي low_stock_books لتحديد عدد الكتب التي وصلت إلى حدها.",
       "ملخص ملف خط السير والتسليمات متاح في delivery_summary عند وجود استيراد. استخدمي إجماليات الطلاب حسب الإدارة ومجموعة الصف، وسجلات التسليم حسب الإدارة والمادة والصف. فرّقي دائمًا بين عدد الطلاب المخطط وعدد سجلات التسليم الفعلية.",
       "إذا كانت delivery_summary.available تساوي false، فقولي إن بيانات خط السير غير متاحة في هذا الملخص ولا تستنتجي أرقامًا من الذاكرة.",
       "delivery_summary مجمع محليًا؛ لا يحتوي أسماء المدرسين أو أرقام هواتفهم أو أكوادهم أو معرفاتهم. لا تستنتجي أي بيانات فردية.",
