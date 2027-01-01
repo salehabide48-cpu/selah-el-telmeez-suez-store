@@ -123,7 +123,7 @@ async function loadDailyPriorities() {
     const configured = thresholdById.get(String(book.id));
     const threshold = Number.isInteger(configured) && configured >= 0 ? configured : 5;
     if (stock === 0) emptyStockBooks += 1;
-    if (stock <= threshold) lowStockBooks += 1;
+    else if (stock <= threshold) lowStockBooks += 1;
   }
 
   return buildDailyPriorities({
