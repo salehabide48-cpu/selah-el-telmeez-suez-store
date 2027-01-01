@@ -1,5 +1,5 @@
 import { storeSupabase, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./store-api.js?v=20261223-toti-audio-interrupt-v4";
-import { buildStorePeriodReport } from "./toti-reporting.mjs";
+import { buildStorePeriodReport, filterLowStockBooks, stockThresholdFor } from "./toti-reporting.mjs";
 
 const $ = (selector) => document.querySelector(selector);
 const toggle = $("#aiAssistantToggle");
@@ -510,12 +510,11 @@ async function handleStoreReadCommand(question) {
     if(booksResult.error)throw booksResult.error;
     if(thresholdsResult.error)throw thresholdsResult.error;
     const books=booksResult.data||[];
-    const thresholds=new Map((thresholdsResult.data||[]).map(row=>[Number(row.product_id),Number(row.threshold)]));
-    const thresholdFor=row=>thresholds.get(Number(row.id))??5;
+    const thresholdRows=thresholdsResult.data||[];
     const total=books.reduce((sum,row)=>sum+Math.max(0,Number(row.Stock)||0),0);
-    const low=books.filter(row=>Number(row.Stock||0)<=thresholdFor(row));
-    const lines=low.slice(0,12).map(row=>row.Name+" — "+(row.education||"مرحلة غير محددة")+" — المتبقي "+(Number(row.Stock)||0)+" نسخة — حد التنبيه "+thresholdFor(row)+" — السعر "+moneyEGP(row.Price));
-    return "راجعت مخزون الكتب النشطة من عمود Stock الأساسي.\nعدد الأصناف: "+books.length+"\nإجمالي النسخ المتاحة: "+total+"\nأصناف مخزونها 5 نسخ أو أقل: "+low.length+(lines.length?"\n"+lines.join("\n"):"\nلا توجد أصناف منخفضة المخزون ضمن حد 5 نسخ.");
+    const low=filterLowStockBooks(books,thresholdRows);
+    const lines=low.slice(0,12).map(row=>row.Name+" — "+(row.education||"مرحلة غير محددة")+" — المتبقي "+(Number(row.Stock)||0)+" نسخة — حد التنبيه "+stockThresholdFor(row.id,thresholdRows)+" — السعر "+moneyEGP(row.Price));
+    return "راجعت مخزون الكتب النشطة من عمود Stock الأساسي.\nعدد الأصناف: "+books.length+"\nإجمالي النسخ المتاحة: "+total+"\nأصناف وصلت إلى حد التنبيه الخاص بها أو أقل: "+low.length+(lines.length?"\n"+lines.join("\n"):"\nلا توجد أصناف منخفضة المخزون ضمن حد 5 نسخ.");
   }
 
   if(/(المبالغ المتبقية|المديونية|المتأخرات|المبالغ المستحقة|تحصيل ناقص)/i.test(q)) {
