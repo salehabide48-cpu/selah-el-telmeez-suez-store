@@ -28,7 +28,6 @@ const $ = selector => document.querySelector(selector);
 const form = $("#productForm");
 let storeSupabase = null;
 let supabasePublishableKey = "";
-let adminMfaExpiryTimer = null;
 let remoteAdminReady = false;
 let adminInitialized = false;
 let knownSurveyComplaintIds = null;
@@ -128,7 +127,7 @@ function addRemoteManagementPanel() {
   panel.innerHTML = `
     <h2>الطلبات والمبيعات المشتركة</h2>
     <p class="muted">طلبات العملاء تظل معلّقة حتى مراجعة الفاتورة واعتمادها من المدير. يلزم تسجيل دخول مدير Supabase.</p>
-    <div class="admin-actions"><span class="muted">تم التحقق من حساب المدير لهذه الجلسة.</span><button class="btn secondary" id="storeAdminLogout" type="button">تسجيل الخروج من لوحة الإدارة</button></div>
+    <div class="admin-actions"><span class="muted">تم التحقق من حساب المدير لهذه الجلسة.</span><button class="btn secondary" id="storeAdminLock" type="button">قفل الإدارة الآن</button><button class="btn secondary" id="storeAdminLogout" type="button">تسجيل الخروج من الإدارة</button></div>
     <p id="remoteAdminStatus" class="muted" role="status">جارٍ الاتصال بنظام الطلبات…</p>
     <section class="panel" id="cashDrawerPanel">
       <h3>درج الكاش (الخزينة)</h3><p id="cashDrawerStatus" class="muted" role="status">جارٍ تحميل حالة الدرج…</p>
@@ -360,17 +359,37 @@ function addRemoteManagementPanel() {
     }
   });
 
-  $("#storeAdminLogout").addEventListener("click", async () => {
-    try { await webAuthnRequest("logout"); } catch (error) { console.warn("تعذر إنهاء جلسة التحقق الحيوي:", error); }
-    const { error } = await storeSupabase.auth.signOut();
-    if (error) {
-      console.error("تعذر تسجيل الخروج من إدارة المتجر:", error);
-      $("#remoteAdminStatus").textContent = "تعذر تسجيل الخروج.";
+  async function endAdminSession(scope, successMessage) {
+    remoteAdminReady = false;
+    $("#adminMain").hidden = true;
+    $("#adminAuthBackdrop").classList.add("show");
+    $("#adminAuthBackdrop").setAttribute("aria-hidden", "false");
+    $("#adminAuthError").textContent = "جارٍ قفل جلسة الإدارة بأمان…";
+    let mfaRevoked = false;
+    let signOutError = null;
+    try {
+      await webAuthnRequest("logout");
+      mfaRevoked = true;
+    } catch (error) {
+      console.error("تعذر إلغاء صلاحية MFA من الخادم:", error);
+    }
+    try {
+      const result = await storeSupabase.auth.signOut({ scope });
+      signOutError = result.error || null;
+    } catch (error) {
+      signOutError = error;
+    }
+    if (signOutError) console.error("تعذر إنهاء جلسة Supabase:", signOutError);
+    if (mfaRevoked) {
+      lockAdminPanel(successMessage);
       return;
     }
-    remoteAdminReady = false;
-    lockAdminPanel("تم تسجيل الخروج بنجاح.");
-  });
+    lockAdminPanel("تم إخفاء لوحة الإدارة، لكن تعذر تأكيد إلغاء صلاحية MFA من الخادم. أعد الاتصال بالإنترنت ثم سجّل الدخول مجددًا.");
+    alert("لم يتم تأكيد إلغاء صلاحية الإدارة من الخادم. لا تعتبر القفل الأمني مكتملًا حتى تتصل بالإنترنت وتعيد المحاولة.");
+  }
+
+  $("#storeAdminLock").addEventListener("click", () => endAdminSession("local", "تم قفل الإدارة. يلزم PIN والبصمة للفتح مجددًا."));
+  $("#storeAdminLogout").addEventListener("click", () => endAdminSession("global", "تم تسجيل الخروج من الإدارة."));
 
   $("#toggleOrders").addEventListener("click", async () => {
     const nextEnabled = !state.ordersEnabled;
@@ -1851,8 +1870,6 @@ function showAdminAuth(message = "") {
 
 function lockAdminPanel(message = "سجّل الدخول بحساب المدير للمتابعة.") {
   remoteAdminReady = false;
-  if (adminMfaExpiryTimer) clearTimeout(adminMfaExpiryTimer);
-  adminMfaExpiryTimer = null;
   $("#adminMain").hidden = true;
   $("#adminAuthBackdrop").classList.add("show");
   $("#adminAuthBackdrop").setAttribute("aria-hidden", "false");
@@ -1983,14 +2000,7 @@ $("#adminWebAuthnAuthenticate").addEventListener("click", async () => {
     if (!webAuthnBrowser) throw new Error("مكتبة البصمة غير جاهزة. اضغط إعادة المحاولة.");
     const pending = webAuthnBrowser.startAuthentication({ optionsJSON: options });
     const assertion = await pending;
-    const verified = await webAuthnRequest("authentication-verify", { response: assertion });
-    if (adminMfaExpiryTimer) clearTimeout(adminMfaExpiryTimer);
-    const remaining = Math.max(0, Date.parse(verified.expiresAt) - Date.now());
-    adminMfaExpiryTimer = setTimeout(async () => {
-      remoteAdminReady = false;
-      await storeSupabase.auth.signOut();
-      lockAdminPanel("انتهت صلاحية التحقق الحيوي. سجّل الدخول وأكمل التحقق مرة أخرى.");
-    }, remaining);
+    await webAuthnRequest("authentication-verify", { response: assertion });
     await openAdminAfterAuthentication();
   } catch (error) {
     console.error("فشل التحقق الحيوي:", error);
@@ -2156,16 +2166,47 @@ async function init() {
   await initializeRemoteManagement();
 }
 
-// Browsers may restore this page from the back/forward cache without re-running scripts.
-// Lock the dashboard and clear its Supabase session whenever that happens.
-window.addEventListener("pageshow", async event => {
-  if (!event.persisted) return;
-  lockAdminPanel("تمت العودة إلى صفحة الإدارة. أدخل PIN وأكمل التحقق بالبصمة مرة أخرى.");
+// Re-check the server-side MFA grant when the browser returns from the background
+// or restores this page from its back/forward cache. Transient network errors do
+// not silently revoke a still-valid session; protected requests remain RLS-guarded.
+let adminSessionCheckInFlight = false;
+async function revalidateAdminSessionAfterReturn() {
+  if (!storeSupabase || !remoteAdminReady || adminSessionCheckInFlight) return;
+  adminSessionCheckInFlight = true;
   try {
-    if (storeSupabase) await storeSupabase.auth.signOut();
+    const { data: sessionData, error: sessionError } = await storeSupabase.auth.getSession();
+    if (sessionError || !sessionData?.session) {
+      await storeSupabase.auth.signOut({ scope: "local" });
+      lockAdminPanel("انتهت جلسة Supabase أو لم تعد صالحة. سجّل الدخول وأكمل التحقق بالبصمة.");
+      return;
+    }
+    const { data: verified, error: verifyError } = await storeSupabase.rpc("has_store_admin_mfa");
+    if (!verifyError && verified !== true) {
+      await storeSupabase.auth.signOut({ scope: "local" });
+      lockAdminPanel("انتهت صلاحية التحقق أو أُلغيت أمنيًا. سجّل الدخول وأكمل التحقق بالبصمة.");
+      return;
+    }
+    if (verifyError) {
+      if ([401, 403].includes(Number(verifyError.status))) {
+        await storeSupabase.auth.signOut({ scope: "local" });
+        lockAdminPanel("انتهت جلسة Supabase أو أُلغيت أمنيًا. سجّل الدخول وأكمل التحقق بالبصمة.");
+      } else {
+        const status = $("#remoteAdminStatus");
+        if (status) status.textContent = "تعذر فحص الجلسة مؤقتًا بسبب الاتصال. لم ننهِ الجلسة؛ ستظل العمليات المحمية متوقفة حتى يعود الاتصال.";
+      }
+    }
   } catch (error) {
-    console.warn("تعذر إنهاء جلسة الإدارة بعد استعادة الصفحة:", error);
+    console.warn("تعذر إعادة فحص جلسة الإدارة بعد العودة:", error);
+  } finally {
+    adminSessionCheckInFlight = false;
   }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) void revalidateAdminSessionAfterReturn();
+});
+window.addEventListener("pageshow", event => {
+  if (event.persisted) void revalidateAdminSessionAfterReturn();
 });
 
 bootstrapAdminAccess();
