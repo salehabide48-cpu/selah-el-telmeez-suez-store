@@ -28,6 +28,7 @@ for (const privateValue of ["مرفت الشحات", "أمل محسن", "0101157
   assert.equal(serialized.includes(privateValue), false, "Private teacher data leaked into summary: " + privateValue);
 }
 assert.equal(containsTeacherName("جهزي كشف مديونية مرفت الشحات", teachers.map(x => x.teacher_name)), true);
+assert.equal(containsTeacherName("كم عدد طلاب مرفت", teachers.map(x => x.teacher_name)), true);
 assert.equal(containsTeacherName("حللي الطلاب حسب الإدارة والصف", teachers.map(x => x.teacher_name)), false);
 
 const chatSource = readFileSync(new URL("../supabase/functions/toti-chat/index.ts", import.meta.url), "utf8");

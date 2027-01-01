@@ -12,12 +12,19 @@ const escapeRegex = value => value.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
 export function containsTeacherName(question, names = []) {
   const normalizedQuestion = normalizeArabic(question);
   if (!normalizedQuestion) return false;
+  const personalContext = /(مدرس|مدرسة|استاذ|استاذة|حساب|رصيد|مديون|فاتورة|طلاب|تسليم|استلم|مبلغ|عليه|عليها|متبقي|مستحق)/u.test(normalizedQuestion);
   return names.some(rawName => {
     const name = normalizeArabic(rawName);
     if (name.length < 3) return false;
     const phrase = name.split(" ").map(escapeRegex).join("\\s+");
-    const pattern = "(?:^|[^\\p{L}\\p{N}])" + phrase + "(?:$|[^\\p{L}\\p{N}])";
-    return new RegExp(pattern, "u").test(normalizedQuestion);
+    const fullNamePattern = "(?:^|[^\\p{L}\\p{N}])" + phrase + "(?:$|[^\\p{L}\\p{N}])";
+    if (new RegExp(fullNamePattern, "u").test(normalizedQuestion)) return true;
+    return name.split(" ").some(token => {
+      if (token.length < 3 || token === "صالح") return false;
+      if (token.length < 4 && !personalContext) return false;
+      const tokenPattern = "(?:^|[^\\p{L}\\p{N}])" + escapeRegex(token) + "(?:$|[^\\p{L}\\p{N}])";
+      return new RegExp(tokenPattern, "u").test(normalizedQuestion);
+    });
   });
 }
 

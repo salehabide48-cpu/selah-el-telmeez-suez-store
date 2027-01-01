@@ -485,7 +485,7 @@ async function handleStoreReadCommand(question) {
     const period = /اليوم/i.test(periodWord) ? "day" : /شهر/i.test(periodWord) ? "month" : "week";
     const { data, error } = await fetchAllTotiRows(storeSupabase.from("store_orders")
       .select("status,total,book_quantity,total_quantity,created_at,delivered_at")
-      .order("created_at", { ascending: false }).limit(5000));
+      .order("created_at", { ascending: false }));
     if (error) throw error;
     const report = buildStorePeriodReport(data || [], period, new Date());
     const labels = { day: "اليوم", week: "الأسبوع الحالي", month: "الشهر الحالي" };
