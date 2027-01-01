@@ -33,7 +33,7 @@ assert.match(ui, /\.eq\("is_active", true\)/);
 assert.match(ui, /book\.Stock/);
 assert.doesNotMatch(ui, /\.insert\(|\.update\(|\.delete\(|\.upsert\(|rpc\("admin_record/);
 const html = readFileSync(new URL("../admin.html", import.meta.url), "utf8");
-assert.match(html, /toti-tasks\\.js\\?v=20270101-daily-priorities-v2/);
+assert.ok(html.includes("toti-tasks.js?v=20270101-daily-priorities-v2"));
 assert.match(ui, /new CustomEvent\("toti:speak"/);
 const voice = readFileSync(new URL("../toti-admin.js", import.meta.url), "utf8");
 assert.match(voice, /addEventListener\("toti:speak"/);
