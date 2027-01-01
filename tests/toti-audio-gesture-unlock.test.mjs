@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const ui = readFileSync(new URL("../toti-admin.js", import.meta.url), "utf8");
+function orderedWithin(source, startToken, firstToken, secondToken) {
+  const start = source.indexOf(startToken);
+  assert.notEqual(start, -1, "missing handler: " + startToken);
+  const first = source.indexOf(firstToken, start);
+  const second = source.indexOf(secondToken, start);
+  assert.notEqual(first, -1, "missing in handler: " + firstToken);
+  assert.notEqual(second, -1, "missing in handler: " + secondToken);
+  assert.ok(first < second, firstToken + " must precede " + secondToken);
+}
+
+// Android Chrome requires AudioContext.resume() during a trusted user gesture,
+// before asynchronous auth/chat/report requests can consume the activation.
+orderedWithin(ui, 'toggle?.addEventListener("click", async () => {', "prepareTotiAudioPlayback();", "if (!await isAuthorizedAdmin())");
+orderedWithin(ui, 'replayGreetingButton?.addEventListener("click", () => {', "prepareTotiAudioPlayback();", "speak(TOTI_GREETING)");
+orderedWithin(ui, 'form?.addEventListener("submit", event => {', "prepareTotiAudioPlayback();", "askToti(question)");
+orderedWithin(ui, 'micStart?.addEventListener("click", () => {', "prepareTotiAudioPlayback();", "startListening()");
+orderedWithin(ui, 'geminiTestButton?.addEventListener("click", async () => {', "prepareTotiAudioPlayback();", "if (busy) return");
+assert.match(ui, /remoteTotiAudioContext\.resume\(\)/);
+assert.match(ui, /decodeAudioData/);
+assert.match(ui, /voice: "eg-f3"/);
+assert.doesNotMatch(ui, /speechSynthesis|SpeechSynthesisUtterance/);
+const html = readFileSync(new URL("../admin.html", import.meta.url), "utf8");
+assert.match(html, /toti-admin\.js\?v=20270102-audio-gesture-unlock-v7/);
+console.log("Toti Android audio gesture unlock tests passed.");

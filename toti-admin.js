@@ -851,9 +851,11 @@ const TOTI_GREETING = "يا مساء الخير يا صالح! نورتني يا
 let totiGreetingShown = false;
 let teacherDebtReminderChecked = false;
 const replayGreetingButton = $("#aiAssistantReplayGreeting");
-replayGreetingButton?.addEventListener("click", () => speak(TOTI_GREETING));
+replayGreetingButton?.addEventListener("click", () => { prepareTotiAudioPlayback(); speak(TOTI_GREETING); });
 
 toggle?.addEventListener("click", async () => {
+  // Unlock audio immediately in the trusted tap, before the MFA network checks.
+  prepareTotiAudioPlayback();
   if (!await isAuthorizedAdmin()) { addMessage("افتح توتي بعد إكمال تسجيل الدخول والتحقق بالبصمة."); return; }
   const open = panel.classList.toggle("open");
   toggle.setAttribute("aria-expanded", String(open));
@@ -873,7 +875,10 @@ $("#aiAssistantClose")?.addEventListener("click", () => {
   panel?.classList.remove("open"); panel?.setAttribute("aria-hidden", "true"); toggle?.setAttribute("aria-expanded", "false");
 });
 form?.addEventListener("submit", event => {
-  event.preventDefault(); const question = input?.value.trim(); if (!question) return; input.value = ""; askToti(question);
+  event.preventDefault(); const question = input?.value.trim(); if (!question) return;
+  // Preserve Android Chrome user activation before chat/auth requests await.
+  prepareTotiAudioPlayback();
+  input.value = ""; askToti(question);
 });
 
 // Android handoff: use the native share sheet so the owner can choose Gemini.
@@ -925,13 +930,15 @@ sendToGeminiButton?.addEventListener("click", async () => {
     }
   }
 });
-micStart?.addEventListener("click", startListening);
+micStart?.addEventListener("click", () => { prepareTotiAudioPlayback(); startListening(); });
 micStop?.addEventListener("click", stopListening);
 
 
 const geminiTestButton = $("#testGeminiConnection");
 const geminiConnectionStatus = $("#geminiConnectionStatus");
 geminiTestButton?.addEventListener("click", async () => {
+  // The test button is a real user gesture; unlock before any async checks.
+  prepareTotiAudioPlayback();
   if (busy) return;
   geminiTestButton.disabled = true;
   if (geminiConnectionStatus) geminiConnectionStatus.textContent = "جارٍ تشغيل توتي واختبار اتصال Gemini…";
