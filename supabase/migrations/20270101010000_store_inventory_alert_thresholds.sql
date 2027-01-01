@@ -21,7 +21,7 @@ create policy "Verified admins manage inventory alert thresholds"
   with check (public.is_store_admin() and public.has_store_admin_mfa());
 
 revoke all on table public.store_inventory_alert_thresholds from anon, authenticated;
-grant select, insert, update, delete on table public.store_inventory_alert_thresholds to authenticated;
+grant select, insert, update on table public.store_inventory_alert_thresholds to authenticated;
 
 comment on table public.store_inventory_alert_thresholds is
   'Per-book low-stock alert threshold. Missing rows use the application default of 5 copies; Subjects.Stock remains the inventory source.';
