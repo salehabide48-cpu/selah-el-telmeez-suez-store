@@ -190,6 +190,11 @@ async function speak(text) {
     if (remoteTotiAbortController === controller) remoteTotiAbortController = null;
   }
 }
+window.addEventListener("toti:speak", event => {
+  const text = typeof event.detail?.text === "string" ? event.detail.text.trim() : "";
+  if (text) speak(text);
+});
+
 window.addEventListener("toti:cash-reminder", event => {
   const detail=event.detail||{};
   const orders=Array.isArray(detail.orders)?detail.orders:[];
