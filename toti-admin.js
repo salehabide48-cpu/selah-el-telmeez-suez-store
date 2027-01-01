@@ -80,32 +80,47 @@ const NORHAN_VOICE = "norhan";
 const norhanVoiceButton = $("#aiAssistantVoiceNorhan");
 norhanVoiceButton?.setAttribute("aria-pressed", "true");
 sayStatus("الصوت الوحيد لتوتي: نورهان من تطبيق Shihab.");
-let remoteTotiAudio = null;
+let remoteTotiAudioSource = null;
+let remoteTotiAudioContext = null;
+let totiAudioUnlockPromise = null;
 let remoteTotiAbortController = null;
 let speechGeneration = 0;
 
-function disposeTotiAudio(audio) {
-  if (!audio) return;
-  audio.pause();
-  audio.removeAttribute("src");
-  try { audio.load(); } catch (_) {}
-  const url = audio.dataset.objectUrl;
-  if (url) {
-    URL.revokeObjectURL(url);
-    delete audio.dataset.objectUrl;
+// Prime Web Audio synchronously from a real user tap. The report itself is
+// loaded asynchronously, so waiting until its data arrives can lose autoplay
+// permission on Android Chrome.
+function prepareTotiAudioPlayback() {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return;
+  try {
+    if (!remoteTotiAudioContext) remoteTotiAudioContext = new AudioContextClass();
+    if (remoteTotiAudioContext.state === "suspended") {
+      totiAudioUnlockPromise = remoteTotiAudioContext.resume();
+      totiAudioUnlockPromise.catch(() => {});
+    } else {
+      totiAudioUnlockPromise = Promise.resolve();
+    }
+  } catch (error) {
+    totiAudioUnlockPromise = Promise.reject(error);
+    totiAudioUnlockPromise.catch(() => {});
   }
 }
+window.addEventListener("toti:prepare-speech", prepareTotiAudioPlayback);
 
 function stopTotiSpeech() {
-  // Invalidate every pending fetch/blob/play continuation before stopping media.
+  // Invalidate every pending fetch/decode/play continuation before stopping media.
   speechGeneration += 1;
   if (remoteTotiAbortController) {
     remoteTotiAbortController.abort();
     remoteTotiAbortController = null;
   }
-  const audio = remoteTotiAudio;
-  remoteTotiAudio = null;
-  disposeTotiAudio(audio);
+  const source = remoteTotiAudioSource;
+  remoteTotiAudioSource = null;
+  if (source) {
+    source.onended = null;
+    try { source.stop(); } catch (_) {}
+    try { source.disconnect(); } catch (_) {}
+  }
   speaking = false;
 }
 
@@ -118,34 +133,31 @@ async function playTotiAudioStream(response, generation) {
   const downloadMs = Math.round(performance.now() - downloadStartedAt);
   if (generation !== speechGeneration) return;
   if (!blob.size) throw new Error("لم يصل ملف صوت نورهان كاملًا.");
-  sayStatus("اكتمل استلام ملف نورهان (" + (blob.size / 1024).toFixed(1) + " كيلوبايت) خلال " + (downloadMs / 1000).toFixed(1) + " ثانية. جاري التشغيل…");
-  const url = URL.createObjectURL(blob);
-  const audio = new Audio(url);
-  audio.preload = "auto";
-  audio.dataset.objectUrl = url;
-  remoteTotiAudio = audio;
-  const finish = () => {
-    if (remoteTotiAudio === audio) remoteTotiAudio = null;
-    disposeTotiAudio(audio);
+
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) throw new Error("المتصفح لا يدعم تشغيل الصوت المطلوب.");
+  if (!remoteTotiAudioContext) remoteTotiAudioContext = new AudioContextClass();
+  if (remoteTotiAudioContext.state !== "running") {
+    if (totiAudioUnlockPromise) await totiAudioUnlockPromise;
+    if (remoteTotiAudioContext.state !== "running") {
+      throw new Error("المتصفح منع تشغيل الصوت التلقائي. اضغط زر أولويات اليوم مرة أخرى لتفعيل صوت توتي.");
+    }
+  }
+
+  sayStatus("اكتمل استلام ملف نورهان (" + (blob.size / 1024).toFixed(1) + " كيلوبايت) خلال " + (downloadMs / 1000).toFixed(1) + " ثانية. جاري تجهيز الصوت…");
+  const audioBuffer = await remoteTotiAudioContext.decodeAudioData(await blob.arrayBuffer());
+  if (generation !== speechGeneration) return;
+  const source = remoteTotiAudioContext.createBufferSource();
+  source.buffer = audioBuffer;
+  source.connect(remoteTotiAudioContext.destination);
+  remoteTotiAudioSource = source;
+  source.onended = () => {
+    if (remoteTotiAudioSource === source) remoteTotiAudioSource = null;
+    try { source.disconnect(); } catch (_) {}
     if (generation === speechGeneration) speaking = false;
   };
-  audio.onended = finish;
-  audio.onerror = () => {
-    finish();
-    if (generation === speechGeneration) sayStatus("انقطع تشغيل ملف صوت نورهان من Shihab. جرّب إعادة تشغيل الجملة.");
-  };
   sayStatus("توتي بتتكلم بصوت نورهان… اضغط التسجيل لمقاطعتها والتحدث.");
-  try {
-    await audio.play();
-  } catch (error) {
-    finish();
-    throw error;
-  }
-  // A tap on the microphone can happen while play() is still resolving.
-  if (generation !== speechGeneration) {
-    if (remoteTotiAudio === audio) remoteTotiAudio = null;
-    disposeTotiAudio(audio);
-  }
+  source.start();
 }
 
 async function speak(text) {
