@@ -44,6 +44,8 @@ jobs:
         run: node tests/toti-delivery-summary.test.mjs
       - name: Test Toti period reports and inventory thresholds
         run: node tests/toti-reporting-and-inventory.test.mjs
+      - name: Test Toti daily report against delivered orders
+        run: node tests/toti-period-report-live-orders.test.mjs
       - name: Test finance ledger UI helpers
         run: node tests/finance-ledger-ui.test.cjs
       - name: Install PostgreSQL client
