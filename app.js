@@ -96,7 +96,7 @@ function getItemPrice(product) {
 
 function getCatalogIdentity(product) {
   return [product?.stage, product?.subject, product?.grade]
-    .map(value => String(value ?? "").trim().replace(/\\s+/g, " "))
+    .map(value => String(value ?? "").trim().replace(/\s+/g, " "))
     .join("|");
 }
 
