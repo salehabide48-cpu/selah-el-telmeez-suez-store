@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/finance-ledger-*
+      - feature/toti-*
       - fix/finance-ledger-*
       - fix/storefront-*
       - main
@@ -39,6 +40,8 @@ jobs:
       - name: Check Toti and delivery module syntax
         run: |
           node --input-type=module --check < toti-admin.js
+          node --input-type=module --check < toti-reports.js
+          node --input-type=module --check < toti-report-core.mjs
           node --input-type=module --check < primary-deliveries.js
       - name: Test Toti aggregate privacy and quota guards
         run: node tests/toti-delivery-summary.test.mjs
@@ -46,6 +49,8 @@ jobs:
         run: node tests/toti-reporting-and-inventory.test.mjs
       - name: Test Toti daily report against delivered orders
         run: node tests/toti-period-report-live-orders.test.mjs
+      - name: Test Toti daily report calculations
+        run: node tests/toti-report-core.test.mjs
       - name: Test finance ledger UI helpers
         run: node tests/finance-ledger-ui.test.cjs
       - name: Install PostgreSQL client
