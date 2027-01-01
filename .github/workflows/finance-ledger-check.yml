@@ -31,6 +31,10 @@ jobs:
           node-version: 22
       - name: Check admin JavaScript syntax
         run: node --check admin.js
+      - name: Check storefront JavaScript and product ID mapping
+        run: |
+          node --check app.js
+          node tests/storefront-product-id-map.test.mjs
       - name: Check Toti and delivery module syntax
         run: |
           node --input-type=module --check < toti-admin.js

@@ -94,6 +94,64 @@ function getItemPrice(product) {
   return Number(product.customerPrice ?? product.price) || 0;
 }
 
+function getCatalogIdentity(product) {
+  return [product?.stage, product?.subject, product?.grade]
+    .map(value => String(value ?? "").trim().replace(/\s+/g, " "))
+    .join("|");
+}
+
+// Browser storage may contain an older catalog whose numeric IDs were assigned
+// in a different order from Supabase Subjects. Re-key saved products and cart
+// lines by their stable stage/subject/grade identity before checkout.
+function reconcileSavedCatalog(canonicalProducts, savedProducts, savedCart) {
+  const canonical = Array.isArray(canonicalProducts) ? canonicalProducts : [];
+  const cached = Array.isArray(savedProducts) ? savedProducts : [];
+  if (!canonical.length) {
+    return { products: cached, cart: Array.isArray(savedCart) ? savedCart : [], changed: false };
+  }
+
+  const canonicalByIdentity = new Map(canonical.map(product => [getCatalogIdentity(product), product]));
+  const cachedByIdentity = new Map();
+  const oldIdToCanonicalId = new Map();
+  cached.forEach(product => {
+    const key = getCatalogIdentity(product);
+    const match = canonicalByIdentity.get(key);
+    if (!match) return;
+    cachedByIdentity.set(key, product);
+    if (product.id != null) oldIdToCanonicalId.set(String(product.id), String(match.id));
+  });
+
+  const products = canonical.map(product => {
+    const cachedProduct = cachedByIdentity.get(getCatalogIdentity(product));
+    if (!cachedProduct) return product;
+    return {
+      ...product,
+      ...cachedProduct,
+      id: product.id,
+      name: product.name,
+      stage: product.stage,
+      subject: product.subject,
+      grade: product.grade
+    };
+  });
+
+  let changed = false;
+  const cart = (Array.isArray(savedCart) ? savedCart : []).map(item => {
+    if (!item || item.id == null) return null;
+    const oldId = String(item.id);
+    if (oldId.startsWith("coupon:")) return item;
+    const canonicalId = oldIdToCanonicalId.get(oldId);
+    if (!canonicalId) {
+      changed = true;
+      return null;
+    }
+    if (canonicalId !== oldId) changed = true;
+    return { ...item, id: canonicalId };
+  }).filter(Boolean);
+
+  return { products, cart, changed };
+}
+
 function applyPrimaryEnglishDiscount(products) {
   return (Array.isArray(products) ? products : []).map(product => {
     const stage = String(product?.stage || "").trim().toLocaleLowerCase("ar");
@@ -695,14 +753,18 @@ async function init() {
       Number(product?.stock) > 0 &&
       Number(product?.price ?? product?.customerPrice) > 0
     );
+  const canonicalProducts = Array.isArray(baseProducts) && baseProducts.length
+    ? baseProducts
+    : Array.isArray(saved?.products) ? saved.products : [];
+  const catalogMigration = reconcileSavedCatalog(canonicalProducts, saved?.products, saved?.cart);
   state.products = applyPrimaryEnglishDiscount(savedProductsAreUsable
-    ? saved.products
-    : Array.isArray(baseProducts) ? baseProducts : []);
+    ? catalogMigration.products
+    : canonicalProducts);
   state.coupons = Array.isArray(saved?.coupons)
     ? saved.coupons
     : Array.isArray(baseCoupons) ? baseCoupons : [];
   state.cart = Array.isArray(saved?.cart)
-    ? saved.cart.filter(item => item && item.id != null && Number(item.quantity) > 0)
+    ? catalogMigration.cart.filter(item => Number(item.quantity) > 0)
     : [];
   state.bannerImage = typeof saved?.bannerImage === "string" ? saved.bannerImage : "";
   state.bannerVideo = saved?.bannerVideo === true;
@@ -715,6 +777,7 @@ async function init() {
     giftPlacement: placements.includes(savedLayout?.giftPlacement) ? savedLayout.giftPlacement : "after-catalog",
     giftProductIds: Array.isArray(savedLayout?.giftProductIds) ? savedLayout.giftProductIds : []
   };
+  if (catalogMigration.changed) saveState();
   fillFilter(stageFilter, state.products.map(product => product.stage));
   fillFilter(subjectFilter, state.products.map(product => product.subject));
   renderStorefrontSections();
