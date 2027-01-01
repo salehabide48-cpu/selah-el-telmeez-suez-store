@@ -24,7 +24,7 @@ export function buildDailyPriorities(input = {}) {
     "أصناف وصلت إلى حد التنبيه المخصص أو الحد الافتراضي (5 نسخ).", "قسم المخزون");
 
   const rank = { urgent: 0, high: 1, normal: 2 };
-  tasks.sort((a, b) => rank[a.priority] - rank[b.priority] || a.title.localeCompare(b.title, "ar"));
+  tasks.sort((a, b) => rank[a.priority] - rank[b.priority]);
   return {
     generatedAt: input.generatedAt || new Date().toISOString(),
     tasks,
