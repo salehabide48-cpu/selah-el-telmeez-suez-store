@@ -490,14 +490,14 @@ async function handleStoreReadCommand(question) {
     const report = buildStorePeriodReport(data || [], period, new Date());
     const labels = { day: "اليوم", week: "الأسبوع الحالي", month: "الشهر الحالي" };
     const range = report.start.toLocaleDateString("ar-EG") + " حتى " + report.end.toLocaleDateString("ar-EG");
-    return "تقرير " + labels[period] + " (" + range + "):\\n" +
-      "الطلبات التي سُجلت خلال الفترة: " + report.orders_created + "\\n" +
-      "الفواتير التي تم تسليمها خلال الفترة: " + report.delivered_orders + "\\n" +
-      "قيمة الفواتير المسلّمة: " + moneyEGP(report.delivered_value) + "\\n" +
-      "عدد النسخ المسلّمة: " + report.delivered_copies + "\\n" +
-      "طلبات معتمدة تنتظر التسليم: " + report.approved_waiting_delivery_orders + " بقيمة " + moneyEGP(report.approved_waiting_delivery_value) + "\\n" +
-      "طلبات مؤجلة: " + report.postponed_orders + " بقيمة " + moneyEGP(report.postponed_value) + "\\n" +
-      "طلبات بانتظار المراجعة: " + report.pending_approval_orders + "\\n" +
+    return "تقرير " + labels[period] + " (" + range + "):\n" +
+      "الطلبات التي سُجلت خلال الفترة: " + report.orders_created + "\n" +
+      "الفواتير التي تم تسليمها خلال الفترة: " + report.delivered_orders + "\n" +
+      "قيمة الفواتير المسلّمة: " + moneyEGP(report.delivered_value) + "\n" +
+      "عدد النسخ المسلّمة: " + report.delivered_copies + "\n" +
+      "طلبات معتمدة تنتظر التسليم: " + report.approved_waiting_delivery_orders + " بقيمة " + moneyEGP(report.approved_waiting_delivery_value) + "\n" +
+      "طلبات مؤجلة: " + report.postponed_orders + " بقيمة " + moneyEGP(report.postponed_value) + "\n" +
+      "طلبات بانتظار المراجعة: " + report.pending_approval_orders + "\n" +
       "تنبيه: قيمة الفواتير المسلّمة ليست بالضرورة تحصيلًا نقديًا؛ هذا تقرير للطلبات والتسليمات حسب تاريخها.";
   }
 
