@@ -38,6 +38,6 @@ assert.match(chatSource, /reserve_toti_gemini_usage/);
 assert.match(chatSource, /primary_delivery_teachers/);
 assert.match(chatSource, /containsTeacherName/);
 assert.match(voiceSource, /reserve_toti_voice_usage/);
-assert.match(voiceSource, /SHIHAB_FREE_TRIAL_CONFIRMED/);
+assert.match(voiceSource, /ALLOWED_VOICES = new Set\(\["eg-f3"\]\)/, "Voice quota guard should retain the single approved voice without an obsolete trial gate");
 assert.match(uiSource, /}, 1400\)/, "Voice recording should auto-submit after the configured silence window");
-console.log("Toti delivery aggregation, teacher privacy, Gemini/voice quotas, and silence auto-stop guards passed.");
+console.log("Toti delivery aggregation, teacher privacy, Gemini quota, approved voice, and silence auto-stop guards passed.");
