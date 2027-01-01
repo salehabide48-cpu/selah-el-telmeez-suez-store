@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { buildPrimaryDeliverySummary, containsTeacherName } from "./summary.mjs";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const PUBLISHABLE_KEYS = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}");
@@ -107,22 +108,61 @@ Deno.serve(async (req: Request) => {
       { data: positiveCount, error: positiveError },
       teachers,
       teacherSubjects,
+      { data: latestDeliveryImport, error: deliveryImportError },
     ] = await Promise.all([
       client.rpc("store_sales_summary"),
       client.from("store_settings").select("target,orders_enabled").eq("id", true).single(),
-      readAll((from, to) => client.from("store_orders").select("total,total_quantity,book_quantity").range(from, to)),
+      readAll((from, to) => client.from("store_orders").select("status,total,total_quantity,book_quantity").in("status", ["approved", "postponed", "delivered"]).range(from, to)),
       readAll((from, to) => client.from("Subjects").select("education,Stock").eq("is_active", true).range(from, to)),
       client.from("store_app_coupons").select("title,price,discount_percent,stock,active").eq("active", true).order("sort_order", { ascending: true }),
       client.from("store_product_surveys").select("id", { count: "exact", head: true }).lte("rating", 3),
       client.rpc("get_store_product_survey_positive_count"),
-      readAll((from, to) => client.from("sales_teachers").select("id,teacher_category,student_count,is_active,is_placeholder").range(from, to)),
+      readAll((from, to) => client.from("sales_teachers").select("id,full_name,teacher_category,student_count,is_active,is_placeholder").range(from, to)),
       readAll((from, to) => client.from("sales_teacher_subjects").select("teacher_id,subject_name,grade_label,quantity_total,quantity_details").range(from, to)),
+      client.from("primary_delivery_imports").select("id,row_count").order("imported_at", { ascending: false }).limit(1).maybeSingle(),
     ]);
     if (salesError || settingsError || couponsError || complaintsError || positiveError || soldBooks == null || !settings || !Array.isArray(coupons)) {
       console.error("Toti read-only summary lookup failed.");
       return json({ error: "تعذر قراءة ملخص المتجر المحمي. لم يتم تعديل أي بيانات." }, 503);
     }
 
+    let deliverySummary: Record<string, unknown> = { available: false };
+    let deliveryTeacherNames: string[] = [];
+    if (!deliveryImportError && latestDeliveryImport?.id) {
+      try {
+        const [deliveryTeachers, deliveryItems] = await Promise.all([
+          readAll((from, to) => client.from("primary_delivery_teachers")
+            .select("id,teacher_name,grade_group,student_count,administration,specialty")
+            .eq("import_id", latestDeliveryImport.id).range(from, to)),
+          readAll((from, to) => client.from("primary_delivery_items")
+            .select("teacher_id,subject,grade,delivery_date")
+            .eq("import_id", latestDeliveryImport.id).range(from, to)),
+        ]);
+        deliveryTeacherNames = deliveryTeachers.map((row: { teacher_name?: string | null }) => row.teacher_name || "").filter(Boolean);
+        deliverySummary = buildPrimaryDeliverySummary({
+          importedRowCount: latestDeliveryImport.row_count,
+          teachers: deliveryTeachers,
+          items: deliveryItems,
+        });
+      } catch (deliveryError) {
+        console.error("Toti aggregate delivery lookup failed:", deliveryError instanceof Error ? deliveryError.message : "unknown error");
+      }
+    }
+    const allTeacherNames = [
+      ...(teachers || []).map((row: { full_name?: string | null }) => row.full_name || ""),
+      ...deliveryTeacherNames,
+    ];
+    if (containsTeacherName(message, allTeacherNames)) {
+      return json({ error: "للحفاظ على الخصوصية، لا ترسل توتي أسماء المدرسين إلى Gemini. استخدم سجل المدرسين أو أمر المديونية المحلي داخل لوحة الإدارة." }, 400);
+    }
+
+    const { data: usageAllowed, error: usageError } = await client.rpc("reserve_toti_gemini_usage", {
+      p_user_id: userData.user.id,
+      p_daily_limit: 20,
+    });
+    if (usageError || usageAllowed !== true) {
+      return json({ error: "وصلت توتي إلى الحد اليومي المحدد (20 طلبًا). حاول مرة أخرى غدًا؛ لن يتم التحويل إلى خدمة مدفوعة." }, 429);
+    }
     const totalOrderValue = orders.reduce((sum, row) => sum + Number(row.total || 0), 0);
     const orderedBookQuantity = orders.reduce((sum, row) => sum + Number(row.book_quantity ?? row.total_quantity ?? 0), 0);
     const stockByEducation = new Map<string, { books: number; stock: number }>();
@@ -220,6 +260,7 @@ Deno.serve(async (req: Request) => {
         complaints_count: complaintsCount || 0,
       },
       teacher_crm: teacherCrmSummary,
+      delivery_summary: deliverySummary,
     };
 
     const system = [
@@ -236,6 +277,9 @@ Deno.serve(async (req: Request) => {
       "أجيبي بإيجاز ووضوح اعتمادًا على ملخص Production الحالي المرفق فقط.",
       "إجمالي النسخ في الطلبات المسجلة ليس دليلًا على التحصيل أو البيع النهائي؛ لا تصفيه بأنه مبيعات محصلة.",
       "ملخص سجل المدرسين التجاريين متاح في teacher_crm: عدد المدرسين وإجمالي أعداد الطلاب حسب التصنيف، وإجماليات الكميات المخططة حسب المادة وكل صف على حدة.",
+      "ملخص ملف خط السير والتسليمات متاح في delivery_summary عند وجود استيراد. استخدمي إجماليات الطلاب حسب الإدارة ومجموعة الصف، وسجلات التسليم حسب الإدارة والمادة والصف. فرّقي دائمًا بين عدد الطلاب المخطط وعدد سجلات التسليم الفعلية.",
+      "إذا كانت delivery_summary.available تساوي false، فقولي إن بيانات خط السير غير متاحة في هذا الملخص ولا تستنتجي أرقامًا من الذاكرة.",
+      "delivery_summary مجمع محليًا؛ لا يحتوي أسماء المدرسين أو أرقام هواتفهم أو أكوادهم أو معرفاتهم. لا تستنتجي أي بيانات فردية.",
       "بيانات المدرسين مجمعة فقط؛ لا توجد لديك أسماء أو أرقام هواتف أو معرفات أو ملاحظات أو تفاصيل فردية. لا تطلبيها ولا تحاولي استنتاجها.",
       "استخدمي teacher_crm للإجابة عن أسئلة توزيع المدرسين وأعداد الطلاب والمواد والكميات المخططة. في توزيع الصفوف اعتمدي by_subject_and_grade وby_grade؛ فكل مفتاح يمثل عمود صف مستقلًا، ولا تعاملي إجمالي المادة على أنه كمية كل صف. وضحي أن القائمة التفصيلية تبقى داخل لوحة الإدارة.",
       "الأرقام مجمعة ومقروءة فقط؛ لا توجد لديك أسماء أو هواتف أو عناوين أو أرقام طلبات أو تفاصيل كتب مشتراة أو ملاحظات الشكاوى.",

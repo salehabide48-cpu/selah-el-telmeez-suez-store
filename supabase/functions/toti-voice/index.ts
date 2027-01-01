@@ -5,6 +5,7 @@ const PUBLISHABLE_KEYS = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ||
 const SUPABASE_KEY = PUBLISHABLE_KEYS.default || Deno.env.get("SUPABASE_ANON_KEY") || "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const SHIHAB_API_KEY = Deno.env.get("SHIHAB_API_KEY") || "";
+const SHIHAB_FREE_TRIAL_CONFIRMED = Deno.env.get("SHIHAB_FREE_TRIAL_CONFIRMED") === "true";
 const WEB_ORIGIN = "https://salehabide48-cpu.github.io";
 const ALLOWED_VOICES = new Set(["eg-f3"]);
 const MAX_TEXT_CHARS = 1000;
@@ -58,6 +59,21 @@ Deno.serve(async (req: Request) => {
     if (!text || text.length > MAX_TEXT_CHARS) return json({ error: "النص المطلوب نطقه يجب ألا يتجاوز 1000 حرف." }, 400);
     if (!ALLOWED_VOICES.has(voice)) return json({ error: "الصوت المختار غير مسموح." }, 400);
 
+    if (!SHIHAB_FREE_TRIAL_CONFIRMED) {
+      return json({ error: "أوقفت توتي صوت نورهان مؤقتًا لحماية الحساب. لا بد من التأكد أن رصيد Shihab تجريبي مجاني، وإعادة الشحن التلقائي متوقفة، ولا توجد وسيلة دفع مضافة؛ ثم ضبط SHIHAB_FREE_TRIAL_CONFIRMED=true." }, 503);
+    }
+
+    const serviceClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: usageRows, error: usageError } = await serviceClient.rpc("reserve_toti_voice_usage", {
+      p_characters: text.length,
+    });
+    const usage = Array.isArray(usageRows) ? usageRows[0] : null;
+    if (usageError || usage?.allowed !== true) {
+      return json({ error: "وصلت توتي إلى حد الصوت المجاني: 5000 حرف يوميًا و100000 حرف شهريًا، أو تعذر التحقق من الحصة. لم يتم طلب صوت من Shihab." }, 429);
+    }
+
     const balanceStartedAt = performance.now();
     const balanceResponse = await fetch("https://api.shihab.co.uk/v1/balance", {
       headers: { Authorization: `Bearer ${SHIHAB_API_KEY}` },
@@ -78,7 +94,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: "رصيد Shihab غير كافٍ لهذا الرد. لم يتم توليد الصوت أو التحويل إلى خدمة أخرى." }, 402);
     }
 
-    // لا يوجد حد يومي/شهري داخلي؛ حدود الرصيد ومزود Shihab تظل سارية.
+    // The private database guard has reserved this request within the 5,000/day and 100,000/month limits.
     const speechStartedAt = performance.now();
     const speechResponse = await fetch("https://api.shihab.co.uk/v1/speak", {
       method: "POST",

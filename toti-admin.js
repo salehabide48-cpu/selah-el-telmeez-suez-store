@@ -694,7 +694,13 @@ async function askToti(question) {
     busy = false;
   }
 }
+let recognitionSilenceTimer = null;
+function clearRecognitionSilenceTimer() {
+  if (recognitionSilenceTimer !== null) clearTimeout(recognitionSilenceTimer);
+  recognitionSilenceTimer = null;
+}
 function stopListening() {
+  clearRecognitionSilenceTimer();
   listening = false;
   if (micStart) micStart.hidden = false;
   if (micStop) micStop.hidden = true;
@@ -725,6 +731,23 @@ async function startListening() {
       recognitionActive = true;
       sayStatus("توتي تستمع بالعربية. قد يعالج المتصفح الصوت عبر خدمة التعرف الصوتي؛ التسجيل لا يُرسل إلى Gemini، بل يُرسل النص الناتج فقط.");
     };
+    let finalTranscript = "";
+    let interimTranscript = "";
+    const submitAfterSilence = () => {
+      clearRecognitionSilenceTimer();
+      recognitionSilenceTimer = setTimeout(() => {
+        const transcript = [finalTranscript, interimTranscript].filter(Boolean).join(" ").trim();
+        if (!transcript) {
+          stopListening();
+          sayStatus("ما وصلنيش كلام واضح. اضغط التسجيل وحاول مرة تانية.");
+          return;
+        }
+        if (input) input.value = "";
+        sayStatus("انتهى التسجيل بعد فترة صمت. توتي بتحضّر الرد…");
+        stopListening();
+        askToti(transcript);
+      }, 1400);
+    };
     instance.onresult = event => {
       let interim = "";
       let finalText = "";
@@ -734,14 +757,13 @@ async function startListening() {
         if (event.results[i].isFinal) finalText += (finalText ? " " : "") + transcript;
         else interim += (interim ? " " : "") + transcript;
       }
-      if (interim && input) input.value = interim;
-      if (finalText) {
-        if (input) input.value = "";
-        sayStatus("وصل كلامك. توتي بتحضّر الرد…");
-        try { instance.stop(); } catch (_) {}
-        askToti(finalText);
-      }
+      if (finalText) finalTranscript = [finalTranscript, finalText].filter(Boolean).join(" ");
+      interimTranscript = interim;
+      const visibleTranscript = [finalTranscript, interimTranscript].filter(Boolean).join(" ");
+      if (visibleTranscript && input) input.value = visibleTranscript;
+      if (visibleTranscript) submitAfterSilence();
     };
+    instance.onspeechend = submitAfterSilence;
     instance.onerror = event => {
       const errors = {
         "not-allowed": "لم يُسمح باستخدام الميكروفون. فعّل إذن الميكروفون لهذا الموقع.",
