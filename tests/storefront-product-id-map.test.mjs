@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const products = JSON.parse(readFileSync(new URL("../data/products.json", import.meta.url), "utf8"));
+const appSource = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+assert.match(appSource, /return \{\s*\.\.\.cachedProduct,\s*\.\.\.product\s*\}/,
+  "Canonical catalog fields must override stale cached product fields");
 const expectedIds = new Map([
   ["ابتدائي|عربي|الأول", 19], ["ابتدائي|عربي|الثاني", 8],
   ["ابتدائي|عربي|الثالث", 30], ["ابتدائي|عربي|الرابع", 12],
