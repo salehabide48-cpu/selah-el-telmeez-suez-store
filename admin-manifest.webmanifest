@@ -1,0 +1,22 @@
+{
+  "id": "./admin.html",
+  "name": "إدارة سلاح التلميذ – السويس",
+  "short_name": "إدارة سلاح التلميذ",
+  "description": "لوحة الإدارة الآمنة لمتجر سلاح التلميذ – السويس",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./admin.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#0b2545",
+  "icons": [
+    {
+      "src": "./store-app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
