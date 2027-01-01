@@ -36,6 +36,8 @@ let surveyComplaintPollTimer = null;
 let lastCashReminderSignature = "";
 let remoteBookCoverIds = new Set();
 let remoteBookCoversLoaded = false;
+let inventoryAlertBooks = [];
+let inventoryAlertThresholds = new Map();
 
 function readSavedState() {
   try {
@@ -819,6 +821,59 @@ async function loadStagePostersAdmin(){
   }catch(error){if(status)status.textContent="تعذر تحميل البانرات. تأكد من صلاحيات المدير وترحيل بانرات المراحل.";console.error("Stage poster load error:",error);}
 }
 
+async function loadInventoryAlertThresholds() {
+  const status = $("#inventoryAlertStatus");
+  const select = $("#inventoryAlertBook");
+  const input = $("#inventoryAlertThreshold");
+  if (!storeSupabase || !remoteAdminReady || !select || !input) return;
+  const { data: verified, error: verifyError } = await storeSupabase.rpc("has_store_admin_mfa");
+  if (verifyError) throw verifyError;
+  if (verified !== true) throw new Error("انتهت صلاحية التحقق بالبصمة. أعد تسجيل الدخول.");
+  const [booksResult, thresholdsResult] = await Promise.all([
+    storeSupabase.from("Subjects").select("id,Name,education,grade,category,is_active").eq("is_active", true).order("Name", { ascending: true }),
+    storeSupabase.from("store_inventory_alert_thresholds").select("product_id,threshold")
+  ]);
+  if (booksResult.error) throw booksResult.error;
+  if (thresholdsResult.error) throw thresholdsResult.error;
+  inventoryAlertBooks = booksResult.data || [];
+  inventoryAlertThresholds = new Map((thresholdsResult.data || []).map(row => [Number(row.product_id), Number(row.threshold)]));
+  select.replaceChildren(new Option("اختر الكتاب", ""));
+  inventoryAlertBooks.forEach(book => {
+    const detail = [book.education, book.grade, book.category].filter(Boolean).join(" — ");
+    select.add(new Option(book.Name + (detail ? " — " + detail : ""), String(book.id)));
+  });
+  if (inventoryAlertBooks.length) select.value = String(inventoryAlertBooks[0].id);
+  syncInventoryAlertThresholdInput();
+  if (status) status.textContent = "تم تحميل " + inventoryAlertBooks.length + " كتابًا. الحد الافتراضي لأي كتاب غير مخصص هو 5 نسخ.";
+}
+
+function syncInventoryAlertThresholdInput() {
+  const select = $("#inventoryAlertBook");
+  const input = $("#inventoryAlertThreshold");
+  if (!select || !input) return;
+  const id = Number(select.value);
+  input.value = inventoryAlertThresholds.get(id) ?? 5;
+}
+
+async function saveInventoryAlertThreshold() {
+  if (!storeSupabase || !remoteAdminReady) throw new Error("سجّل الدخول وأكمل التحقق بالبصمة أولًا.");
+  const productId = Number($("#inventoryAlertBook")?.value);
+  const threshold = Number($("#inventoryAlertThreshold")?.value);
+  if (!Number.isInteger(productId) || productId <= 0) throw new Error("اختر كتابًا صحيحًا.");
+  if (!Number.isInteger(threshold) || threshold < 0 || threshold > 100000) throw new Error("أدخل حدًا صحيحًا من صفر إلى 100000 نسخة.");
+  const { data: verified, error: verifyError } = await storeSupabase.rpc("has_store_admin_mfa");
+  if (verifyError) throw verifyError;
+  if (verified !== true) throw new Error("انتهت صلاحية التحقق بالبصمة. أعد تسجيل الدخول.");
+  const { data: userData, error: userError } = await storeSupabase.auth.getUser();
+  if (userError || !userData.user) throw new Error("جلسة المدير غير صالحة.");
+  const { error } = await storeSupabase.from("store_inventory_alert_thresholds").upsert({
+    product_id: productId, threshold, updated_at: new Date().toISOString(), updated_by: userData.user.id
+  }, { onConflict: "product_id" });
+  if (error) throw error;
+  inventoryAlertThresholds.set(productId, threshold);
+  const status = $("#inventoryAlertStatus");
+  if (status) status.textContent = "تم حفظ حد التنبيه للكتاب المختار: " + threshold + " نسخة.";
+}
 async function initializeRemoteManagement() {
   addRemoteManagementPanel();
   try {
@@ -830,6 +885,7 @@ async function initializeRemoteManagement() {
       initSalesTeachersAdmin();
       await loadAppCouponsAdmin();
       await loadStagePostersAdmin();
+      await loadInventoryAlertThresholds();
       const { data: coverRows, error: coverError } = await storeSupabase.from("store_book_covers").select("product_id,image_url");
       if (coverError) throw coverError;
       const coverMap = new Map((coverRows || []).map(row => [String(row.product_id), row.image_url]));
@@ -2113,6 +2169,17 @@ window.addEventListener("pageshow", async event => {
 });
 
 bootstrapAdminAccess();
+
+$("#inventoryAlertBook")?.addEventListener("change", syncInventoryAlertThresholdInput);
+$("#saveInventoryAlertThreshold")?.addEventListener("click", async () => {
+  const button = $("#saveInventoryAlertThreshold");
+  const status = $("#inventoryAlertStatus");
+  if (button) button.disabled = true;
+  try { await saveInventoryAlertThreshold(); }
+  catch (error) { if (status) status.textContent = "تعذر حفظ حد التنبيه: " + (error.message || "خطأ غير معروف"); }
+  finally { if (button) button.disabled = false; }
+});
+
 
 function renderSuggestions() {
   const table = $("#suggestionsTable");
