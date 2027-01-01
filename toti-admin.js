@@ -1,4 +1,5 @@
 import { storeSupabase, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./store-api.js?v=20261223-toti-audio-interrupt-v4";
+import { buildStorePeriodReport } from "./toti-reporting.mjs";
 
 const $ = (selector) => document.querySelector(selector);
 const toggle = $("#aiAssistantToggle");
@@ -477,15 +478,43 @@ async function handleStoreReadCommand(question) {
   const mentionsDrawer=/(درج|الخزين|قبض|مقبوض|نقدي)/i.test(q);
   if(asksToRecord&&mentionsDrawer)return null;
 
+  const periodMatch = q.match(/(اليوم|الأسبوع|الاسبوع|الشهر)/i);
+  const periodWord = periodMatch ? periodMatch[1] : "";
+  const asksForPeriodReport = /(تقرير|ملخص|مبيعات|المبيعات|الطلبات|قيمة الطلبات|النسخ)/i.test(q);
+  if (periodWord && asksForPeriodReport) {
+    const period = /اليوم/i.test(periodWord) ? "day" : /شهر/i.test(periodWord) ? "month" : "week";
+    const { data, error } = await fetchAllTotiRows(storeSupabase.from("store_orders")
+      .select("status,total,book_quantity,total_quantity,created_at,delivered_at")
+      .order("created_at", { ascending: false }).limit(5000));
+    if (error) throw error;
+    const report = buildStorePeriodReport(data || [], period, new Date());
+    const labels = { day: "اليوم", week: "الأسبوع الحالي", month: "الشهر الحالي" };
+    const range = report.start.toLocaleDateString("ar-EG") + " حتى " + report.end.toLocaleDateString("ar-EG");
+    return "تقرير " + labels[period] + " (" + range + "):\\n" +
+      "الطلبات التي سُجلت خلال الفترة: " + report.orders_created + "\\n" +
+      "الفواتير التي تم تسليمها خلال الفترة: " + report.delivered_orders + "\\n" +
+      "قيمة الفواتير المسلّمة: " + moneyEGP(report.delivered_value) + "\\n" +
+      "عدد النسخ المسلّمة: " + report.delivered_copies + "\\n" +
+      "طلبات معتمدة تنتظر التسليم: " + report.approved_waiting_delivery_orders + " بقيمة " + moneyEGP(report.approved_waiting_delivery_value) + "\\n" +
+      "طلبات مؤجلة: " + report.postponed_orders + " بقيمة " + moneyEGP(report.postponed_value) + "\\n" +
+      "طلبات بانتظار المراجعة: " + report.pending_approval_orders + "\\n" +
+      "تنبيه: قيمة الفواتير المسلّمة ليست بالضرورة تحصيلًا نقديًا؛ هذا تقرير للطلبات والتسليمات حسب تاريخها.";
+  }
+
   if(/(مخزون|رصيد الكتب|كمية الكتب|الكتب المتاحة|الكتب الناقصة|قربت تخلص|قربت تخلص)/i.test(q)) {
-    const {data,error}=await storeSupabase.from("Subjects")
-      .select("Name,Price,Stock,education,grade,category,is_active")
-      .eq("is_active",true).order("Name").limit(1000);
-    if(error)throw error;
-    const books=data||[];
+    const [booksResult,thresholdsResult]=await Promise.all([
+      storeSupabase.from("Subjects").select("id,Name,Price,Stock,education,grade,category,is_active")
+        .eq("is_active",true).order("Name").limit(1000),
+      storeSupabase.from("store_inventory_alert_thresholds").select("product_id,threshold")
+    ]);
+    if(booksResult.error)throw booksResult.error;
+    if(thresholdsResult.error)throw thresholdsResult.error;
+    const books=booksResult.data||[];
+    const thresholds=new Map((thresholdsResult.data||[]).map(row=>[Number(row.product_id),Number(row.threshold)]));
+    const thresholdFor=row=>thresholds.get(Number(row.id))??5;
     const total=books.reduce((sum,row)=>sum+Math.max(0,Number(row.Stock)||0),0);
-    const low=books.filter(row=>Number(row.Stock||0)<=5);
-    const lines=low.slice(0,12).map(row=>row.Name+" — "+(row.education||"مرحلة غير محددة")+" — المتبقي "+(Number(row.Stock)||0)+" نسخة — السعر "+moneyEGP(row.Price));
+    const low=books.filter(row=>Number(row.Stock||0)<=thresholdFor(row));
+    const lines=low.slice(0,12).map(row=>row.Name+" — "+(row.education||"مرحلة غير محددة")+" — المتبقي "+(Number(row.Stock)||0)+" نسخة — حد التنبيه "+thresholdFor(row)+" — السعر "+moneyEGP(row.Price));
     return "راجعت مخزون الكتب النشطة من عمود Stock الأساسي.\nعدد الأصناف: "+books.length+"\nإجمالي النسخ المتاحة: "+total+"\nأصناف مخزونها 5 نسخ أو أقل: "+low.length+(lines.length?"\n"+lines.join("\n"):"\nلا توجد أصناف منخفضة المخزون ضمن حد 5 نسخ.");
   }
 
