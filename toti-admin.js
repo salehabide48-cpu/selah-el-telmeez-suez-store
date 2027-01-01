@@ -107,6 +107,22 @@ function prepareTotiAudioPlayback() {
 }
 window.addEventListener("toti:prepare-speech", prepareTotiAudioPlayback);
 
+// Unlock the approved Shihab/Norhan Web Audio path during the user's gesture,
+// before Toti's handlers await auth, Gemini, or Supabase responses. This covers
+// chat submit, microphone start, greeting replay, the panel toggle, and task buttons.
+document.addEventListener("click", event => {
+  const target = event.target;
+  if (target instanceof Element && target.closest("#aiAssistant, #aiAssistantToggle, #testGeminiConnection")) {
+    prepareTotiAudioPlayback();
+  }
+}, true);
+document.addEventListener("submit", event => {
+  const target = event.target;
+  if (target instanceof Element && target.closest("#aiAssistantForm")) {
+    prepareTotiAudioPlayback();
+  }
+}, true);
+
 function stopTotiSpeech() {
   // Invalidate every pending fetch/decode/play continuation before stopping media.
   speechGeneration += 1;
