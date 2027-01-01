@@ -514,7 +514,7 @@ async function handleStoreReadCommand(question) {
     const total=books.reduce((sum,row)=>sum+Math.max(0,Number(row.Stock)||0),0);
     const low=filterLowStockBooks(books,thresholdRows);
     const lines=low.slice(0,12).map(row=>row.Name+" — "+(row.education||"مرحلة غير محددة")+" — المتبقي "+(Number(row.Stock)||0)+" نسخة — حد التنبيه "+stockThresholdFor(row.id,thresholdRows)+" — السعر "+moneyEGP(row.Price));
-    return "راجعت مخزون الكتب النشطة من عمود Stock الأساسي.\nعدد الأصناف: "+books.length+"\nإجمالي النسخ المتاحة: "+total+"\nأصناف وصلت إلى حد التنبيه الخاص بها أو أقل: "+low.length+(lines.length?"\n"+lines.join("\n"):"\nلا توجد أصناف منخفضة المخزون ضمن حد 5 نسخ.");
+    return "راجعت مخزون الكتب النشطة من عمود Stock الأساسي.\nعدد الأصناف: "+books.length+"\nإجمالي النسخ المتاحة: "+total+"\nأصناف وصلت إلى حد التنبيه الخاص بها أو أقل: "+low.length+(lines.length?"\n"+lines.join("\n"):"\nلا توجد أصناف منخفضة المخزون ضمن حدود التنبيه المخصصة.");
   }
 
   if(/(المبالغ المتبقية|المديونية|المتأخرات|المبالغ المستحقة|تحصيل ناقص)/i.test(q)) {
