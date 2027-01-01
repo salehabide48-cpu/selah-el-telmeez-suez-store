@@ -46,3 +46,14 @@ export function buildStorePeriodReport(orders = [], period = "day", now = new Da
     pending_approval_orders: pending.length,
   };
 }
+
+export function stockThresholdFor(productId, thresholdRows = [], defaultThreshold = 5) {
+  const row = (thresholdRows || []).find(item => Number(item.product_id) === Number(productId));
+  const value = row ? Number(row.threshold) : Number(defaultThreshold);
+  return Number.isInteger(value) && value >= 0 ? value : defaultThreshold;
+}
+
+export function filterLowStockBooks(books = [], thresholdRows = [], defaultThreshold = 5) {
+  return (books || []).filter(book =>
+    Math.max(0, Number(book.Stock) || 0) <= stockThresholdFor(book.id, thresholdRows, defaultThreshold));
+}
