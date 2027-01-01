@@ -2,21 +2,23 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const ui = readFileSync(new URL("../toti-admin.js", import.meta.url), "utf8");
-const before = (source, first, second) => {
-  const a = source.indexOf(first);
-  const b = source.indexOf(second);
-  assert.notEqual(a, -1, "missing: " + first);
-  assert.notEqual(b, -1, "missing: " + second);
-  assert.ok(a < b, first + " must happen before " + second);
-};
+function orderedWithin(source, startToken, firstToken, secondToken) {
+  const start = source.indexOf(startToken);
+  assert.notEqual(start, -1, "missing handler: " + startToken);
+  const first = source.indexOf(firstToken, start);
+  const second = source.indexOf(secondToken, start);
+  assert.notEqual(first, -1, "missing in handler: " + firstToken);
+  assert.notEqual(second, -1, "missing in handler: " + secondToken);
+  assert.ok(first < second, firstToken + " must precede " + secondToken);
+}
 
-// Android Chrome requires AudioContext.resume() during a trusted user gesture.
-// Unlock on each direct entry point before auth, chat, or report network awaits.
-before(ui, 'toggle?.addEventListener("click", async () => {', "prepareTotiAudioPlayback();");
-before(ui, 'replayGreetingButton?.addEventListener("click", () => {', "prepareTotiAudioPlayback();");
-before(ui, 'form?.addEventListener("submit", event => {', "prepareTotiAudioPlayback();");
-before(ui, 'micStart?.addEventListener("click", () => {', "prepareTotiAudioPlayback();");
-before(ui, 'geminiTestButton?.addEventListener("click", async () => {', "prepareTotiAudioPlayback();");
+// Android Chrome requires AudioContext.resume() during a trusted user gesture,
+// before asynchronous auth/chat/report requests can consume the activation.
+orderedWithin(ui, 'toggle?.addEventListener("click", async () => {', "prepareTotiAudioPlayback();", "if (!await isAuthorizedAdmin())");
+orderedWithin(ui, 'replayGreetingButton?.addEventListener("click", () => {', "prepareTotiAudioPlayback();", "speak(TOTI_GREETING)");
+orderedWithin(ui, 'form?.addEventListener("submit", event => {', "prepareTotiAudioPlayback();", "askToti(question)");
+orderedWithin(ui, 'micStart?.addEventListener("click", () => {', "prepareTotiAudioPlayback();", "startListening()");
+orderedWithin(ui, 'geminiTestButton?.addEventListener("click", async () => {', "prepareTotiAudioPlayback();", "if (busy) return");
 assert.match(ui, /remoteTotiAudioContext\.resume\(\)/);
 assert.match(ui, /decodeAudioData/);
 assert.match(ui, /voice: "eg-f3"/);
