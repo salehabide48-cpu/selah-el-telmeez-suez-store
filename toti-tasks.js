@@ -5,6 +5,20 @@ const panel = document.querySelector("#aiAssistant");
 const form = document.querySelector("#aiAssistantForm");
 const messages = document.querySelector("#aiAssistantMessages");
 
+function buildPrioritiesSpeech(report) {
+  if (report.isClear) {
+    return "يا صالح، راجعت أولويات العمل اليوم. مفيش مهام عاجلة ظاهرة في البيانات اللي راجعتها دلوقتي. ده معناه إن مفيش حالات مستحقة ظهرت في الفحص الحالي، مش بالضرورة إن مفيش شغل في المتجر. يوم هادي إن شاء الله.";
+  }
+  const items = report.tasks.slice(0, 5).map((task, index) =>
+    (index + 1) + ". " + task.title + ": " + new Intl.NumberFormat("ar-EG").format(task.count)
+  );
+  return "يا صالح، راجعت أولويات العمل اليوم. عندك " +
+    new Intl.NumberFormat("ar-EG").format(report.tasks.length) +
+    " أنواع من المهام تحتاج مراجعة. " + items.join("؛ ") +
+    (report.tasks.length > 5 ? "؛ وفيه مهام إضافية ظاهرة في التقرير المكتوب." : "") +
+    " التقرير ظاهر قدامك في الشات، وكل البيانات اتقرت فقط من غير أي تعديل.";
+}
+
 function appendTaskCard(report) {
   if (!messages) return;
   const card = document.createElement("section");
@@ -150,7 +164,11 @@ if (panel && form && messages && !document.querySelector("#totiDailyPrioritiesBu
     button.disabled = true;
     button.textContent = "جارٍ مراجعة بيانات المتجر…";
     try {
-      appendTaskCard(await loadDailyPriorities());
+      const report = await loadDailyPriorities();
+      appendTaskCard(report);
+      window.dispatchEvent(new CustomEvent("toti:speak", {
+        detail: { text: buildPrioritiesSpeech(report) }
+      }));
     } catch (error) {
       const card = document.createElement("div");
       card.className = "ai-message";
