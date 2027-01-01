@@ -6,10 +6,10 @@
     "subject": "عربي",
     "grade": "الأول",
     "originalPrice": 180,
-    "discountRate": 0.2115,
-    "price": 141.93,
+    "discountRate": 0.215,
+    "price": 141.3,
     "stock": 50,
-    "customerPrice": 141.93
+    "customerPrice": 141.3
   },
   {
     "id": 8,
@@ -18,10 +18,10 @@
     "subject": "عربي",
     "grade": "الثاني",
     "originalPrice": 180,
-    "discountRate": 0.2115,
-    "price": 141.93,
+    "discountRate": 0.215,
+    "price": 141.3,
     "stock": 50,
-    "customerPrice": 141.93
+    "customerPrice": 141.3
   },
   {
     "id": 30,
@@ -30,10 +30,10 @@
     "subject": "عربي",
     "grade": "الثالث",
     "originalPrice": 190,
-    "discountRate": 0.2115,
-    "price": 149.81,
+    "discountRate": 0.215,
+    "price": 149.15,
     "stock": 140,
-    "customerPrice": 149.81
+    "customerPrice": 149.15
   },
   {
     "id": 12,
@@ -42,10 +42,10 @@
     "subject": "عربي",
     "grade": "الرابع",
     "originalPrice": 215,
-    "discountRate": 0.2115,
-    "price": 169.53,
+    "discountRate": 0.215,
+    "price": 168.78,
     "stock": 150,
-    "customerPrice": 169.53
+    "customerPrice": 168.78
   },
   {
     "id": 9,
@@ -54,10 +54,10 @@
     "subject": "عربي",
     "grade": "الخامس",
     "originalPrice": 215,
-    "discountRate": 0.2115,
-    "price": 169.53,
+    "discountRate": 0.215,
+    "price": 168.78,
     "stock": 150,
-    "customerPrice": 169.53
+    "customerPrice": 168.78
   },
   {
     "id": 13,
@@ -66,10 +66,10 @@
     "subject": "عربي",
     "grade": "السادس",
     "originalPrice": 220,
-    "discountRate": 0.2115,
-    "price": 173.47,
+    "discountRate": 0.215,
+    "price": 172.7,
     "stock": 150,
-    "customerPrice": 173.47
+    "customerPrice": 172.7
   },
   {
     "id": 2,
@@ -78,10 +78,10 @@
     "subject": "رياضيات",
     "grade": "الأول",
     "originalPrice": 170,
-    "discountRate": 0.2115,
-    "price": 134.04,
+    "discountRate": 0.215,
+    "price": 133.45,
     "stock": 50,
-    "customerPrice": 134.04
+    "customerPrice": 133.45
   },
   {
     "id": 1,
@@ -90,10 +90,10 @@
     "subject": "رياضيات",
     "grade": "الثاني",
     "originalPrice": 170,
-    "discountRate": 0.2115,
-    "price": 134.04,
+    "discountRate": 0.215,
+    "price": 133.45,
     "stock": 50,
-    "customerPrice": 134.04
+    "customerPrice": 133.45
   },
   {
     "id": 21,
@@ -102,10 +102,10 @@
     "subject": "رياضيات",
     "grade": "الثالث",
     "originalPrice": 180,
-    "discountRate": 0.2115,
-    "price": 141.93,
+    "discountRate": 0.215,
+    "price": 141.3,
     "stock": 100,
-    "customerPrice": 141.93
+    "customerPrice": 141.3
   },
   {
     "id": 3,
@@ -114,10 +114,10 @@
     "subject": "رياضيات",
     "grade": "الرابع",
     "originalPrice": 190,
-    "discountRate": 0.2115,
-    "price": 149.81,
+    "discountRate": 0.215,
+    "price": 149.15,
     "stock": 120,
-    "customerPrice": 149.81
+    "customerPrice": 149.15
   },
   {
     "id": 22,
@@ -126,10 +126,10 @@
     "subject": "رياضيات",
     "grade": "الخامس",
     "originalPrice": 190,
-    "discountRate": 0.2115,
-    "price": 149.81,
+    "discountRate": 0.215,
+    "price": 149.15,
     "stock": 120,
-    "customerPrice": 149.81
+    "customerPrice": 149.15
   },
   {
     "id": 4,
@@ -138,10 +138,10 @@
     "subject": "رياضيات",
     "grade": "السادس",
     "originalPrice": 190,
-    "discountRate": 0.2115,
-    "price": 149.81,
+    "discountRate": 0.215,
+    "price": 149.15,
     "stock": 120,
-    "customerPrice": 149.81
+    "customerPrice": 149.15
   },
   {
     "id": 20,
@@ -222,10 +222,10 @@
     "subject": "علوم",
     "grade": "الرابع",
     "originalPrice": 170,
-    "discountRate": 0.2115,
-    "price": 134.04,
+    "discountRate": 0.215,
+    "price": 133.45,
     "stock": 100,
-    "customerPrice": 134.04
+    "customerPrice": 133.45
   },
   {
     "id": 15,
@@ -234,10 +234,10 @@
     "subject": "علوم",
     "grade": "الخامس",
     "originalPrice": 170,
-    "discountRate": 0.2115,
-    "price": 134.04,
+    "discountRate": 0.215,
+    "price": 133.45,
     "stock": 100,
-    "customerPrice": 134.04
+    "customerPrice": 133.45
   },
   {
     "id": 32,
@@ -246,10 +246,10 @@
     "subject": "علوم",
     "grade": "السادس",
     "originalPrice": 170,
-    "discountRate": 0.2115,
-    "price": 134.04,
+    "discountRate": 0.215,
+    "price": 133.45,
     "stock": 100,
-    "customerPrice": 134.04
+    "customerPrice": 133.45
   },
   {
     "id": 29,
@@ -258,10 +258,10 @@
     "subject": "دراسات",
     "grade": "الرابع",
     "originalPrice": 185,
-    "discountRate": 0.2115,
-    "price": 145.87,
+    "discountRate": 0.215,
+    "price": 145.23,
     "stock": 150,
-    "customerPrice": 145.87
+    "customerPrice": 145.23
   },
   {
     "id": 6,
@@ -270,10 +270,10 @@
     "subject": "دراسات",
     "grade": "الخامس",
     "originalPrice": 185,
-    "discountRate": 0.2115,
-    "price": 145.87,
+    "discountRate": 0.215,
+    "price": 145.23,
     "stock": 150,
-    "customerPrice": 145.87
+    "customerPrice": 145.23
   },
   {
     "id": 14,
@@ -282,10 +282,10 @@
     "subject": "دراسات",
     "grade": "السادس",
     "originalPrice": 185,
-    "discountRate": 0.2115,
-    "price": 145.87,
+    "discountRate": 0.215,
+    "price": 145.23,
     "stock": 150,
-    "customerPrice": 145.87
+    "customerPrice": 145.23
   },
   {
     "id": 31,
@@ -294,10 +294,10 @@
     "subject": "عربي",
     "grade": "الأول",
     "originalPrice": 210,
-    "discountRate": 0.2115,
-    "price": 165.59,
+    "discountRate": 0.24,
+    "price": 159.6,
     "stock": 450,
-    "customerPrice": 165.59
+    "customerPrice": 159.6
   },
   {
     "id": 24,
@@ -306,10 +306,10 @@
     "subject": "عربي",
     "grade": "الثاني",
     "originalPrice": 205,
-    "discountRate": 0.2115,
-    "price": 161.64,
+    "discountRate": 0.24,
+    "price": 155.8,
     "stock": 350,
-    "customerPrice": 161.64
+    "customerPrice": 155.8
   },
   {
     "id": 18,
@@ -318,10 +318,10 @@
     "subject": "عربي",
     "grade": "الثالث",
     "originalPrice": 195,
-    "discountRate": 0.2115,
-    "price": 153.76,
+    "discountRate": 0.24,
+    "price": 148.2,
     "stock": 250,
-    "customerPrice": 153.76
+    "customerPrice": 148.2
   },
   {
     "id": 28,
@@ -330,10 +330,10 @@
     "subject": "رياضيات",
     "grade": "الأول",
     "originalPrice": 170,
-    "discountRate": 0.2115,
-    "price": 134.04,
+    "discountRate": 0.24,
+    "price": 129.2,
     "stock": 250,
-    "customerPrice": 134.04
+    "customerPrice": 129.2
   },
   {
     "id": 10,
@@ -342,10 +342,10 @@
     "subject": "رياضيات",
     "grade": "الثاني",
     "originalPrice": 180,
-    "discountRate": 0.2115,
-    "price": 141.93,
+    "discountRate": 0.24,
+    "price": 136.8,
     "stock": 200,
-    "customerPrice": 141.93
+    "customerPrice": 136.8
   },
   {
     "id": 23,
@@ -354,10 +354,10 @@
     "subject": "رياضيات",
     "grade": "الثالث",
     "originalPrice": 170,
-    "discountRate": 0.2115,
-    "price": 134.04,
+    "discountRate": 0.24,
+    "price": 129.2,
     "stock": 150,
-    "customerPrice": 134.04
+    "customerPrice": 129.2
   },
   {
     "id": 27,
@@ -366,10 +366,10 @@
     "subject": "دراسات",
     "grade": "الأول",
     "originalPrice": 170,
-    "discountRate": 0.2115,
-    "price": 134.04,
+    "discountRate": 0.24,
+    "price": 129.2,
     "stock": 250,
-    "customerPrice": 134.04
+    "customerPrice": 129.2
   },
   {
     "id": 7,
@@ -378,10 +378,10 @@
     "subject": "دراسات",
     "grade": "الثاني",
     "originalPrice": 185,
-    "discountRate": 0.2115,
-    "price": 145.87,
+    "discountRate": 0.24,
+    "price": 140.6,
     "stock": 200,
-    "customerPrice": 145.87
+    "customerPrice": 140.6
   },
   {
     "id": 33,
@@ -390,9 +390,9 @@
     "subject": "دراسات",
     "grade": "الثالث",
     "originalPrice": 170,
-    "discountRate": 0.2115,
-    "price": 134.04,
+    "discountRate": 0.24,
+    "price": 129.2,
     "stock": 150,
-    "customerPrice": 134.04
+    "customerPrice": 129.2
   }
 ]
