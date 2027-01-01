@@ -124,14 +124,11 @@ function reconcileSavedCatalog(canonicalProducts, savedProducts, savedCart) {
   const products = canonical.map(product => {
     const cachedProduct = cachedByIdentity.get(getCatalogIdentity(product));
     if (!cachedProduct) return product;
+    // Keep legacy cart identity mapping, but never let stale cached prices,
+    // discount rates, or stock values override the current canonical catalog.
     return {
-      ...product,
       ...cachedProduct,
-      id: product.id,
-      name: product.name,
-      stage: product.stage,
-      subject: product.subject,
-      grade: product.grade
+      ...product
     };
   });
 
@@ -728,7 +725,7 @@ async function init() {
   let baseCoupons = [];
   let loadError = null;
   const [productsResult, couponsResult] = await Promise.allSettled([
-    loadJson(new URL("./data/products.json", document.baseURI).href),
+    loadJson(new URL("./data/products.json?v=20270101-price-parity-v1", document.baseURI).href),
     loadJson(new URL("./data/coupons.json", document.baseURI).href)
   ]);
 
