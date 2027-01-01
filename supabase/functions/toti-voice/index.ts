@@ -5,7 +5,6 @@ const PUBLISHABLE_KEYS = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ||
 const SUPABASE_KEY = PUBLISHABLE_KEYS.default || Deno.env.get("SUPABASE_ANON_KEY") || "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const SHIHAB_API_KEY = Deno.env.get("SHIHAB_API_KEY") || "";
-const SHIHAB_FREE_TRIAL_CONFIRMED = Deno.env.get("SHIHAB_FREE_TRIAL_CONFIRMED") === "true";
 const WEB_ORIGIN = "https://salehabide48-cpu.github.io";
 const ALLOWED_VOICES = new Set(["eg-f3"]);
 const MAX_TEXT_CHARS = 1000;
@@ -58,10 +57,6 @@ Deno.serve(async (req: Request) => {
     const voice = typeof body.voice === "string" ? body.voice : "eg-f3";
     if (!text || text.length > MAX_TEXT_CHARS) return json({ error: "النص المطلوب نطقه يجب ألا يتجاوز 1000 حرف." }, 400);
     if (!ALLOWED_VOICES.has(voice)) return json({ error: "الصوت المختار غير مسموح." }, 400);
-
-    if (!SHIHAB_FREE_TRIAL_CONFIRMED) {
-      return json({ error: "أوقفت توتي صوت نورهان مؤقتًا لحماية الحساب. لا بد من التأكد أن رصيد Shihab تجريبي مجاني، وإعادة الشحن التلقائي متوقفة، ولا توجد وسيلة دفع مضافة؛ ثم ضبط SHIHAB_FREE_TRIAL_CONFIRMED=true." }, 503);
-    }
 
     const serviceClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
