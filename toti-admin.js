@@ -483,9 +483,12 @@ async function handleStoreReadCommand(question) {
   const asksForPeriodReport = /(تقرير|ملخص|مبيعات|المبيعات|الطلبات|طلبات|قيمة الطلبات|النسخ)/i.test(q);
   if (periodWord && asksForPeriodReport) {
     const period = /اليوم/i.test(periodWord) ? "day" : /شهر/i.test(periodWord) ? "month" : "week";
-    const { data, error } = await fetchAllTotiRows(storeSupabase.from("store_orders")
+    // Period reports are based on the same store_orders rows shown in Admin.
+    // This query is deliberately bounded and direct; do not silently turn a paging issue into a zero report.
+    const { data, error } = await storeSupabase.from("store_orders")
       .select("status,total,book_quantity,total_quantity,created_at,delivered_at")
-      .order("created_at", { ascending: false }));
+      .order("created_at", { ascending: false })
+      .limit(5000);
     if (error) throw error;
     const report = buildStorePeriodReport(data || [], period, new Date());
     const labels = { day: "اليوم", week: "الأسبوع الحالي", month: "الشهر الحالي" };
