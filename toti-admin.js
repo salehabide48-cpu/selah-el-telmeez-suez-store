@@ -480,7 +480,7 @@ async function handleStoreReadCommand(question) {
 
   const periodMatch = q.match(/(اليوم|الأسبوع|الاسبوع|الشهر)/i);
   const periodWord = periodMatch ? periodMatch[1] : "";
-  const asksForPeriodReport = /(تقرير|ملخص|مبيعات|المبيعات|الطلبات|قيمة الطلبات|النسخ)/i.test(q);
+  const asksForPeriodReport = /(تقرير|ملخص|مبيعات|المبيعات|الطلبات|طلبات|قيمة الطلبات|النسخ)/i.test(q);
   if (periodWord && asksForPeriodReport) {
     const period = /اليوم/i.test(periodWord) ? "day" : /شهر/i.test(periodWord) ? "month" : "week";
     const { data, error } = await fetchAllTotiRows(storeSupabase.from("store_orders")
