@@ -20,6 +20,15 @@ test("admin UI offers immediate lock and explicit logout", () => {
   assert.match(admin, /webAuthnRequest\("logout"\)/);
 });
 
+test("page reload restores only a session with a server-verified MFA grant", () => {
+  assert.match(admin, /auth\.getUser\(\)/);
+  assert.match(admin, /rpc\("has_store_admin_mfa"\)/);
+  assert.match(admin, /if \(mfaVerified !== true\)/);
+  assert.match(admin, /await openAdminAfterAuthentication\(\)/);
+  assert.doesNotMatch(admin, /Always require the PIN at the start of a new page load/);
+  assert.doesNotMatch(admin, /if \(session\) \{\s*const \{ error: signOutError \} = await storeSupabase\.auth\.signOut\(\)/);
+});
+
 test("returning to the foreground revalidates MFA instead of forcing logout", () => {
   assert.match(admin, /revalidateAdminSessionAfterReturn/);
   assert.match(admin, /document.addEventListener\("visibilitychange"/);
