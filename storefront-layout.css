@@ -768,3 +768,109 @@ body{font-size:23px!important;line-height:1.95!important}
   .topbar .cart-open-btn{padding-inline:10px!important;gap:6px!important}
   .topbar .cart-open-btn>span:nth-child(2){font-size:18px!important}
 }
+
+
+/* 2027-01-01: customer hero video first, full width; compact copy below. */
+.hero:has(#heroBannerVideo){
+  padding:0 0 12px!important;
+  overflow:hidden!important;
+}
+.hero:has(#heroBannerVideo) .hero-inner{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:stretch!important;
+  gap:0!important;
+  width:100%!important;
+  max-width:none!important;
+  margin:0!important;
+  text-align:center!important;
+}
+.hero:has(#heroBannerVideo) #heroBannerVideo{
+  order:0!important;
+  display:block!important;
+  width:100vw!important;
+  max-width:none!important;
+  height:clamp(280px,56vw,720px)!important;
+  max-height:none!important;
+  aspect-ratio:16/9!important;
+  margin:0 0 8px!important;
+  object-fit:cover!important;
+  object-position:center!important;
+  border:0!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+}
+.hero:has(#heroBannerVideo) .hero-copy{
+  order:1!important;
+  width:100%!important;
+  max-width:none!important;
+  margin:0!important;
+  padding:2px 12px 0!important;
+  text-align:center!important;
+}
+.hero:has(#heroBannerVideo) .hero-copy .eyebrow,
+.hero:has(#heroBannerVideo) .hero-copy p,
+.hero:has(#heroBannerVideo) .hero-actions{
+  display:none!important;
+}
+.hero:has(#heroBannerVideo) .hero-copy h1{
+  margin:0!important;
+  color:#fff!important;
+  font-size:clamp(18px,2.2vw,25px)!important;
+  line-height:1.35!important;
+  font-weight:850!important;
+}
+@media(max-width:650px){
+  .hero:has(#heroBannerVideo){padding-bottom:8px!important}
+  .hero:has(#heroBannerVideo) #heroBannerVideo{
+    width:100vw!important;
+    height:clamp(240px,68vw,440px)!important;
+    aspect-ratio:4/3!important;
+    object-fit:cover!important;
+  }
+  .hero:has(#heroBannerVideo) .hero-copy{padding:0 10px!important}
+  .hero:has(#heroBannerVideo) .hero-copy h1{font-size:18px!important}
+}
+
+/* Make both customer header actions easier to see and tap. */
+.topbar .admin-entry{
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  min-height:58px!important;
+  padding:13px 20px!important;
+  border:2px solid #fff!important;
+  border-radius:14px!important;
+  font-size:21px!important;
+  line-height:1.2!important;
+  font-weight:950!important;
+  white-space:nowrap!important;
+  box-shadow:0 4px 12px rgba(0,0,0,.16)!important;
+}
+.topbar .cart-open-btn{
+  min-height:62px!important;
+  padding:13px 22px!important;
+  font-size:23px!important;
+}
+.topbar .cart-open-btn>span:nth-child(2){font-size:23px!important}
+.topbar .cart-open-btn .cart-icon{font-size:30px!important}
+@media(max-width:760px){
+  .topbar{gap:9px!important}
+  .topbar .admin-entry{
+    min-height:54px!important;
+    padding:11px 14px!important;
+    font-size:19px!important;
+  }
+  .topbar .admin-entry::before{font-size:18px!important}
+  .topbar .cart-open-btn{
+    min-height:56px!important;
+    padding:11px 14px!important;
+    font-size:20px!important;
+  }
+  .topbar .cart-open-btn>span:nth-child(2){font-size:20px!important}
+  .topbar .cart-open-btn .cart-icon{font-size:26px!important}
+}
+@media(max-width:390px){
+  .topbar .admin-entry{padding-inline:11px!important;font-size:18px!important}
+  .topbar .cart-open-btn{padding-inline:11px!important}
+}
