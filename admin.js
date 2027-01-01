@@ -2087,19 +2087,42 @@ async function bootstrapAdminAccess() {
     const { storeSupabase: client, SUPABASE_PUBLISHABLE_KEY } = await import("./store-api.js");
     storeSupabase = client;
     supabasePublishableKey = SUPABASE_PUBLISHABLE_KEY;
-    const { data: { session }, error } = await storeSupabase.auth.getSession();
-    if (error) throw error;
-    // Always require the PIN at the start of a new page load.
-    // Clear any old Supabase session so a stale email/password session cannot
-    // bypass the PIN screen or jump straight to WebAuthn.
-    if (session) {
-      const { error: signOutError } = await storeSupabase.auth.signOut();
-      if (signOutError) throw signOutError;
-    }
-    showAdminAuth("أدخل رمز PIN للمتابعة.");
     storeSupabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") lockAdminPanel("تم تسجيل الخروج. سجّل الدخول مرة أخرى.");
     });
+
+    const { data: { session }, error } = await storeSupabase.auth.getSession();
+    if (error) throw error;
+    if (!session) {
+      showAdminAuth("أدخل رمز PIN للمتابعة.");
+      return;
+    }
+
+    // A restored Supabase session may skip the PIN/passkey screens only when
+    // the server confirms that this exact Auth session already completed MFA.
+    const { data: userData, error: userError } = await storeSupabase.auth.getUser();
+    if (userError || !userData?.user) {
+      await storeSupabase.auth.signOut({ scope: "local" });
+      showAdminAuth("انتهت جلسة الدخول. أدخل رمز PIN والبصمة من جديد.");
+      return;
+    }
+
+    const { data: mfaVerified, error: mfaError } = await storeSupabase.rpc("has_store_admin_mfa");
+    if (mfaError) {
+      if ([401, 403].includes(Number(mfaError.status))) {
+        await storeSupabase.auth.signOut({ scope: "local" });
+        showAdminAuth("انتهت صلاحية التحقق الأمني. أدخل رمز PIN والبصمة من جديد.");
+        return;
+      }
+      throw new Error("تعذر التحقق من الجلسة المحفوظة بسبب الاتصال. أعد المحاولة بعد عودة الإنترنت.");
+    }
+    if (mfaVerified !== true) {
+      await storeSupabase.auth.signOut({ scope: "local" });
+      showAdminAuth("هذه الجلسة لم تكمل التحقق بالبصمة. أدخل رمز PIN للمتابعة.");
+      return;
+    }
+
+    await openAdminAfterAuthentication();
   } catch (error) {
     console.error("تعذر تهيئة حماية لوحة الإدارة:", error);
     showAdminAuth(error.message || "تعذر الاتصال بخدمة تسجيل الدخول. أعد المحاولة لاحقًا.");
