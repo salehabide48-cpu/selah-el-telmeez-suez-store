@@ -161,6 +161,9 @@ if (panel && form && messages && !document.querySelector("#totiDailyPrioritiesBu
   button.style.margin = "0 0 10px";
   button.addEventListener("click", async () => {
     if (button.disabled) return;
+    // Unlock the approved Shihab/Norhan audio path while this tap is active,
+    // before any Supabase reads or other asynchronous work begins.
+    window.dispatchEvent(new Event("toti:prepare-speech"));
     button.disabled = true;
     button.textContent = "جارٍ مراجعة بيانات المتجر…";
     try {
