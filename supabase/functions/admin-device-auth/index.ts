@@ -224,7 +224,10 @@ Deno.serve(async (req) => {
       const { error: cleanupError } = await service.from("store_admin_mfa_sessions")
         .delete().lt("expires_at", now.toISOString());
       if (cleanupError) throw cleanupError;
-      const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+      // Keep the verified manager session active for a normal workday, while
+      // retaining the server-side expiry and the required PIN + biometric login.
+      const ADMIN_MFA_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+      const expiresAt = new Date(Date.now() + ADMIN_MFA_SESSION_TTL_MS).toISOString();
       const { error: sessionError } = await service.from("store_admin_mfa_sessions").upsert({
         user_id: user.id, session_id: sessionId, verified_at: now.toISOString(), expires_at: expiresAt,
       });
