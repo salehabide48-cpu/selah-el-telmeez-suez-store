@@ -34,7 +34,7 @@ The imported primary route file remains stored in the delivery tables. The lates
 - The recording now submits after approximately 1.4 seconds without a new speech result. This is a client-side silence heuristic and should be tested on the manager's phone.
 - Text-to-speech uses Shihab Nourhan only (`eg-f3`). There is no device-voice fallback.
 - The voice function enforces the private database quota of 5,000 characters per UTC day and 100,000 characters per UTC month, and checks the provider balance before synthesis.
-- Voice remains fail-closed until `SHIHAB_FREE_TRIAL_CONFIRMED=true` is explicitly set in Supabase Function Secrets after verifying that the account is using free trial credit, auto-recharge is OFF, and no payment method is attached. The balance preflight is not a guarantee against provider-side billing changes or concurrent requests.
+- Voice is protected by the private database quota (5,000 characters per UTC day and 100,000 per UTC month) and a prepaid-balance preflight before each synthesis request. Requests stop when the quota or available balance is insufficient. The function does not top up Shihab or enable auto-recharge. Keep auto-recharge OFF and no payment method attached to preserve the free-trial setup; the balance preflight is not a guarantee against provider-side billing changes or concurrent requests.
 - Toti does not top up Shihab, enable auto-recharge, or switch to another voice provider.
 
 ## What still needs a real device test
