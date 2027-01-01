@@ -30,5 +30,11 @@ for (const product of products) {
   assert.equal(product.id, expectedIds.get(key), `Wrong Supabase ID for ${key}`);
   assert.equal(seenIds.has(product.id), false, `Duplicate product ID: ${product.id}`);
   seenIds.add(product.id);
+  const expectedRate = product.subject === "إنجليزي" && product.stage === "ابتدائي" ? 0.30
+    : product.stage === "إعدادي" ? 0.24 : 0.215;
+  const expectedPrice = Math.round(product.originalPrice * (1 - expectedRate) * 100) / 100;
+  assert.equal(product.discountRate, expectedRate, `Wrong discount rate for ${key}`);
+  assert.equal(product.price, expectedPrice, `Wrong displayed price for ${key}`);
+  assert.equal(product.customerPrice, expectedPrice, `Wrong checkout price for ${key}`);
 }
-console.log(`Validated ${products.length} storefront product IDs against the Supabase catalog.`);
+console.log(`Validated ${products.length} storefront product IDs and sale prices against the approved catalog rules.`);
