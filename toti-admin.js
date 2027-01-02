@@ -275,17 +275,6 @@ async function playTotiAudioStream(response, generation) {
   await playDecodedTotiAudio(blob, generation);
 }
 
-// A page or installed PWA may stay open across the UTC quota rollover.
-// Re-check the persisted block on every speech attempt so a stale in-memory
-// block cannot mute Toti until the manager manually reloads the app.
-function refreshVoiceQuotaBlock() {
-  if (!voiceQuotaBlock) return false;
-  if (voiceQuotaBlock.period === utcVoicePeriod(voiceQuotaBlock.scope)) return true;
-  voiceQuotaBlock = null;
-  try { localStorage.removeItem(VOICE_QUOTA_STORAGE_KEY); } catch (_) {}
-  return false;
-}
-
 async function speak(text) {
   if (!text) return;
   // Gemini Free Tier content may be used to improve Google's products.
