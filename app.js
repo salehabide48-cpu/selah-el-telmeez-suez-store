@@ -130,8 +130,9 @@ function reconcileSavedCatalog(canonicalProducts, savedProducts, savedCart) {
     if (!cachedProduct) return product;
     // Keep legacy cart identity mapping, but never let stale cached prices,
     // discount rates, or stock values override the current canonical catalog.
+    const { costPrice: _privateCostPrice, cost: _legacyPrivateCost, ...customerSafeCachedProduct } = cachedProduct;
     return {
-      ...cachedProduct,
+      ...customerSafeCachedProduct,
       ...product
     };
   });
