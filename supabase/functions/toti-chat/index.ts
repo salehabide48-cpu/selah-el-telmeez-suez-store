@@ -134,7 +134,7 @@ Deno.serve(async (req: Request) => {
       try {
         const [deliveryTeachers, deliveryItems] = await Promise.all([
           readAll((from, to) => client.from("primary_delivery_teachers")
-            .select("id,teacher_name,grade_group,student_count,administration,specialty")
+            .select("id,teacher_name,grade_group,student_count,administration,specialty,representative_day,governorate,area,center,tier")
             .eq("import_id", latestDeliveryImport.id).range(from, to)),
           readAll((from, to) => client.from("primary_delivery_items")
             .select("teacher_id,subject,grade,delivery_date")
@@ -287,6 +287,8 @@ Deno.serve(async (req: Request) => {
       "ملخص سجل المدرسين التجاريين متاح في teacher_crm: عدد المدرسين وإجمالي أعداد الطلاب حسب التصنيف، وإجماليات الكميات المخططة حسب المادة وكل صف على حدة.",
       "تم تطبيق حدود التنبيه الفردية محليًا في ملخص المخزون؛ عدد الحدود المخصصة ظاهر في inventory_thresholds، والحد الافتراضي 5 نسخ. استخدمي low_stock_books داخل by_education_stage لتحديد عدد الكتب التي وصلت إلى حدها.",
       "ملخص ملف خط السير والتسليمات متاح في delivery_summary عند وجود استيراد. استخدمي إجماليات الطلاب حسب الإدارة ومجموعة الصف، وسجلات التسليم حسب الإدارة والمادة والصف. فرّقي دائمًا بين عدد الطلاب المخطط وعدد سجلات التسليم الفعلية.",
+      "يتضمن delivery_summary.route_summary تجميع خطوط السير حسب يوم المندوب والمحافظة والإدارة والمنطقة والفئة، مع عدد المدرسين والطلاب والسناتر فقط. استخدمي by_day لمعرفة حمل كل يوم، وby_day_and_area لتقسيم اليوم إلى مناطق، وby_area لمعرفة الأيام المرتبطة بكل منطقة.",
+      "لا تتضمن route_summary أسماء المندوبين أو المدرسين أو أكوادهم أو أرقام هواتفهم أو أسماء السناتر أو عناوينها. لا تحاولي استنتاجها. عدد السناتر رقم إجمالي فقط.",
       "إذا كانت delivery_summary.available تساوي false، فقولي إن بيانات خط السير غير متاحة في هذا الملخص ولا تستنتجي أرقامًا من الذاكرة.",
       "delivery_summary مجمع محليًا؛ لا يحتوي أسماء المدرسين أو أرقام هواتفهم أو أكوادهم أو معرفاتهم. لا تستنتجي أي بيانات فردية.",
       "بيانات المدرسين مجمعة فقط؛ لا توجد لديك أسماء أو أرقام هواتف أو معرفات أو ملاحظات أو تفاصيل فردية. لا تطلبيها ولا تحاولي استنتاجها.",
