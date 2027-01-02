@@ -2,6 +2,7 @@ import asyncio
 import io
 import logging
 import os
+import re
 import wave
 from pathlib import Path
 
@@ -149,6 +150,20 @@ def _extract_audio_bytes(output) -> bytes:
     )
 
 
+def _safe_error_message(exc: Exception, request_text: str | None = None) -> str:
+    """Return useful upstream diagnostics without logging request text or credentials."""
+    message = str(exc)
+    if request_text:
+        message = message.replace(request_text, "[request text redacted]")
+    for secret in (HF_TOKEN, SUPABASE_ANON_KEY):
+        if secret:
+            message = message.replace(secret, "[secret redacted]")
+    message = re.sub(r"(?i)Bearer\\s+[^\\s,;]+", "Bearer [redacted]", message)
+    message = re.sub(r"(?i)\\bhf_[A-Za-z0-9]{10,}", "[HF token redacted]", message)
+    message = re.sub(r"(?i)(token|api[_-]?key|authorization|secret)([=:\\s]+)[^,\\s]+", r"\\1\\2[redacted]", message)
+    message = " ".join(message.split())
+    return message[:1200] or "[empty upstream error message]"
+
 def generate_mariam_audio(text: str) -> bytes:
     # Match the live Space app.py event:
     # gen_b.click(run_b_oneshot, [speaker, text, language, ns, gs, sp, nm], ...)
@@ -165,7 +180,7 @@ def generate_mariam_audio(text: str) -> bytes:
             api_name="/run_b_oneshot",
         )
     except Exception as exc:
-        logger.error("VoiceTut predict failed (%s)", type(exc).__name__)
+        logger.error("VoiceTut predict failed (%s): %s", type(exc).__name__, _safe_error_message(exc, text))
         raise
 
     output = result[0] if isinstance(result, (tuple, list)) else result
@@ -193,8 +208,12 @@ async def text_to_speech(payload: SpeechRequest, authorization: str | None = Hea
         logger.error("Toti TTS timed out while waiting for VoiceTut")
         raise HTTPException(status_code=504, detail="VoiceTut took too long to generate Mariam's voice") from exc
     except Exception as exc:
-        # Log the exception class only; never log request text, credentials, or tokens.
-        logger.error("Toti TTS failed (%s)", type(exc).__name__)
+        # Log a redacted upstream message only; never log request text or credentials.
+        logger.error(
+            "Toti TTS failed (%s): %s",
+            type(exc).__name__,
+            _safe_error_message(exc, text),
+        )
         # No device voice or alternate provider is used if the Space is paused or unavailable.
         raise HTTPException(status_code=503, detail="VoiceTut Mariam is temporarily unavailable; no fallback voice was used") from exc
 
