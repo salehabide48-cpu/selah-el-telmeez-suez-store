@@ -31,6 +31,23 @@ test("asks for missing invoice details instead of sending the request to Gemini"
   assert.match(parsed.error, /اسم العميل/);
 });
 
+test("supports a multi-turn invoice conversation", () => {
+  const first = parseTotiInvoiceRequest("اعملي فاتورة");
+  assert.equal(first.needs, "customer");
+  const second = parseTotiInvoiceRequest("الأستاذ أحمد محمد", { stage: "customer" });
+  assert.equal(second.needs, "items");
+  assert.equal(second.customerName, "أحمد محمد");
+  const third = parseTotiInvoiceRequest("عدد 2 من كتاب العربي للصف الخامس و3 من كتاب الرياضيات للصف الخامس", {
+    stage: "items",
+    customerName: second.customerName
+  });
+  assert.equal(third.customerName, "أحمد محمد");
+  assert.deepEqual(third.items, [
+    { quantity: 2, productQuery: "العربي للصف الخامس" },
+    { quantity: 3, productQuery: "الرياضيات للصف الخامس" }
+  ]);
+});
+
 test("accepts a customer-first invoice request using common Egyptian phrasing", () => {
   const parsed = parseTotiInvoiceRequest("ممكن تجهزي فاتورة باسم الأستاذة أمل محسن، عدد 4 من كتاب العربي للصف الرابع");
   assert.equal(parsed.customerName, "أمل محسن");
