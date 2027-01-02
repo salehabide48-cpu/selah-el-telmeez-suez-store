@@ -158,12 +158,11 @@ def _safe_error_message(exc: Exception, request_text: str | None = None) -> str:
     for secret in (HF_TOKEN, SUPABASE_ANON_KEY):
         if secret:
             message = message.replace(secret, "[secret redacted]")
-    message = re.sub(r"(?i)Bearer\\s+[^\\s,;]+", "Bearer [redacted]", message)
-    message = re.sub(r"(?i)\\bhf_[A-Za-z0-9]{10,}", "[HF token redacted]", message)
-    message = re.sub(r"(?i)(token|api[_-]?key|authorization|secret)([=:\\s]+)[^,\\s]+", r"\\1\\2[redacted]", message)
+    message = re.sub(r"(?i)Bearer\s+[^\s,;]+", "Bearer [redacted]", message)
+    message = re.sub(r"(?i)\bhf_[A-Za-z0-9]{10,}", "[HF token redacted]", message)
+    message = re.sub(r"(?i)(token|api[_-]?key|authorization|secret)([=:\s]+)[^,\s]+", r"\1\2[redacted]", message)
     message = " ".join(message.split())
     return message[:1200] or "[empty upstream error message]"
-
 def generate_mariam_audio(text: str) -> bytes:
     # Match the live Space app.py event:
     # gen_b.click(run_b_oneshot, [speaker, text, language, ns, gs, sp, nm], ...)
