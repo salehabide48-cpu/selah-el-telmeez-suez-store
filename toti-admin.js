@@ -776,6 +776,7 @@ async function handleTotiInvoiceDraft(question) {
   );
   const { resolved, issues } = resolveTotiInvoiceItems(request, products);
   if (issues.length) {
+    pendingTotiInvoiceDraft = { stage: "items", customerName: request.customerName };
     const details = issues.map(issue => {
       if (issue.reason === "ambiguous") return "اسم «" + issue.query + "» مطابق لأكثر من كتاب: " + issue.matches.join(" / ") + ". اكتب اسم الكتاب كاملًا.";
       if (issue.reason === "not_found") return "لم أجد كتابًا مطابقًا للاسم «" + issue.query + "». راجع الاسم كما يظهر في كتالوج المتجر.";
@@ -784,7 +785,10 @@ async function handleTotiInvoiceDraft(question) {
     });
     return "لم أجهز الفاتورة حتى لا أضع صنفًا أو سعرًا غير صحيح:\n" + details.join("\n");
   }
-  if (!resolved.length) return "لم أتمكن من تحديد أصناف الفاتورة.";
+  if (!resolved.length) {
+    pendingTotiInvoiceDraft = { stage: "items", customerName: request.customerName };
+    return "لم أتمكن من تحديد أصناف الفاتورة. اكتب أسماء الكتب والكميات مرة أخرى.";
+  }
   const draft = formatTotiInvoiceDraft(request.customerName, resolved);
   const handoff = [
     "أنت Gemini على هاتف صالح. أريد إرسال فاتورة متجر سلاح التلميذ عبر WhatsApp.",
