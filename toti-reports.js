@@ -95,7 +95,7 @@ async function buildDailyReport() {
   const stageLines = Object.entries(inventory.byEducation)
     .sort(([a], [b]) => a.localeCompare(b, "ar"))
     .map(([stage, value]) => "• " + stage + ": " + integer(value.titles) + " صنف / " + integer(value.units) + " نسخة");
-  return [
+  const reportText = [
     "📊 تقرير الإدارة اليومي — " + dateLabel,
     "",
     "الطلبات اليوم:",
@@ -128,6 +128,10 @@ async function buildDailyReport() {
     "تنبيه محاسبي: قيمة الطلبات ليست تحصيلًا نقديًا. والمستهدف هنا إجمالي المتجر، وليس مستهدف اليوم.",
     "هذا التقرير قراءة فقط؛ لم يتم تعديل أي بيانات أو إرسال أي رسائل.",
   ].join("\n");
+  return {
+    displayText: reportText,
+    spokenText: "ملخص المستهدف العام. المستهدف: " + integer(target) + " نسخة. النسخ المسجلة في ملخص الطلبات: " + integer(registeredCopies) + ". المتبقي حسابيًا: " + integer(remaining) + " نسخة. تنبيه: قيمة الطلبات ليست تحصيلًا نقديًا، والمستهدف إجمالي المتجر وليس مستهدف اليوم. التقرير قراءة فقط، ولم يتم تعديل أي بيانات أو إرسال أي رسائل."
+  };
 }
 
 if (panel && form && messages && !document.querySelector("#totiDailyReportButton")) {
@@ -145,9 +149,10 @@ if (panel && form && messages && !document.querySelector("#totiDailyReportButton
     button.disabled = true;
     button.textContent = "جارٍ تجهيز التقرير…";
     try {
-      appendReport(await buildDailyReport());
-      // Speak only a generic notification. Names, invoice data and amounts remain on screen.
-      window.dispatchEvent(new CustomEvent("toti:safe-report-ready"));
+      const report = await buildDailyReport();
+      appendReport(report.displayText);
+      // Speak only the non-financial store-wide target summary; private and financial details stay on screen.
+      window.dispatchEvent(new CustomEvent("toti:safe-report-ready", { detail: { text: report.spokenText } }));
     } catch (error) {
       appendReport("تعذر تجهيز التقرير اليومي: " + (error?.message || "خطأ غير معروف") + "\nلم يتم تعديل أي بيانات.", true);
     } finally {
