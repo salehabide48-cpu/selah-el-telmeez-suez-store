@@ -144,6 +144,8 @@ if (panel && form && messages && !document.querySelector("#totiDailyReportButton
     button.textContent = "جارٍ تجهيز التقرير…";
     try {
       appendReport(await buildDailyReport());
+      // Speak only a generic notification. Names, invoice data and amounts remain on screen.
+      window.dispatchEvent(new CustomEvent("toti:safe-report-ready"));
     } catch (error) {
       appendReport("تعذر تجهيز التقرير اليومي: " + (error?.message || "خطأ غير معروف") + "\nلم يتم تعديل أي بيانات.", true);
     } finally {
