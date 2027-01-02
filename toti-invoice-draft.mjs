@@ -7,44 +7,71 @@ export function normalizeInvoiceText(value) {
     .replace(/ـ/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
-export function parseTotiInvoiceRequest(question) {
+function parseInvoiceItems(text) {
+  const itemPattern = /(?:عدد\s*)?(\d{1,4})\s*(?:نسخه|نسخة|كتاب|كتب)?\s*(?:من\s*)?(.+?)(?=\s*(?:[,،؛;+]|\s+و\s*(?:عدد\s*)?\d{1,4}\s*(?:نسخه|نسخة|كتاب|كتب)?\s*(?:من\s*)?)|$)/gi;
+  const items = [];
+  let match;
+  while ((match = itemPattern.exec(String(text ?? "")))) {
+    const productQuery = match[2].trim()
+      .replace(/^(?:كتاب|كتب)\s+/i, "")
+      .replace(/[.،؛]+$/, "").trim();
+    if (productQuery) items.push({ quantity: Number(match[1]), productQuery });
+  }
+  return items;
+}
+
+function extractInvoiceCustomer(source) {
+  const pattern = /(?:باسم|للأستاذة?|للاستاذة?|للسيدة?|للسيد|للعميل|للمدرس(?:ة)?|اسم\s*العميل|العميل)\s+(.+?)(?=\s+(?:فيها|بها|بعدد|عدد|وتكون|وتبقى|محتوياتها|الاصناف|\d{1,4}(?:\s|$))|[:،؛]|$)/i;
+  const match = source.match(pattern);
+  if (match) {
+    return {
+      customerName: match[1].trim()
+        .replace(/^(?:الأستاذة?|الاستاذة?|السيدة?|السيد|المدرسة?|أ\.|ا\.)\s*/i, "")
+        .trim(),
+      tail: source.slice(match.index + match[0].length)
+    };
+  }
+  const bare = source.match(/^(.+?)(?=\s+(?:فيها|بها|بعدد|عدد|\d{1,4}(?:\s|$))|[,،؛]|$)/);
+  if (!bare) return { customerName: "", tail: source };
+  return {
+    customerName: bare[1].trim()
+      .replace(/^(?:اسم\s*العميل|العميل|الأستاذة?|الاستاذة?|السيدة?|السيد|المدرسة?)\s*/i, "")
+      .trim(),
+    tail: source.slice(bare[0].length)
+  };
+}
+
+export function parseTotiInvoiceRequest(question, pending = null) {
   const source = String(question ?? "")
     .replace(/[٠-٩۰-۹]/g, digit => String(DIGITS.indexOf(digit) % 10))
     .trim();
   const normalized = normalizeInvoiceText(source);
   const asksForInvoice = /(?:فاتوره|فواتير)/.test(normalized)
     && /(?:اعملي|اعمل|اعمللي|اعمليلي|جهزي|جهز|انشئي|انشئ|حضري|حضر|عايز|عاوزه|عاوز|محتاج|محتاجه|ممكن|طلعي|طلعلي|طلع|اكتب|اكتبي)/.test(normalized);
-  if (!asksForInvoice) return null;
 
-  const customerPattern = /(?:باسم|للأستاذة?|للاستاذة?|للسيدة?|للسيد|للعميل|للمدرس(?:ة)?)\s+(.+?)(?=\s+(?:فيها|بها|بعدد|عدد|وتكون|وتبقى|محتوياتها|الاصناف|\d{1,4}(?:\s|$))|[:،؛]|$)/i;
-  const customerMatch = source.match(customerPattern);
-  if (!customerMatch) {
-    return { error: "حاضر، أجهزها لك. اكتب اسم العميل، ثم أسماء الكتب والكميات؛ مثل: اعملي فاتورة باسم الأستاذ أحمد، فيها عدد 2 من كتاب العربي للصف الخامس." };
+  if (!asksForInvoice && !pending) return null;
+
+  if (!asksForInvoice && pending?.stage === "items") {
+    const items = parseInvoiceItems(source);
+    if (!items.length) {
+      return { needs: "items", customerName: pending.customerName, error: "لسه ناقصاني أسماء الكتب والكميات. اكتبها مثل: عدد 2 من كتاب العربي للصف الخامس، وعدد 3 من كتاب الرياضيات للصف الخامس." };
+    }
+    return { customerName: pending.customerName, items };
   }
 
-  const customerName = customerMatch[1].trim()
-    .replace(/^(?:الأستاذة?|الاستاذة?|السيدة?|السيد|المدرسة?|أ\.|ا\.)\s*/i, "")
-    .trim();
+  const customer = extractInvoiceCustomer(source);
+  const customerName = asksForInvoice ? customer.customerName : customer.customerName;
+  const itemsText = customer.tail;
+  const items = parseInvoiceItems(itemsText);
+
   if (!customerName) {
-    return { error: "اكتب اسم العميل الذي ستصدر له الفاتورة." };
+    return { needs: "customer", error: "حاضر، أجهزها لك. الفاتورة باسم مين؟ اكتب اسم العميل، وبعدها هنحدد الكتب والكميات." };
   }
-
-  const itemsText = source.slice(customerMatch.index + customerMatch[0].length);
-  const itemPattern = /(?:عدد\s*)?(\d{1,4})\s*(?:نسخه|نسخة|كتاب|كتب)?\s*(?:من\s*)?(.+?)(?=\s*(?:[,،؛;+]|\s+و\s*(?:عدد\s*)?\d{1,4}\s*(?:نسخه|نسخة|كتاب|كتب)?\s*(?:من\s*)?)|$)/gi;
-  const items = [];
-  let match;
-  while ((match = itemPattern.exec(itemsText))) {
-    const productQuery = match[2].trim()
-      .replace(/^(?:كتاب|كتب)\s+/i, "")
-      .replace(/[.،؛]+$/, "").trim();
-    if (productQuery) items.push({ quantity: Number(match[1]), productQuery });
-  }
-
   if (!items.length) {
-    return { error: "تمام، ناقصني أصناف الفاتورة وكمياتها. اكتب كل صنف بهذا الشكل: عدد 2 من كتاب العربي للصف الخامس، وعدد 3 من كتاب الرياضيات للصف الخامس." };
+    return { needs: "items", customerName, error: "تمام، الفاتورة باسم " + customerName + ". اكتب أسماء الكتب والكميات، مثل: عدد 2 من كتاب العربي للصف الخامس، وعدد 3 من كتاب الرياضيات للصف الخامس." };
   }
   if (items.some(item => !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 999)) {
-    return { error: "راجِع كميات الكتب؛ كل كمية لازم تكون رقمًا صحيحًا من 1 إلى 999." };
+    return { needs: "items", customerName, error: "راجِع كميات الكتب؛ كل كمية لازم تكون رقمًا صحيحًا من 1 إلى 999." };
   }
   return { customerName, items };
 }
