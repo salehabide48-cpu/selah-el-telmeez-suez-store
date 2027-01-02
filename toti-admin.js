@@ -78,9 +78,37 @@ async function isAuthorizedAdmin() {
   return !adminError && !mfaError && admin === true && mfa === true;
 }
 const NORHAN_VOICE = "norhan";
+const VOICE_STATUS_IDLE = "صوت توتي: نورهان من Shihab.";
+const VOICE_QUOTA_STORAGE_KEY = "totiVoiceQuotaBlock";
+const utcVoicePeriod = scope => {
+  const day = new Date().toISOString().slice(0, 10);
+  return scope === "month" ? day.slice(0, 7) : day;
+};
+let voiceQuotaBlock = null;
+try {
+  const savedBlock = JSON.parse(localStorage.getItem(VOICE_QUOTA_STORAGE_KEY) || "null");
+  if (savedBlock && ["day", "month"].includes(savedBlock.scope)
+      && savedBlock.period === utcVoicePeriod(savedBlock.scope)) {
+    voiceQuotaBlock = savedBlock;
+  } else if (savedBlock) {
+    localStorage.removeItem(VOICE_QUOTA_STORAGE_KEY);
+  }
+} catch (_) {}
+let voiceQuotaNoticeTimer = null;
+function showVoiceQuotaNotice(scope) {
+  sayStatus("وصل صوت توتي للحد المتاح حاليًا. الردود النصية مستمرة.");
+  if (voiceQuotaNoticeTimer !== null) clearTimeout(voiceQuotaNoticeTimer);
+  voiceQuotaNoticeTimer = setTimeout(() => {
+    sayStatus(VOICE_STATUS_IDLE);
+    voiceQuotaNoticeTimer = null;
+  }, 8000);
+  const block = { scope, period: utcVoicePeriod(scope) };
+  voiceQuotaBlock = block;
+  try { localStorage.setItem(VOICE_QUOTA_STORAGE_KEY, JSON.stringify(block)); } catch (_) {}
+}
 const norhanVoiceButton = $("#aiAssistantVoiceNorhan");
 norhanVoiceButton?.setAttribute("aria-pressed", "true");
-sayStatus("الصوت الوحيد لتوتي: نورهان من تطبيق Shihab.");
+sayStatus(VOICE_STATUS_IDLE);
 let remoteTotiAudioSource = null;
 let remoteTotiAudioContext = null;
 let totiAudioUnlockPromise = null;
@@ -162,7 +190,7 @@ async function playTotiAudioStream(response, generation) {
 }
 
 async function speak(text) {
-  if (!text) return;
+  if (!text || voiceQuotaBlock) return;
   stopTotiSpeech();
   const generation = speechGeneration;
   const controller = new AbortController();
@@ -186,11 +214,20 @@ async function speak(text) {
     });
     if (generation !== speechGeneration) return;
     if (!response.ok) {
-      let detail = response.status === 429 ? "Shihab رفض الطلب مؤقتًا بسبب ضغط الاستخدام (429). انتظر قليلًا ثم أعد المحاولة." : "تعذر توليد صوت نورهان من Shihab.";
-      try {
-        const payload = await response.clone().json();
-        if (typeof payload?.error === "string") detail = payload.error;
-      } catch (_) {}
+      const payload = await response.clone().json().catch(() => ({}));
+      if (response.status === 429 && payload?.quotaCheck === "limit_reached") {
+        const spokenLength = String(text).slice(0, 1000).length;
+        const scope = Number.isFinite(payload.dailyUsed) && payload.dailyUsed + spokenLength > 5000
+          ? "day" : "month";
+        speaking = false;
+        showVoiceQuotaNotice(scope);
+        return;
+      }
+      const detail = typeof payload?.error === "string"
+        ? payload.error
+        : response.status === 429
+          ? "خدمة Shihab مشغولة مؤقتًا. حاول بعد قليل."
+          : "تعذر توليد صوت نورهان من Shihab.";
       throw new Error(detail);
     }
     await playTotiAudioStream(response, generation);
