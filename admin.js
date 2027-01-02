@@ -173,7 +173,10 @@ function buildStoreProfitSummary(products, deliveredOrders, costsById) {
       if (item.item_type && item.item_type !== "book") return;
       const productId = Number(item.product_id);
       const quantity = Math.max(0, Number(item.quantity) || 0);
-      const unitPrice = Number(item.unit_price);
+      const approved = APPROVED_PRODUCT_PRICING[productId];
+      const unitPrice = approved
+        ? Number((approved.originalPrice * (1 - approved.discountRate)).toFixed(2))
+        : Number(item.unit_price);
       if (!Number.isFinite(productId) || quantity <= 0 || !Number.isFinite(unitPrice)) return;
       deliveredQuantity += quantity;
       deliveredRevenue += quantity * unitPrice;
@@ -235,7 +238,7 @@ function renderStats() {
     if (summary.missingInventoryCosts) notes.push("يوجد " + summary.missingInventoryCosts + " كتاب بتكلفة شراء غير مسجلة أو صفر؛ لذلك لم يُعرض إجمالي تكلفة وربح المخزون كرقم نهائي.");
     if (summary.missingDeliveredCosts) notes.push("توجد " + summary.missingDeliveredCosts + " بنود كتب مسلّمة بلا تكلفة شراء صالحة.");
     if (summary.unusualInventoryMargins) notes.push("توجد " + summary.unusualInventoryMargins + " كتب بهامش سالب أو يتجاوز نصف سعر البيع؛ راجع تكلفة الوكيل قبل اعتماد إجمالي الربح المتوقع.");
-    status.textContent = notes.join(" ") || "الحسابات مكتملة. ربح التسليمات يستخدم سعر البيع المثبت في كل فاتورة وقت تسجيلها، والربح المعروض قبل المصروفات التشغيلية.";
+    status.textContent = notes.join(" ") || "الحسابات مكتملة. تقرير ربح التسليمات يعيد تقييم النسخ بالأسعار المعتمدة للمعاينة دون تعديل إجمالي الفواتير المحفوظ أو دفتر التحصيل؛ والربح قبل المصروفات التشغيلية.";
   }
   $("#target").value = state.target;
 }
