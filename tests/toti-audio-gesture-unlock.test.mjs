@@ -53,7 +53,9 @@ assert.ok(edge.includes('"is_store_admin", "has_store_admin_mfa"'));
 assert.match(edge, /async for chunk in communicate\.stream\(\)/);
 assert.match(edge, /yield chunk\["data"\]/);
 assert.match(edge, /await require_admin_token\(authorization\)/);
-assert.match(edge, /@app.get\("\/health"\)/);\nassert.doesNotMatch(edge, /@app.get\("\/[^"]*sample/);\nassert.doesNotMatch(edge, /@app.get\("\/amany-check/);
+assert.match(edge, /@app.get\("\/health"\)/);
+assert.doesNotMatch(edge, /@app.get\("\/[^"]*sample/);
+assert.doesNotMatch(edge, /@app.get\("\/amany-check/);
 
 assert.match(html, /id="aiAssistantVoiceAmany"/);
 assert.match(html, /صوت توتي: أماني السورية/);
