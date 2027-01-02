@@ -1062,7 +1062,6 @@ async function loadSharedAdminCatalog() {
       const discountRate = approved ? approved.discountRate : Number(row.DiscountRate ?? 0);
       const price = Number((originalPrice * (1 - discountRate)).toFixed(2));
       if (approved) {
-        productCostById.delete(Number(row.id));
         if (originalPrice !== Number(row.OriginalPrice ?? 0) ||
             discountRate !== Number(row.DiscountRate ?? 0)) pendingPriceEdits++;
       }
@@ -1078,7 +1077,7 @@ async function loadSharedAdminCatalog() {
         price,
         customerPrice: price,
         stock: Number(row.Stock ?? 0),
-        costPrice: null,
+        costPrice: productCostById.has(Number(row.id)) ? productCostById.get(Number(row.id)) : null,
         description: row.description || existing.description || "",
         term: row.term || existing.term || "",
         image: existing.image || row.image || ""
