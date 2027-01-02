@@ -159,6 +159,7 @@ function buildStoreProfitSummary(products, deliveredOrders, costsById) {
     expectedProfit,
     expectedMarginPercent: expectedProfit !== null && inventorySale > 0 ? expectedProfit / inventorySale * 100 : null,
     missingInventoryCosts,
+    unusualInventoryMargins,
     deliveredQuantity,
     deliveredRevenue,
     deliveredCost: deliveredComplete ? deliveredCost : null,
