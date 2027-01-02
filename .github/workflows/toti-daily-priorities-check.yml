@@ -16,3 +16,4 @@ jobs:
           node-version: 22
       - run: node --test tests/toti-daily-priorities.test.mjs
       - run: node tests/toti-audio-gesture-unlock.test.mjs
+      - run: node tests/toti-delivery-summary.test.mjs
