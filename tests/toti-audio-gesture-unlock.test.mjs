@@ -53,8 +53,8 @@ assert.ok(edge.includes("VoiceTut-TTS"));
 assert.doesNotMatch(edge, /edge_tts|StreamingResponse/);
 assert.ok(edge.includes("await require_admin_token(authorization)"));
 assert.ok(edge.includes('@app.get("/health")'));
-assert.doesNotMatch(edge, /@app.get\("/[^"]*sample/);
-assert.doesNotMatch(edge, /@app.get\("/amany-check/);
+assert.ok(!edge.includes('@app.get("/sample'));
+assert.ok(!edge.includes('@app.get("/amany-check'));
 
 assert.ok(html.includes('id="aiAssistantVoiceMariam"'));
 assert.ok(html.includes("صوت توتي: مريم المصرية"));
