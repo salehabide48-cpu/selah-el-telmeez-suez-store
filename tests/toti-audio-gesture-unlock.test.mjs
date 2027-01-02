@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 
 const ui = readFileSync(new URL("../toti-admin.js", import.meta.url), "utf8");
 const admin = readFileSync(new URL("../admin.js", import.meta.url), "utf8");
-const edge = readFileSync(new URL("../supabase/functions/toti-voice/index.ts", import.meta.url), "utf8");
+const edge = readFileSync(new URL("../toti-edge-tts/main.py", import.meta.url), "utf8");
+const html = readFileSync(new URL("../admin.html", import.meta.url), "utf8");
+
 function orderedWithin(source, startToken, firstToken, secondToken) {
   const start = source.indexOf(startToken);
   assert.notEqual(start, -1, "missing handler: " + startToken);
@@ -14,35 +16,46 @@ function orderedWithin(source, startToken, firstToken, secondToken) {
   assert.ok(first < second, firstToken + " must precede " + secondToken);
 }
 
-// Android Chrome requires AudioContext.resume() during a trusted user gesture,
-// before asynchronous auth/chat/report requests can consume the activation.
+// Unlock playback synchronously from a real gesture before async work begins.
 orderedWithin(ui, 'toggle?.addEventListener("click", async () => {', "prepareTotiAudioPlayback();", "if (!await isAuthorizedAdmin())");
 orderedWithin(ui, 'replayGreetingButton?.addEventListener("click", () => {', "prepareTotiAudioPlayback();", "speak(TOTI_GREETING)");
 orderedWithin(ui, 'form?.addEventListener("submit", event => {', "prepareTotiAudioPlayback();", "askToti(question)");
 orderedWithin(ui, 'micStart?.addEventListener("click", () => {', "prepareTotiAudioPlayback();", "startListening()");
 orderedWithin(ui, 'geminiTestButton?.addEventListener("click", async () => {', "prepareTotiAudioPlayback();", "if (busy) return");
+
 assert.match(ui, /remoteTotiAudioContext\.resume\(\)/);
 assert.ok(admin.includes('new Event("toti:prepare-speech")'));
 assert.ok(admin.includes('new Event("toti:admin-ready")'));
+
+// One fixed voice only: Amany, with no browser/device or legacy voice fallback.
+assert.match(ui, /const TOTI_VOICE = "ar-SY-AmanyNeural"/);
+assert.match(ui, /fetch\("https:\/\/toti-edge-tts-test-production\.up\.railway\.app\/tts"/);
+assert.ok(ui.includes("session.access_token"));
+assert.ok(ui.includes("SUPABASE_PUBLISHABLE_KEY"));
+assert.match(ui, /const TOTI_GREETING = "أهلاً يا حبيبي/);
+assert.doesNotMatch(ui, /يا صالح|يا باشا|يا أستاذ/);
+assert.doesNotMatch(ui, /speechSynthesis|SpeechSynthesisUtterance|ar-EG-SalmaNeural|Shihab/i);
 assert.ok(ui.includes("addMessage(TOTI_GREETING)"));
 assert.ok(ui.includes("speak(TOTI_GREETING)"));
-assert.match(ui, /payload\?\.quotaCheck === "limit_reached"/);
-assert.match(ui, /VOICE_QUOTA_STORAGE_KEY/);
-assert.match(ui, /function refreshVoiceQuotaBlock\(\)/);
-assert.match(ui, /if \(voiceQuotaBlock && refreshVoiceQuotaBlock\(\)\) return;/);
-assert.match(ui, /وصل صوت توتي للحد المتاح حاليًا/);
-assert.doesNotMatch(ui, /تم بلوغ حد الصوت المجاني لتوتي \(5000 حرف يوميًا أو 100000 حرف شهريًا\)/);
-assert.ok(edge.includes('quotaCheck: "unavailable"'));
-assert.ok(edge.includes('quotaCheck: "limit_reached"'));
-assert.match(edge, /balance\.plan\.toLowerCase\(\) : ""/);
-assert.match(edge, /shihabPlan !== "free"/);
-assert.match(edge, /freeCredits < text\.length/);
-assert.match(edge, /لن تستخدم أي رصيد مدفوع أو تشحن الحساب/);
-assert.doesNotMatch(edge, /SAFETY_RESERVE_USD|balanceUsd/);
-assert.ok(edge.includes("toti-voice quota reservation failed"));
-assert.match(ui, /decodeAudioData/);
-assert.match(ui, /voice: "eg-f3"/);
-assert.doesNotMatch(ui, /speechSynthesis|SpeechSynthesisUtterance/);
-const html = readFileSync(new URL("../admin.html", import.meta.url), "utf8");
-assert.match(html, /toti-admin\.js\?v=20270102-voice-quota-block-refresh-v3/);
-console.log("Toti Android audio gesture unlock tests passed.");
+
+// Stream MP3 chunks to playback as they arrive; retain a safe decode fallback.
+assert.match(ui, /window\.MediaSource\.isTypeSupported\("audio\/mpeg"\)/);
+assert.match(ui, /response\.body\.getReader\(\)/);
+assert.match(ui, /appendTotiAudioChunk\(sourceBuffer, value\)/);
+assert.match(ui, /playPromise = audio\.play\(\)/);
+assert.match(ui, /playDecodedTotiAudio\(new Blob\(chunks, \{ type: "audio\/mpeg" \}\), generation\)/);
+assert.match(ui, /await playDecodedTotiAudio\(blob, generation\)/);
+
+assert.match(edge, /AMANY_VOICE = "ar-SY-AmanyNeural"/);
+assert.match(edge, /allow_headers=\["Authorization", "Content-Type", "apikey"\]/);
+assert.match(edge, /async def require_admin_token/);
+assert.ok(edge.includes('"is_store_admin", "has_store_admin_mfa"'));
+assert.match(edge, /async for chunk in communicate\.stream\(\)/);
+assert.match(edge, /yield chunk\["data"\]/);
+assert.match(edge, /await require_admin_token\(authorization\)/);
+assert.match(edge, /SAMPLE_TEXT = "أهلاً يا حبيبي/);
+
+assert.match(html, /id="aiAssistantVoiceAmany"/);
+assert.match(html, /صوت توتي: أماني السورية/);
+assert.match(html, /toti-admin\.js\?v=20270102-amany-stream-v1/);
+console.log("Toti Amany streaming playback and admin gesture tests passed.");
