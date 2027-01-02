@@ -70,21 +70,18 @@ async def require_admin_token(authorization: str | None) -> None:
         raise HTTPException(status_code=503, detail="Could not verify admin session") from exc
 
 def generate_mariam_audio(text: str) -> bytes:
-    # VoiceTut documented Gradio API:
-    # /synthesize(text, language, voice_mode, speaker, ref_audio, ref_text,
-    #             num_step, guidance, speed, normalize)
+    # Match the live Space app.py event:
+    # gen_b.click(run_b_oneshot, [speaker, text, language, ns, gs, sp, nm], ...)
+    # The app exposes run_b_oneshot, not a /synthesize endpoint.
     result = get_voice_client().predict(
-        text,
-        LANGUAGE,
-        "speaker",
         VOICE,
-        None,
-        "",
+        text,
+        "العربية (Egyptian)",
         32,
         2.0,
         1.0,
         True,
-        api_name="/synthesize",
+        api_name="/run_b_oneshot",
     )
     output = result[0] if isinstance(result, (tuple, list)) else result
     if isinstance(output, dict):
