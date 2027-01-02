@@ -78,7 +78,7 @@ async function isAuthorizedAdmin() {
   return !adminError && !mfaError && admin === true && mfa === true;
 }
 const NORHAN_VOICE = "norhan";
-const VOICE_STATUS_IDLE = "صوت توتي: Gemini المصري."
+const VOICE_STATUS_IDLE = "صوت توتي: Gemini المصري.";
 const VOICE_QUOTA_STORAGE_KEY = "totiVoiceQuotaBlock";
 const utcVoicePeriod = scope => {
   const day = new Date().toISOString().slice(0, 10);
@@ -156,12 +156,12 @@ function stopTotiSpeech() {
 async function playTotiAudioStream(response, generation) {
   const serverTiming = response.headers.get("Server-Timing") || "";
   const timingNote = serverTiming ? " (قياس Gemini: " + serverTiming + ")" : "";
-  sayStatus("وصل رد Gemini. جاري استلام ملف صوت الصوت المصري…" + timingNote);
+  sayStatus("وصل رد Gemini. جاري استلام ملف صوت توتي…" + timingNote);
   const downloadStartedAt = performance.now();
   const blob = await response.blob();
   const downloadMs = Math.round(performance.now() - downloadStartedAt);
   if (generation !== speechGeneration) return;
-  if (!blob.size) throw new Error("لم يصل ملف صوت الصوت المصري كاملًا.");
+  if (!blob.size) throw new Error("لم يصل ملف صوت توتي كاملًا.");
 
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   if (!AudioContextClass) throw new Error("المتصفح لا يدعم تشغيل الصوت المطلوب.");
@@ -185,7 +185,7 @@ async function playTotiAudioStream(response, generation) {
     try { source.disconnect(); } catch (_) {}
     if (generation === speechGeneration) speaking = false;
   };
-  sayStatus("توتي بتتكلم بصوت الصوت المصري… اضغط التسجيل لمقاطعتها والتحدث.");
+  sayStatus("توتي بتتكلم بصوت Gemini… اضغط التسجيل لمقاطعتها والتحدث.");
   source.start();
 }
 
@@ -1077,7 +1077,7 @@ geminiTestButton?.addEventListener("click", async () => {
     panel?.setAttribute("aria-hidden", "false");
     toggle?.setAttribute("aria-expanded", "true");
 
-    // أوقف أي تسجيل سابق، ثم اعرض ترحيب توتي وشغّله بصوت الصوت المصري.
+    // أوقف أي تسجيل سابق، ثم اعرض ترحيب توتي وشغّله بصوت Gemini.
     stopListening();
     const greeting = "أهلاً وسهلاً يا صالح، أنا توتي، مساعدتك في إدارة متجر سلاح التلميذ. جاهزة أساعدك.";
     addMessage(greeting);
