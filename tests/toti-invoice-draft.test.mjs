@@ -15,6 +15,56 @@ test("parses Arabic customer name and multiple item quantities", () => {
   ]);
 });
 
+
+test("understands natural invoice requests addressed to a teacher", () => {
+  const parsed = parseTotiInvoiceRequest("محتاج أعمل فاتورة للمدرس محمد علي فيها عدد ٢ من كتاب العربي للصف الخامس، و٣ من كتاب الرياضيات للصف الخامس");
+  assert.equal(parsed.customerName, "محمد علي");
+  assert.deepEqual(parsed.items, [
+    { quantity: 2, productQuery: "العربي للصف الخامس" },
+    { quantity: 3, productQuery: "الرياضيات للصف الخامس" }
+  ]);
+});
+
+test("asks for missing invoice details instead of sending the request to Gemini", () => {
+  const parsed = parseTotiInvoiceRequest("عايز أعمل فاتورة");
+  assert.equal(typeof parsed.error, "string");
+  assert.match(parsed.error, /اسم العميل/);
+});
+
+test("supports a multi-turn invoice conversation", () => {
+  const first = parseTotiInvoiceRequest("اعملي فاتورة");
+  assert.equal(first.needs, "customer");
+  const second = parseTotiInvoiceRequest("الأستاذ أحمد محمد", { stage: "customer" });
+  assert.equal(second.needs, "items");
+  assert.equal(second.customerName, "أحمد محمد");
+  const third = parseTotiInvoiceRequest("عدد 2 من كتاب العربي للصف الخامس و3 من كتاب الرياضيات للصف الخامس", {
+    stage: "items",
+    customerName: second.customerName
+  });
+  assert.equal(third.customerName, "أحمد محمد");
+  assert.deepEqual(third.items, [
+    { quantity: 2, productQuery: "العربي للصف الخامس" },
+    { quantity: 3, productQuery: "الرياضيات للصف الخامس" }
+  ]);
+});
+
+test("accepts a customer-first invoice request using common Egyptian phrasing", () => {
+  const parsed = parseTotiInvoiceRequest("ممكن تجهزي فاتورة باسم الأستاذة أمل محسن، عدد 4 من كتاب العربي للصف الرابع");
+  assert.equal(parsed.customerName, "أمل محسن");
+  assert.deepEqual(parsed.items, [
+    { quantity: 4, productQuery: "العربي للصف الرابع" }
+  ]);
+});
+
+test("parses compact requests without an explicit فيها connector", () => {
+  const parsed = parseTotiInvoiceRequest("اعملي فاتورة باسم أحمد محمد 2 عربي و3 رياضيات");
+  assert.equal(parsed.customerName, "أحمد محمد");
+  assert.deepEqual(parsed.items, [
+    { quantity: 2, productQuery: "عربي" },
+    { quantity: 3, productQuery: "رياضيات" }
+  ]);
+});
+
 test("requires an unambiguous exact product match and checks stock", () => {
   const parsed = parseTotiInvoiceRequest("اعملي فاتورة باسم أحمد فيها عدد 3 من كتاب العربي للصف الخامس");
   const products = [
