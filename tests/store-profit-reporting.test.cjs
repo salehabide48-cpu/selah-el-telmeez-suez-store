@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 
 const source = fs.readFileSync("admin.js", "utf8");
-const start = source.indexOf("function costPrice(");
+const start = source.indexOf("function salePrice(");
 const end = source.indexOf("\nfunction renderStats(", start);
 assert.notEqual(start, -1, "costPrice helper must exist");
 assert.notEqual(end, -1, "profit summary must precede renderStats");
