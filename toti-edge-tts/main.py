@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 VOICE = "ar-EG-SalmaNeural"
 HODA_VOICE = "ar-EG-Hoda:DragonLatestNeural"
+LAYLA_VOICE = "ar-LB-LaylaNeural"
 MAX_TEXT_LENGTH = 1200
 EXPECTED_API_KEY = os.environ.get("TTS_API_KEY", "")
 SAMPLE_TEXT = "أهلاً وسهلاً يا صالح، أنا توتي، مساعدتك في متجر سلاح التلميذ. أنا معاكي خطوة بخطوة، ونخلّي شغلنا منظم وسهل."
@@ -51,7 +52,7 @@ async def stream_speech(text: str, voice: str) -> AsyncIterator[bytes]:
 
 @app.get("/health")
 async def health():
-    return {"ok": True, "voice": VOICE, "hoda_check": "/hoda-check"}
+    return {"ok": True, "voice": VOICE, "hoda_check": "/hoda-check", "layla_check": "/layla-check"}
 
 
 @app.get("/hoda-check")
@@ -78,6 +79,36 @@ async def sample_mp3():
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
             "Content-Disposition": 'inline; filename="toti-salma-sample.mp3"',
+        },
+    )
+
+
+
+@app.get("/layla-check")
+async def layla_check():
+    try:
+        available = await voice_is_available(LAYLA_VOICE)
+    except Exception:
+        return {"ok": False, "voice": LAYLA_VOICE, "supported_by_edge_tts": False, "reason": "Could not verify the Edge TTS voice catalogue"}
+    return {
+        "ok": True,
+        "voice": LAYLA_VOICE,
+        "supported_by_edge_tts": available,
+        "sample_url": "/layla-sample.mp3" if available else None,
+    }
+
+
+@app.get("/layla-sample.mp3")
+async def layla_sample_mp3():
+    if not await voice_is_available(LAYLA_VOICE):
+        raise HTTPException(status_code=404, detail="This Layla voice is not available through the Edge TTS service.")
+    return StreamingResponse(
+        stream_speech(SAMPLE_TEXT, LAYLA_VOICE),
+        media_type="audio/mpeg",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": 'inline; filename="toti-layla-sample.mp3"',
         },
     )
 
