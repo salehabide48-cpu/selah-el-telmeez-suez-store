@@ -44,15 +44,14 @@ function testInvoiceOutstandingBalances() {
     { id: "electronic", total: 200, cash_received_total: 0 },
     { id: "unpaid", total: 75, cash_received_total: 0 }
   ];
-  const receipts = [
-    { order_id: "cash", entry_type: "refund", payment_method: "cod", amount: 10, status: "refunded" },
-    { order_id: "electronic", entry_type: "collection", payment_method: "instapay", amount: 50, status: "confirmed" },
-    { order_id: "electronic", entry_type: "collection", payment_method: "instapay", amount: 90, status: "pending_review" },
-    { order_id: "electronic", entry_type: "refund", payment_method: "instapay", amount: 20, status: "refunded" },
-    { order_id: "electronic", entry_type: "collection", payment_method: "cod", amount: 999, status: "confirmed" }
+  // Shape returned by store_payment_receipt_order_totals(): the database
+  // aggregates all confirmed electronic collections and completed refunds.
+  const receiptTotals = [
+    { order_id: "cash", electronic_collections: 0, refunds: 10 },
+    { order_id: "electronic", electronic_collections: 50, refunds: 20 }
   ];
 
-  const balances = sandbox.buildOrderOutstandingMap(orders, receipts);
+  const balances = sandbox.buildOrderOutstandingMap(orders, receiptTotals);
   assert.equal(balances.get("cash"), 90, "cash refund must reduce the net amount paid");
   assert.equal(balances.get("electronic"), 170, "pending claims and COD ledger rows must not be counted as electronic receipts");
   assert.equal(balances.get("unpaid"), 75);
