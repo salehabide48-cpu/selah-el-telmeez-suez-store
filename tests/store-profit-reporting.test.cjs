@@ -43,7 +43,8 @@ const incomplete = sandbox.buildStoreProfitSummary(
   [],
   new Map([[3, 0]])
 );
-assert.equal(incomplete.inventoryCost, null, "zero purchase cost must not create a misleading profit total");
+assert.equal(incomplete.inventoryCost, 0, "show only the recorded cost subtotal when a cost is missing");
+assert.equal(incomplete.inventoryCostComplete, false);
 assert.equal(incomplete.expectedProfit, null);
 assert.equal(incomplete.missingInventoryCosts, 1);
 
