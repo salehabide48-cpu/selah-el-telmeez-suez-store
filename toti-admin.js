@@ -836,7 +836,7 @@ async function handleTotiDirectiveCommand(question) {
     instruction, category, active: true
   });
   if (error) throw error;
-  return "اتحفظ التوجيه في ذاكرتي يا صالح. هارجع له في المحادثات الجاية، وتقدر تراجعه أو تلغيه وقت ما تحب.";
+  return "اتحفظ التوجيه في ذاكرتي. هارجع له في المحادثات الجاية، وتقدر تراجعه أو تلغيه وقت ما تحب.";
 }
 
 let pendingTotiInvoiceDraft = null;
@@ -1146,7 +1146,7 @@ geminiTestButton?.addEventListener("click", async () => {
 
     // أوقف أي تسجيل سابق، ثم اعرض ترحيب توتي وشغّله بصوت Gemini.
     stopListening();
-    const greeting = "أهلاً وسهلاً يا صالح، أنا توتي، مساعدتك في إدارة متجر سلاح التلميذ. جاهزة أساعدك.";
+    const greeting = "أهلاً يا حبيبي، أنا توتي مساعدتك في متجر سلاح التلميذ. عامل إيه النهارده؟";
     addMessage(greeting);
     speak(greeting);
 
