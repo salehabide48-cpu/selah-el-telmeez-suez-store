@@ -7,7 +7,7 @@ export function normalizeInvoiceText(value) {
     .replace(/ـ/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 export function parseTotiInvoiceRequest(question) {
-  const source = String(question ?? "").trim();
+  const source = String(question ?? "").replace(/[٠-٩۰-۹]/g, digit => String(DIGITS.indexOf(digit) % 10)).trim();
   if (!/(فاتوره|فاتورة)/.test(source) || !/(اعملي|اعمل|جهزي|جهز|انشئي|انشئ|حضري|حضر)/.test(source)) return null;
   const customerMatch = source.match(/(?:باسم|للأستاذ|للاستاذ|للعميل|للسيد)\s+(.+?)(?=\s+(?:فيها|بها|بعدد|عدد|وتكون|وتبقى)|[:،؛]|$)/i);
   if (!customerMatch) return { error: "اكتب اسم العميل بعد كلمة «باسم»، مثل: اعملي فاتورة باسم الأستاذ أحمد محمد، فيها عدد 10 من [اسم الكتاب]." };
