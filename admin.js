@@ -893,6 +893,41 @@ async function saveInventoryAlertThreshold() {
   const status = $("#inventoryAlertStatus");
   if (status) status.textContent = "تم حفظ حد التنبيه للكتاب المختار: " + threshold + " نسخة.";
 }
+async function loadSharedAdminCatalog() {
+  const { data, error } = await storeSupabase.from("Subjects")
+    .select("id,Name,Price,category,education,grade,OriginalPrice,DiscountRate,Stock,is_active,image,description,term")
+    .order("id", { ascending: true });
+  if (error) throw error;
+  const existingById = new Map(state.products.map(product => [String(product.id), product]));
+  const products = (Array.isArray(data) ? data : [])
+    .filter(row => row.is_active !== false)
+    .map(row => {
+      const existing = existingById.get(String(row.id)) || {};
+      const originalPrice = Number(row.OriginalPrice ?? 0);
+      const price = Number(row.Price ?? 0);
+      return {
+        ...existing,
+        id: Number(row.id),
+        name: row.Name || existing.name || "",
+        stage: row.education || existing.stage || "",
+        subject: row.category || existing.subject || "",
+        grade: row.grade || existing.grade || "",
+        originalPrice,
+        discountRate: Number(row.DiscountRate ?? 0),
+        price,
+        customerPrice: price,
+        stock: Number(row.Stock ?? 0),
+        description: row.description || existing.description || "",
+        term: row.term || existing.term || "",
+        image: existing.image || row.image || ""
+      };
+    });
+  if (!products.length) throw new Error("لم تُرجع قاعدة البيانات أي كتب نشطة.");
+  state.products = applyPrimaryEnglishDiscount(products);
+  renderProducts();
+  return products.length;
+}
+
 async function initializeRemoteManagement() {
   addRemoteManagementPanel();
   try {
@@ -901,6 +936,9 @@ async function initializeRemoteManagement() {
     if (error) throw error;
     if (session) {
       await loadRemoteStoreData();
+      const sharedBookCount = await loadSharedAdminCatalog();
+      const bookStatus = $("#remoteAdminStatus");
+      if (bookStatus) bookStatus.textContent += ` قائمة الكتب المشتركة: ${sharedBookCount} كتابًا.`;
       initSalesTeachersAdmin();
       await loadAppCouponsAdmin();
       await loadStagePostersAdmin();
@@ -1780,10 +1818,30 @@ form.addEventListener("submit", async event => {
     return;
   }
 
+  if (!storeSupabase || !remoteAdminReady) {
+    alert("لا يمكن حفظ الكتاب قبل اكتمال اتصال الإدارة وقاعدة البيانات المشتركة.");
+    return;
+  }
+
+  const submitButton = event.submitter;
+  if (submitButton) submitButton.disabled = true;
   try {
     const imageFile = $("#image").files[0];
     const image = imageFile ? await imageAsDataUrl(imageFile) : product.image;
     const discountedPrice = Number((originalPrice * (1 - discount / 100)).toFixed(2));
+    const { data: savedResult, error: saveError } = await storeSupabase.rpc("save_store_product_admin_v2", {
+      p_product_id: Number(product.id),
+      p_education: $("#stage").value,
+      p_category: $("#subject").value.trim(),
+      p_grade: $("#grade").value.trim(),
+      p_original_price: originalPrice,
+      p_discount_rate: discount / 100,
+      p_stock: stock,
+      p_cost_price: costPrice
+    });
+    if (saveError) throw saveError;
+    if (savedResult?.saved !== true) throw new Error("لم تؤكد قاعدة البيانات حفظ بيانات الكتاب.");
+
     Object.assign(product, {
       stage: $("#stage").value,
       subject: $("#subject").value.trim(),
@@ -1796,14 +1854,17 @@ form.addEventListener("submit", async event => {
       stock,
       ...(image ? { image } : {})
     });
-    if (saveState()) {
-      renderProducts();
-      resetForm();
-      alert("تم حفظ بيانات الكتاب في هذا المتصفح.");
-    }
+    const localSaved = saveState();
+    renderProducts();
+    resetForm();
+    alert(localSaved
+      ? "تم حفظ بيانات الكتاب على قاعدة البيانات المشتركة، وأصبحت متاحة لواجهة العملاء."
+      : "تم حفظ بيانات الكتاب على قاعدة البيانات المشتركة، لكن تعذر تحديث النسخة المحلية لهذا المتصفح.");
   } catch (error) {
-    console.error("تعذر حفظ صورة الكتاب:", error);
-    alert(error.message || "تعذر حفظ الصورة.");
+    console.error("تعذر حفظ بيانات الكتاب على قاعدة البيانات المشتركة:", error);
+    alert(error.message || "تعذر حفظ بيانات الكتاب. لم يتم اعتماد التعديل محليًا.");
+  } finally {
+    if (submitButton) submitButton.disabled = false;
   }
 });
 
