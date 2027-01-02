@@ -783,18 +783,15 @@ async function fetchAllSupabaseRows(query, pageSize = 500) {
   }
 }
 
-function buildOrderOutstandingMap(orders, receipts) {
+function buildOrderOutstandingMap(orders, receiptTotals) {
   const payments = new Map();
-  for (const receipt of receipts || []) {
-    if (receipt.status !== "confirmed" && receipt.status !== "refunded") continue;
-    const totals = payments.get(receipt.order_id) || { electronic: 0, refunds: 0 };
-    if (receipt.entry_type === "collection" && receipt.status === "confirmed" &&
-        ["instapay", "vodafone"].includes(receipt.payment_method)) {
-      totals.electronic += Number(receipt.amount) || 0;
-    } else if (receipt.entry_type === "refund" && receipt.status === "refunded") {
-      totals.refunds += Number(receipt.amount) || 0;
-    }
-    payments.set(receipt.order_id, totals);
+  for (const row of receiptTotals || []) {
+    const orderId = row.order_id;
+    if (!orderId) continue;
+    payments.set(orderId, {
+      electronic: Math.max(0, Number(row.electronic_collections) || 0),
+      refunds: Math.max(0, Number(row.refunds) || 0)
+    });
   }
   return new Map((orders || []).map(order => {
     const totals = payments.get(order.id) || { electronic: 0, refunds: 0 };
@@ -896,16 +893,22 @@ async function loadFinanceLedger() {
   const status=$("#financeLedgerStatus"), table=$("#financeReceiptsTable"), select=$("#financeOrderSelect");
   if(!storeSupabase || !table) return;
   try {
-    const [summaryResult, receipts] = await Promise.all([
+    const [summaryResult, totalsResult, receiptsResult] = await Promise.all([
       storeSupabase.rpc("store_payment_ledger_summary"),
-      fetchAllSupabaseRows(storeSupabase.from("store_payment_receipts")
+      storeSupabase.rpc("store_payment_receipt_order_totals"),
+      storeSupabase.from("store_payment_receipts")
         .select("id,order_id,entry_type,payment_method,amount,status,transaction_reference,proof_url,note,created_at,confirmed_at,original_receipt_id")
-        .order("created_at", { ascending: false }))
+        .order("created_at", { ascending: false })
+        .limit(100)
     ]);
     if(summaryResult.error) throw summaryResult.error;
+    if(totalsResult.error) throw totalsResult.error;
+    if(receiptsResult.error) throw receiptsResult.error;
+    const receipts = Array.isArray(receiptsResult.data) ? receiptsResult.data : [];
+    const receiptTotals = Array.isArray(totalsResult.data) ? totalsResult.data : [];
     const deliveredOrders = window.__storeDeliveredOrders || [];
     window.__storeFinanceReceipts = receipts;
-    window.__storeOrderOutstanding = buildOrderOutstandingMap(deliveredOrders, receipts);
+    window.__storeOrderOutstanding = buildOrderOutstandingMap(deliveredOrders, receiptTotals);
     const summary=summaryResult.data || {};
     const set=(id,value)=>{const node=$(id);if(node)node.textContent=formatPrice(Number(value)||0);};
     set("#financeDeliveredTotal",summary.delivered_invoice_total);
@@ -966,7 +969,7 @@ async function loadFinanceLedger() {
     if(!table.childElementCount){
       const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.textContent="لا توجد عمليات تحصيل مسجلة حتى الآن.";tr.append(td);table.append(tr);
     }
-    if(status)status.textContent="تم تحديث دفتر التحصيل. العمليات المعروضة: "+(receipts.length)+".";
+    if(status)status.textContent="تم تحديث دفتر التحصيل. أحدث العمليات المعروضة: "+(receipts.length)+" من 100 كحد أقصى.";
   } catch(error) {
     console.error("Finance ledger load error:",error);
     if(status)status.textContent="تعذر تحميل دفتر التحصيل. تأكد من تطبيق ترحيل دفتر التحصيل على بيئة الاختبار أولًا.";
