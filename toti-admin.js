@@ -79,38 +79,13 @@ async function isAuthorizedAdmin() {
 }
 const TOTI_VOICE = "ar-SY-AmanyNeural";
 const VOICE_STATUS_IDLE = "صوت توتي: أماني السورية.";
-const VOICE_QUOTA_STORAGE_KEY = "totiGeminiVoiceQuotaBlock";
-const utcVoicePeriod = scope => {
-  const day = new Date().toISOString().slice(0, 10);
-  return scope === "month" ? day.slice(0, 7) : day;
-};
-let voiceQuotaBlock = null;
-try {
-  const savedBlock = JSON.parse(localStorage.getItem(VOICE_QUOTA_STORAGE_KEY) || "null");
-  if (savedBlock && ["day", "month"].includes(savedBlock.scope)
-      && savedBlock.period === utcVoicePeriod(savedBlock.scope)) {
-    voiceQuotaBlock = savedBlock;
-  } else if (savedBlock) {
-    localStorage.removeItem(VOICE_QUOTA_STORAGE_KEY);
-  }
-} catch (_) {}
-let voiceQuotaNoticeTimer = null;
-function showVoiceQuotaNotice(scope) {
-  sayStatus("وصل صوت توتي للحد المتاح حاليًا. الردود النصية مستمرة.");
-  if (voiceQuotaNoticeTimer !== null) clearTimeout(voiceQuotaNoticeTimer);
-  voiceQuotaNoticeTimer = setTimeout(() => {
-    sayStatus(VOICE_STATUS_IDLE);
-    voiceQuotaNoticeTimer = null;
-  }, 8000);
-  const block = { scope, period: utcVoicePeriod(scope) };
-  voiceQuotaBlock = block;
-  try { localStorage.setItem(VOICE_QUOTA_STORAGE_KEY, JSON.stringify(block)); } catch (_) {}
-}
-const norhanVoiceButton = $("#aiAssistantVoiceNorhan");
-norhanVoiceButton?.setAttribute("aria-pressed", "true");
+const amanyVoiceButton = $("#aiAssistantVoiceAmany");
+amanyVoiceButton?.setAttribute("aria-pressed", "true");
 sayStatus(VOICE_STATUS_IDLE);
 let remoteTotiAudioSource = null;
 let remoteTotiAudioContext = null;
+let remoteTotiAudioElement = null;
+let remoteTotiAudioObjectUrl = null;
 let totiAudioUnlockPromise = null;
 let remoteTotiAbortController = null;
 let speechGeneration = 0;
@@ -136,6 +111,14 @@ function prepareTotiAudioPlayback() {
 }
 window.addEventListener("toti:prepare-speech", prepareTotiAudioPlayback);
 
+function releaseTotiAudioElement(audio, objectUrl) {
+  if (remoteTotiAudioElement === audio) remoteTotiAudioElement = null;
+  if (remoteTotiAudioObjectUrl === objectUrl) remoteTotiAudioObjectUrl = null;
+  try { audio.pause(); } catch (_) {}
+  try { audio.removeAttribute("src"); audio.load(); } catch (_) {}
+  if (objectUrl) URL.revokeObjectURL(objectUrl);
+}
+
 function stopTotiSpeech() {
   // Invalidate every pending fetch/decode/play continuation before stopping media.
   speechGeneration += 1;
@@ -150,30 +133,25 @@ function stopTotiSpeech() {
     try { source.stop(); } catch (_) {}
     try { source.disconnect(); } catch (_) {}
   }
+  if (remoteTotiAudioElement) {
+    const audio = remoteTotiAudioElement;
+    const objectUrl = remoteTotiAudioObjectUrl;
+    releaseTotiAudioElement(audio, objectUrl);
+  }
   speaking = false;
 }
 
-async function playTotiAudioStream(response, generation) {
-  const serverTiming = response.headers.get("Server-Timing") || "";
-  const timingNote = serverTiming ? " (زمن تجهيز الصوت: " + serverTiming + ")" : "";
-  sayStatus("وصل رد توتي. جاري استلام صوت أماني…" + timingNote);
-  const downloadStartedAt = performance.now();
-  const blob = await response.blob();
-  const downloadMs = Math.round(performance.now() - downloadStartedAt);
-  if (generation !== speechGeneration) return;
-  if (!blob.size) throw new Error("لم يصل ملف صوت توتي كاملًا.");
-
+async function playDecodedTotiAudio(blob, generation) {
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   if (!AudioContextClass) throw new Error("المتصفح لا يدعم تشغيل الصوت المطلوب.");
   if (!remoteTotiAudioContext) remoteTotiAudioContext = new AudioContextClass();
   if (remoteTotiAudioContext.state !== "running") {
     if (totiAudioUnlockPromise) await totiAudioUnlockPromise;
     if (remoteTotiAudioContext.state !== "running") {
-      throw new Error("المتصفح منع تشغيل الصوت التلقائي. اضغط زر أولويات اليوم مرة أخرى لتفعيل صوت توتي.");
+      throw new Error("المتصفح منع تشغيل الصوت. اضغط زر الترحيب مرة واحدة لتفعيل الصوت.");
     }
   }
-
-  sayStatus("اكتمل استلام ملف الصوت المصري (" + (blob.size / 1024).toFixed(1) + " كيلوبايت) خلال " + (downloadMs / 1000).toFixed(1) + " ثانية. جاري تجهيز الصوت…");
+  if (!blob.size) throw new Error("لم يصل ملف صوت توتي كاملًا.");
   const audioBuffer = await remoteTotiAudioContext.decodeAudioData(await blob.arrayBuffer());
   if (generation !== speechGeneration) return;
   const source = remoteTotiAudioContext.createBufferSource();
@@ -187,6 +165,114 @@ async function playTotiAudioStream(response, generation) {
   };
   sayStatus("توتي بتتكلم بصوت أماني السورية… اضغط التسجيل لمقاطعتها والتحدث.");
   source.start();
+}
+
+function waitForSourceBufferIdle(sourceBuffer) {
+  if (!sourceBuffer.updating) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    sourceBuffer.addEventListener("updateend", resolve, { once: true });
+    sourceBuffer.addEventListener("error", () => reject(new Error("تعذر تجهيز جزء من صوت أماني.")), { once: true });
+  });
+}
+
+async function appendTotiAudioChunk(sourceBuffer, chunk) {
+  await waitForSourceBufferIdle(sourceBuffer);
+  await new Promise((resolve, reject) => {
+    sourceBuffer.addEventListener("updateend", resolve, { once: true });
+    sourceBuffer.addEventListener("error", () => reject(new Error("تعذر استقبال تدفق صوت أماني.")), { once: true });
+    try { sourceBuffer.appendBuffer(chunk); }
+    catch (error) { reject(error); }
+  });
+}
+
+async function playTotiAudioStream(response, generation) {
+  sayStatus("توتي استلمت الرد. جاري بدء صوت أماني…");
+  const supportsMpegStreaming = window.MediaSource
+    && typeof window.MediaSource.isTypeSupported === "function"
+    && window.MediaSource.isTypeSupported("audio/mpeg")
+    && response.body
+    && typeof response.body.getReader === "function";
+
+  if (supportsMpegStreaming) {
+    const chunks = [];
+    let reader = null;
+    let mediaSource = null;
+    let audio = null;
+    let objectUrl = null;
+    try {
+      mediaSource = new MediaSource();
+      audio = new Audio();
+      audio.preload = "auto";
+      audio.playsInline = true;
+      objectUrl = URL.createObjectURL(mediaSource);
+      remoteTotiAudioElement = audio;
+      remoteTotiAudioObjectUrl = objectUrl;
+      audio.src = objectUrl;
+      await new Promise((resolve, reject) => {
+        if (mediaSource.readyState === "open") return resolve();
+        mediaSource.addEventListener("sourceopen", resolve, { once: true });
+        mediaSource.addEventListener("error", () => reject(new Error("تعذر فتح تدفق صوت أماني.")), { once: true });
+      });
+      const sourceBuffer = mediaSource.addSourceBuffer("audio/mpeg");
+      reader = response.body.getReader();
+      let playbackStarted = false;
+      let playbackError = null;
+      let playPromise = null;
+      audio.addEventListener("ended", () => {
+        releaseTotiAudioElement(audio, objectUrl);
+        if (generation === speechGeneration) speaking = false;
+      }, { once: true });
+      audio.addEventListener("error", () => {
+        releaseTotiAudioElement(audio, objectUrl);
+        if (generation === speechGeneration) speaking = false;
+      }, { once: true });
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (generation !== speechGeneration) {
+          await reader.cancel().catch(() => {});
+          return;
+        }
+        chunks.push(value);
+        await appendTotiAudioChunk(sourceBuffer, value);
+        if (!playPromise) {
+          sayStatus("وصل أول جزء من صوت أماني؛ ببدأ التشغيل الآن…");
+          playPromise = audio.play().then(() => {
+            playbackStarted = true;
+            sayStatus("توتي بتتكلم بصوت أماني السورية… اضغط التسجيل لمقاطعتها والتحدث.");
+          }).catch(error => { playbackError = error; });
+        }
+      }
+      await waitForSourceBufferIdle(sourceBuffer);
+      if (mediaSource.readyState === "open") mediaSource.endOfStream();
+      if (playPromise) await playPromise;
+      if (playbackStarted && generation === speechGeneration) return;
+      throw playbackError || new Error("لم يبدأ تشغيل تدفق صوت أماني.");
+    } catch (streamError) {
+      if (reader) {
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            chunks.push(value);
+          }
+        } catch (_) {}
+      }
+      if (audio && objectUrl) releaseTotiAudioElement(audio, objectUrl);
+      if (generation !== speechGeneration) return;
+      if (chunks.length) {
+        sayStatus("أكمل تجهيز الصوت بالطريقة الاحتياطية…");
+        return playDecodedTotiAudio(new Blob(chunks, { type: "audio/mpeg" }), generation);
+      }
+      throw streamError;
+    }
+  }
+
+  const blob = await response.blob();
+  if (generation !== speechGeneration) return;
+  sayStatus("جاري تشغيل صوت أماني…");
+  await playDecodedTotiAudio(blob, generation);
 }
 
 // A page or installed PWA may stay open across the UTC quota rollover.
@@ -235,18 +321,10 @@ async function speak(text) {
     if (generation !== speechGeneration) return;
     if (!response.ok) {
       const payload = await response.clone().json().catch(() => ({}));
-      if (response.status === 429 && payload?.quotaCheck === "limit_reached") {
-        const spokenLength = String(text).slice(0, 1000).length;
-        const scope = Number.isFinite(payload.dailyUsed) && payload.dailyUsed + spokenLength > 5000
-          ? "day" : "month";
-        speaking = false;
-        showVoiceQuotaNotice(scope);
-        return;
-      }
       const detail = typeof payload?.error === "string"
         ? payload.error
         : response.status === 429
-          ? "خدمة صوت أماني غير متاحة مؤقتًا. حاول لاحقًا."
+          ? "خدمة صوت أماني مشغولة مؤقتًا. سأحاول مرة أخرى عند طلبك."
           : "تعذر توليد صوت توتي من أماني.";
       throw new Error(detail);
     }
@@ -255,7 +333,7 @@ async function speak(text) {
     if (generation !== speechGeneration || error?.name === "AbortError") return;
     speaking = false;
     const detail = error?.name === "TimeoutError"
-      ? "انتهت مهلة انتظار صوت أماني بعد 45 ثانية."
+      ? "استغرق تجهيز صوت أماني وقتًا أطول من المتوقع؛ حاول مرة أخرى."
       : (error?.message || "تعذر تشغيل صوت توتي من أماني.");
     sayStatus(detail + " لم يتم تشغيل أي صوت بديل.");
   } finally {
@@ -965,7 +1043,7 @@ async function startListening() {
   }
 }
 
-const TOTI_GREETING = "يا مساء الخير يا صالح! نورتني يا صاحبي. أنا معاكي، قولّي نبدأ بإيه؟ هراجع لك بيانات المتجر ونمشي في الشغل سوا خطوة خطوة.";
+const TOTI_GREETING = "أهلاً يا حبيبي، أنا توتي مساعدتك في متجر سلاح التلميذ. عامل إيه النهارده؟";
 let totiGreetingShown = false;
 let teacherDebtReminderChecked = false;
 window.addEventListener("toti:admin-ready", () => {
