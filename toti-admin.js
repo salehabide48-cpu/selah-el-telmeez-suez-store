@@ -79,7 +79,7 @@ async function isAuthorizedAdmin() {
 }
 const NORHAN_VOICE = "norhan";
 const VOICE_STATUS_IDLE = "صوت توتي: Gemini المصري.";
-const VOICE_QUOTA_STORAGE_KEY = "totiVoiceQuotaBlock";
+const VOICE_QUOTA_STORAGE_KEY = "totiGeminiVoiceQuotaBlock";
 const utcVoicePeriod = scope => {
   const day = new Date().toISOString().slice(0, 10);
   return scope === "month" ? day.slice(0, 7) : day;
