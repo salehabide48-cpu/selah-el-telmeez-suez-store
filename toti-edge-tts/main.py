@@ -1,5 +1,6 @@
 import hmac
 import os
+import httpx
 from typing import AsyncIterator
 
 import edge_tts
@@ -8,13 +9,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-VOICE = "ar-EG-SalmaNeural"
+VOICE = "ar-SY-AmanyNeural"
 HODA_VOICE = "ar-EG-Hoda:DragonLatestNeural"
 LAYLA_VOICE = "ar-LB-LaylaNeural"
 SHAM_VOICE = "ar-SY-ShamNeural"
 AMANY_VOICE = "ar-SY-AmanyNeural"
 MAX_TEXT_LENGTH = 1200
 EXPECTED_API_KEY = os.environ.get("TTS_API_KEY", "")
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
+SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "")
 SAMPLE_TEXT = "أهلاً وسهلاً يا صالح، أنا توتي، مساعدتك في متجر سلاح التلميذ. أنا معاكي خطوة بخطوة، ونخلّي شغلنا منظم وسهل."
 
 app = FastAPI(title="Toti Edge TTS Test", docs_url=None, redoc_url=None)
@@ -32,12 +35,29 @@ class SpeechRequest(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_TEXT_LENGTH)
 
 
-def require_api_key(authorization: str | None) -> None:
-    if not EXPECTED_API_KEY:
-        raise HTTPException(status_code=503, detail="TTS service is not configured")
-    supplied = authorization.removeprefix("Bearer ").strip() if authorization else ""
-    if not authorization or not authorization.startswith("Bearer ") or not hmac.compare_digest(supplied, EXPECTED_API_KEY):
+async def require_admin_token(authorization: str | None) -> None:
+    if not SUPABASE_URL or not SUPABASE_ANON_KEY:
+        raise HTTPException(status_code=503, detail="Admin authentication is not configured")
+    if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Unauthorized")
+    headers = {"apikey": SUPABASE_ANON_KEY, "Authorization": authorization, "Content-Type": "application/json"}
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            user_response = await client.get(f"{SUPABASE_URL}/auth/v1/user", headers=headers)
+            if user_response.status_code != 200:
+                raise HTTPException(status_code=401, detail="Invalid admin session")
+            for rpc_name in ("is_store_admin", "has_store_admin_mfa"):
+                rpc_response = await client.post(
+                    f"{SUPABASE_URL}/rest/v1/rpc/{rpc_name}",
+                    headers=headers,
+                    json={},
+                )
+                if rpc_response.status_code != 200 or rpc_response.json() is not True:
+                    raise HTTPException(status_code=403, detail="Admin or device verification required")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Could not verify admin session") from exc
 
 
 async def voice_is_available(voice: str) -> bool:
@@ -190,17 +210,18 @@ async def amany_sample_mp3():
 
 @app.post("/tts")
 async def text_to_speech(payload: SpeechRequest, authorization: str | None = Header(default=None)):
-    require_api_key(authorization)
+    await require_admin_token(authorization)
     text = payload.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="Text is empty")
 
     return StreamingResponse(
-        stream_speech(text, VOICE),
+        stream_speech(text, AMANY_VOICE),
         media_type="audio/mpeg",
         headers={
-            "Cache-Control": "no-store",
+            "Cache-Control": "no-store, no-transform",
             "X-Content-Type-Options": "nosniff",
-            "Content-Disposition": 'inline; filename="toti-test.mp3"',
+            "X-Toti-Voice": AMANY_VOICE,
+            "Content-Disposition": 'inline; filename="toti-amany.mp3"',
         },
     )
