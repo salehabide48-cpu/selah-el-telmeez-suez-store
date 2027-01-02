@@ -64,6 +64,7 @@ assert.match(chatSource, /store_inventory_alert_thresholds/);
 assert.match(chatSource, /low_stock_books/);
 assert.match(migration, /has_store_admin_mfa/);
 assert.match(migration, /enable row level security/i);
+// Regression coverage: safe public summary may speak; sensitive records must remain screen-only.
 const safeDailySpeech = "ملخص المستهدف العام. المستهدف: ٤٬٩٥٠ نسخة. النسخ المسجلة في ملخص الطلبات: ١٩٥. المتبقي حسابيًا: ٤٬٧٥٥ نسخة. تنبيه: قيمة الطلبات ليست تحصيلًا نقديًا.";
 assert.equal(isPrivateSpeechText(safeDailySpeech), false, "The safe daily target summary must not be blocked by the word حسابيًا.");
 assert.equal(isPrivateSpeechText("مديونية المدرس المتبقية"), true, "Teacher debt details must stay silent.");
