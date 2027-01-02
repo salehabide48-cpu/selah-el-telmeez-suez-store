@@ -75,19 +75,48 @@ function formatPrice(value) {
   return `${(Number(value) || 0).toFixed(2).replace(/\.00$/, "")} ج.م`;
 }
 
+// Discount and stock values are authoritative in Supabase; do not hard-code
+// a special English discount here because the manager can edit every book's rate.
 function applyPrimaryEnglishDiscount(products) {
-  return (Array.isArray(products) ? products : []).map(product => {
-    const stage = String(product?.stage || "").trim().toLocaleLowerCase("ar");
-    const subject = String(product?.subject || "").trim();
-    const name = String(product?.name || "").trim();
-    const isPrimary = ["ابتدائي", "ابتدائى", "primary"].includes(stage);
-    const isEnglish = /^(?:اللغة\s*)?(?:إنجليزي|انجليزي|إنجليزية|انجليزية|english)$/i.test(subject) ||
-      /(?:إنجليزي|انجليزي|إنجليزية|انجليزية|انجليزيه|انجليزية)/i.test(name);
-    const originalPrice = Number(product?.originalPrice);
-    if (!isPrimary || !isEnglish || !Number.isFinite(originalPrice) || originalPrice <= 0) return product;
-    const discountedPrice = Number((originalPrice * 0.7).toFixed(2));
-    return { ...product, discountRate: 0.3, price: discountedPrice, customerPrice: discountedPrice };
-  });
+  return Array.isArray(products) ? products : [];
+}
+
+function mapSharedSubjectRow(row, previousProducts, costByProductId) {
+  const previous = previousProducts.find(product => String(product.id) === String(row.id)) || {};
+  const price = Number(row.Price) || 0;
+  const id = Number(row.id);
+  const cost = costByProductId.get(String(row.id));
+  return {
+    ...previous,
+    id,
+    name: row.Name || previous.name || "",
+    stage: row.education || previous.stage || "",
+    subject: row.category || previous.subject || "",
+    grade: row.grade || previous.grade || "",
+    originalPrice: Number(row.OriginalPrice ?? price),
+    discountRate: Number(row.DiscountRate) || 0,
+    price,
+    customerPrice: price,
+    stock: Number(row.Stock ?? row.stock) || 0,
+    ...(cost !== undefined ? { costPrice: Number(cost) } : {})
+  };
+}
+
+async function loadSharedProductCatalog() {
+  if (!storeSupabase) throw new Error("اتصال قاعدة بيانات المتجر غير متاح.");
+  const { data, error } = await storeSupabase.from("Subjects")
+    .select("id,Name,Price,category,education,grade,OriginalPrice,DiscountRate,Stock,stock,is_active")
+    .order("id", { ascending: true });
+  if (error) throw error;
+  const rows = (Array.isArray(data) ? data : []).filter(row => row.is_active !== false);
+  if (!rows.length) throw new Error("لم تصل قائمة الكتب المشتركة من Supabase.");
+
+  const { data: costRows, error: costError } = await storeSupabase.rpc("get_admin_product_costs");
+  if (costError) throw costError;
+  const costByProductId = new Map((costRows || []).map(row => [String(row.product_id), row.cost_price]));
+  const previousProducts = state.products;
+  state.products = rows.map(row => mapSharedSubjectRow(row, previousProducts, costByProductId));
+  return state.products;
 }
 
 function salePrice(product) {
@@ -901,6 +930,8 @@ async function initializeRemoteManagement() {
     if (error) throw error;
     if (session) {
       await loadRemoteStoreData();
+      await loadSharedProductCatalog();
+      renderProducts();
       initSalesTeachersAdmin();
       await loadAppCouponsAdmin();
       await loadStagePostersAdmin();
@@ -1781,29 +1812,46 @@ form.addEventListener("submit", async event => {
   }
 
   try {
+    if (!storeSupabase || !remoteAdminReady) {
+      throw new Error("يلزم اتصال لوحة الإدارة بقاعدة البيانات بعد التحقق بالبصمة قبل حفظ تعديلات الكتب.");
+    }
     const imageFile = $("#image").files[0];
     const image = imageFile ? await imageAsDataUrl(imageFile) : product.image;
-    const discountedPrice = Number((originalPrice * (1 - discount / 100)).toFixed(2));
+    const education = $("#stage").value;
+    const category = $("#subject").value.trim();
+    const grade = $("#grade").value.trim();
+    const { error: saveError } = await storeSupabase.rpc("save_store_product_admin_v2", {
+      p_product_id: Number(product.id),
+      p_education: education,
+      p_category: category,
+      p_grade: grade,
+      p_original_price: originalPrice,
+      p_discount_rate: discount / 100,
+      p_stock: stock,
+      p_cost_price: costPrice
+    });
+    if (saveError) throw saveError;
+
     Object.assign(product, {
-      stage: $("#stage").value,
-      subject: $("#subject").value.trim(),
-      grade: $("#grade").value.trim(),
+      stage: education,
+      subject: category,
+      grade,
       originalPrice,
       discountRate: discount / 100,
-      price: discountedPrice,
-      customerPrice: discountedPrice,
+      price: Number((originalPrice * (1 - discount / 100)).toFixed(2)),
+      customerPrice: Number((originalPrice * (1 - discount / 100)).toFixed(2)),
       costPrice,
       stock,
       ...(image ? { image } : {})
     });
-    if (saveState()) {
-      renderProducts();
-      resetForm();
-      alert("تم حفظ بيانات الكتاب في هذا المتصفح.");
-    }
+    saveState();
+    await loadSharedProductCatalog();
+    renderProducts();
+    resetForm();
+    alert("تم حفظ بيانات الكتاب في قاعدة البيانات المشتركة. ستظهر التعديلات للعملاء بعد تحديث الصفحة.");
   } catch (error) {
-    console.error("تعذر حفظ صورة الكتاب:", error);
-    alert(error.message || "تعذر حفظ الصورة.");
+    console.error("تعذر حفظ بيانات الكتاب في قاعدة البيانات المشتركة:", error);
+    alert(error.message || "تعذر حفظ بيانات الكتاب. لم يتم اعتماد التعديل محليًا.");
   }
 });
 
