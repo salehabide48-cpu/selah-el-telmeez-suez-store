@@ -29,6 +29,7 @@ const form = $("#productForm");
 let storeSupabase = null;
 let supabasePublishableKey = "";
 let remoteAdminReady = false;
+let productCatalogReady = false;
 let adminInitialized = false;
 let knownSurveyComplaintIds = null;
 let surveyComplaintPollTimer = null;
@@ -116,6 +117,7 @@ async function loadSharedProductCatalog() {
   const costByProductId = new Map((costRows || []).map(row => [String(row.product_id), row.cost_price]));
   const previousProducts = state.products;
   state.products = rows.map(row => mapSharedSubjectRow(row, previousProducts, costByProductId));
+  productCatalogReady = true;
   return state.products;
 }
 
@@ -932,6 +934,7 @@ async function initializeRemoteManagement() {
       await loadRemoteStoreData();
       await loadSharedProductCatalog();
       renderProducts();
+      renderStats();
       initSalesTeachersAdmin();
       await loadAppCouponsAdmin();
       await loadStagePostersAdmin();
@@ -1812,7 +1815,7 @@ form.addEventListener("submit", async event => {
   }
 
   try {
-    if (!storeSupabase || !remoteAdminReady) {
+    if (!storeSupabase || !remoteAdminReady || !productCatalogReady) {
       throw new Error("يلزم اتصال لوحة الإدارة بقاعدة البيانات بعد التحقق بالبصمة قبل حفظ تعديلات الكتب.");
     }
     const imageFile = $("#image").files[0];
