@@ -8,7 +8,6 @@ const SHIHAB_API_KEY = Deno.env.get("SHIHAB_API_KEY") || "";
 const WEB_ORIGIN = "https://salehabide48-cpu.github.io";
 const ALLOWED_VOICES = new Set(["eg-f3"]);
 const MAX_TEXT_CHARS = 1000;
-const SAFETY_RESERVE_USD = 0.01;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": WEB_ORIGIN,
@@ -100,13 +99,25 @@ Deno.serve(async (req: Request) => {
       return json({ error: "تعذر التحقق من رصيد Shihab. لم يتم تشغيل أي صوت بديل." }, 503);
     }
     const balance = await balanceResponse.json().catch(() => ({}));
-    const balanceUsd = Number(balance.balance_usd);
-    if (!Number.isFinite(balanceUsd)) return json({ error: "تعذر قراءة رصيد Shihab. لم يتم تشغيل أي صوت بديل." }, 503);
-
-    const estimatedCost = text.length * 0.00003;
-    if (balanceUsd < estimatedCost + SAFETY_RESERVE_USD) {
-      return json({ error: "رصيد Shihab غير كافٍ لهذا الرد. لم يتم توليد الصوت أو التحويل إلى خدمة أخرى." }, 402);
+    // Shihab's current plans use credits, not the legacy dollar balance.
+    // Toti is intentionally restricted to the Free plan: never spend legacy
+    // dollar balances, paid-plan credits, or trigger a top-up.
+    const shihabPlan = typeof balance.plan === "string" ? balance.plan.toLowerCase() : "";
+    const freeCredits = Number(balance.credits);
+    if (shihabPlan !== "free" || !Number.isFinite(freeCredits)) {
+      return json({
+        error: "لم يتم تأكيد أن حساب Shihab على الخطة المجانية. أوقفت توتي الصوت لحماية رصيدك؛ لن تستخدم أي رصيد مدفوع أو تشحن الحساب.",
+        freePlanOnly: true,
+      }, 402);
     }
+    if (freeCredits < text.length) {
+      return json({
+        error: "رصيد Shihab المجاني المتبقي لا يكفي لهذا الرد. لم يتم استخدام رصيد مدفوع أو شحن الحساب.",
+        freePlanOnly: true,
+        freeCreditsRemaining: Math.max(0, Math.floor(freeCredits)),
+      }, 402);
+    }
+    const estimatedCost = 0;
 
     // The private database guard has reserved this request within the 5,000/day and 100,000/month limits.
     const speechStartedAt = performance.now();
