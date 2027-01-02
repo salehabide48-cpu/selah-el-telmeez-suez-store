@@ -37,5 +37,5 @@ assert.match(ui, /decodeAudioData/);
 assert.match(ui, /voice: "eg-f3"/);
 assert.doesNotMatch(ui, /speechSynthesis|SpeechSynthesisUtterance/);
 const html = readFileSync(new URL("../admin.html", import.meta.url), "utf8");
-assert.match(html, /toti-admin\.js\?v=20270102-invoice-draft-v1/);
+assert.match(html, /toti-admin\.js\?v=20270102-voice-quota-invoice-v2/);
 console.log("Toti Android audio gesture unlock tests passed.");
