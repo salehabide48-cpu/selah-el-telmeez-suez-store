@@ -54,7 +54,6 @@ assert.match(adminSource, /has_store_admin_mfa/);
 assert.match(htmlSource, /inventoryAlertThresholdPanel/);
 assert.match(totiSource, /buildStorePeriodReport/);
 assert.match(totiSource, /filterLowStockBooks/);
-assert.match(totiSource, /toti:safe-report-ready/);
 assert.match(totiSource, /التقرير جاهز على الشاشة/);
 const reportSource = readFileSync(new URL("../toti-reports.js", import.meta.url), "utf8");
 assert.match(reportSource, /new CustomEvent\("toti:safe-report-ready"\)/);
