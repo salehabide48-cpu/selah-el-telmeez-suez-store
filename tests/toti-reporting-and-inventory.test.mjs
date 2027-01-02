@@ -58,7 +58,7 @@ assert.match(totiSource, /toti:safe-report-ready/);
 assert.match(totiSource, /التقرير جاهز على الشاشة/);
 const reportSource = readFileSync(new URL("../toti-reports.js", import.meta.url), "utf8");
 assert.match(reportSource, /new CustomEvent\("toti:safe-report-ready"\)/);
-assert.match(htmlSource, /toti-admin\.js\?v=20270102-safe-report-voice-v1/);
+assert.match(htmlSource, /toti-admin\.js\?v=20270102-safe-report-voice-v2/);
 assert.match(htmlSource, /toti-reports\.js\?v=20270102-safe-report-voice-v1/);
 assert.doesNotMatch("التقرير اليومي جاهز على الشاشة. راجع ملخص الإدارة والتفاصيل المكتوبة.", /(مدرس|مدرسة|مدرسين|مديون|فاتورة|عميل|شكوى|تليفون|هاتف|رقم|حساب)/i);
 assert.match(chatSource, /store_inventory_alert_thresholds/);
