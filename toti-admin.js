@@ -1,6 +1,7 @@
 import { storeSupabase, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./store-api.js?v=20261223-toti-audio-interrupt-v4";
 import { buildStorePeriodReport, filterLowStockBooks, stockThresholdFor } from "./toti-reporting.mjs";
 import { parseTotiInvoiceRequest, resolveTotiInvoiceItems, formatTotiInvoiceDraft } from "./toti-invoice-draft.mjs";
+import { isPrivateSpeechText } from "./toti-speech-privacy.mjs";
 
 const $ = (selector) => document.querySelector(selector);
 const toggle = $("#aiAssistantToggle");
@@ -279,8 +280,7 @@ async function speak(text) {
   if (!text) return;
   // Gemini Free Tier content may be used to improve Google's products.
   // Never send teacher/customer identifiers, debt/invoice/complaint details, or phone numbers to TTS.
-  const privateSpeech = /(مدرس|مدرسة|مدرسين|مديون|فاتورة|عميل|شكوى|تليفون|هاتف|رقم|حساب)/i.test(String(text))
-    || /[0-9٠-٩]{5,}/.test(String(text));
+  const privateSpeech = isPrivateSpeechText(text);
   if (privateSpeech) {
     sayStatus("توتي تعرض التفاصيل على الشاشة فقط حفاظًا على خصوصية البيانات.");
     return;
