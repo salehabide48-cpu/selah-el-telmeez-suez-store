@@ -335,8 +335,9 @@ window.addEventListener("toti:speak", event => {
 });
 
 // Reports may request only a generic spoken notice; detailed figures stay on screen.
-window.addEventListener("toti:safe-report-ready", () => {
-  speak("التقرير اليومي جاهز على الشاشة. راجع ملخص الإدارة والتفاصيل المكتوبة.");
+window.addEventListener("toti:safe-report-ready", event => {
+  const spokenSummary = typeof event.detail?.text === "string" ? event.detail.text.trim() : "";
+  speak(spokenSummary || "التقرير اليومي جاهز على الشاشة. راجع ملخص الإدارة والتفاصيل المكتوبة.");
 });
 
 window.addEventListener("toti:cash-reminder", event => {
