@@ -111,18 +111,22 @@ function reconcileSavedCatalog(canonicalProducts, savedProducts, savedCart) {
   }
 
   const canonicalByIdentity = new Map(canonical.map(product => [getCatalogIdentity(product), product]));
-  const cachedByIdentity = new Map();
+  const canonicalById = new Map(canonical.map(product => [String(product.id), product]));
+  const cachedByCanonicalId = new Map();
   const oldIdToCanonicalId = new Map();
   cached.forEach(product => {
     const key = getCatalogIdentity(product);
-    const match = canonicalByIdentity.get(key);
+    // Prefer the stable database ID so an admin edit to grade/subject/stage
+    // does not orphan a customer's existing cart line.
+    const match = (product.id != null ? canonicalById.get(String(product.id)) : null)
+      || canonicalByIdentity.get(key);
     if (!match) return;
-    cachedByIdentity.set(key, product);
+    cachedByCanonicalId.set(String(match.id), product);
     if (product.id != null) oldIdToCanonicalId.set(String(product.id), String(match.id));
   });
 
   const products = canonical.map(product => {
-    const cachedProduct = cachedByIdentity.get(getCatalogIdentity(product));
+    const cachedProduct = cachedByCanonicalId.get(String(product.id));
     if (!cachedProduct) return product;
     // Keep legacy cart identity mapping, but never let stale cached prices,
     // discount rates, or stock values override the current canonical catalog.
