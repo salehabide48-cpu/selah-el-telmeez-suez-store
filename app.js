@@ -111,23 +111,28 @@ function reconcileSavedCatalog(canonicalProducts, savedProducts, savedCart) {
   }
 
   const canonicalByIdentity = new Map(canonical.map(product => [getCatalogIdentity(product), product]));
-  const cachedByIdentity = new Map();
+  const canonicalById = new Map(canonical.map(product => [String(product.id), product]));
+  const cachedByCanonicalId = new Map();
   const oldIdToCanonicalId = new Map();
   cached.forEach(product => {
     const key = getCatalogIdentity(product);
-    const match = canonicalByIdentity.get(key);
+    // Prefer the stable database ID so an admin edit to grade/subject/stage
+    // does not orphan a customer's existing cart line.
+    const match = (product.id != null ? canonicalById.get(String(product.id)) : null)
+      || canonicalByIdentity.get(key);
     if (!match) return;
-    cachedByIdentity.set(key, product);
+    cachedByCanonicalId.set(String(match.id), product);
     if (product.id != null) oldIdToCanonicalId.set(String(product.id), String(match.id));
   });
 
   const products = canonical.map(product => {
-    const cachedProduct = cachedByIdentity.get(getCatalogIdentity(product));
+    const cachedProduct = cachedByCanonicalId.get(String(product.id));
     if (!cachedProduct) return product;
     // Keep legacy cart identity mapping, but never let stale cached prices,
     // discount rates, or stock values override the current canonical catalog.
+    const { costPrice: _privateCostPrice, cost: _legacyPrivateCost, ...customerSafeCachedProduct } = cachedProduct;
     return {
-      ...cachedProduct,
+      ...customerSafeCachedProduct,
       ...product
     };
   });
@@ -149,19 +154,38 @@ function reconcileSavedCatalog(canonicalProducts, savedProducts, savedCart) {
   return { products, cart, changed };
 }
 
+// Supabase owns the current discount rate for every book, including English primary.
 function applyPrimaryEnglishDiscount(products) {
-  return (Array.isArray(products) ? products : []).map(product => {
-    const stage = String(product?.stage || "").trim().toLocaleLowerCase("ar");
-    const subject = String(product?.subject || "").trim();
-    const name = String(product?.name || "").trim();
-    const isPrimary = ["ابتدائي", "ابتدائى", "primary"].includes(stage);
-    const isEnglish = /^(?:اللغة\s*)?(?:إنجليزي|انجليزي|إنجليزية|انجليزية|english)$/i.test(subject) ||
-      /(?:إنجليزي|انجليزي|إنجليزية|انجليزية|انجليزيه|انجليزية)/i.test(name);
-    const originalPrice = Number(product?.originalPrice);
-    if (!isPrimary || !isEnglish || !Number.isFinite(originalPrice) || originalPrice <= 0) return product;
-    const discountedPrice = Number((originalPrice * 0.7).toFixed(2));
-    return { ...product, discountRate: 0.3, price: discountedPrice, customerPrice: discountedPrice };
-  });
+  return Array.isArray(products) ? products : [];
+}
+
+function mapSharedSubjectRow(row, previousProducts = []) {
+  const previous = previousProducts.find(product => String(product.id) === String(row.id)) || {};
+  const price = Number(row.Price) || 0;
+  return {
+    ...previous,
+    id: Number(row.id),
+    name: row.Name || previous.name || "",
+    stage: row.education || previous.stage || "",
+    subject: row.category || previous.subject || "",
+    grade: row.grade || previous.grade || "",
+    originalPrice: Number(row.OriginalPrice ?? price),
+    discountRate: Number(row.DiscountRate) || 0,
+    price,
+    customerPrice: price,
+    stock: Number(row.Stock ?? row.stock) || 0
+  };
+}
+
+async function loadSharedProductRows(previousProducts = []) {
+  const { storeSupabase } = await import("./store-api.js");
+  const { data, error } = await storeSupabase.from("Subjects")
+    .select("id,Name,Price,category,education,grade,OriginalPrice,DiscountRate,Stock,stock,is_active")
+    .order("id", { ascending: true });
+  if (error) throw error;
+  const rows = (Array.isArray(data) ? data : []).filter(row => row.is_active !== false);
+  if (!rows.length) throw new Error("لم تصل قائمة الكتب المشتركة من قاعدة البيانات.");
+  return rows.map(row => mapSharedSubjectRow(row, previousProducts));
 }
 
 function getAvailableProducts() {
@@ -743,6 +767,14 @@ async function init() {
   } else {
     console.warn("تعذر تحميل الكوبونات؛ سيستمر عرض الكتب دونها.",
       couponsResult.status === "rejected" ? couponsResult.reason : "صيغة ملف الكوبونات غير صحيحة.");
+  }
+
+  // Read the live public catalog from Supabase. Keep the checked-in JSON only as
+  // a safe fallback when the shared catalog cannot be reached.
+  try {
+    baseProducts = await loadSharedProductRows(baseProducts);
+  } catch (error) {
+    console.warn("تعذر تحميل الكتالوج المشترك؛ سيتم استخدام بيانات البداية مؤقتًا:", error);
   }
 
   const savedProductsAreUsable = Array.isArray(saved?.products) &&
