@@ -6,6 +6,7 @@ const admin = readFileSync(new URL("../admin.js", import.meta.url), "utf8");
 const storefront = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 const edge = readFileSync(new URL("../supabase/functions/toti-voice/index.ts", import.meta.url), "utf8");
 const html = readFileSync(new URL("../admin.html", import.meta.url), "utf8");
+const catalogReadMigration = readFileSync(new URL("../supabase/migrations/20270102000200_public_subjects_catalog_read_access.sql", import.meta.url), "utf8");
 
 function orderedWithin(source, startToken, firstToken, secondToken) {
   const start = source.indexOf(startToken);
@@ -53,4 +54,6 @@ assert.ok(storefront.includes('from("Subjects")'));
 assert.ok(storefront.includes("loadSharedProductRows"));
 assert.doesNotMatch(admin, /originalPrice \* 0\.7/);
 assert.doesNotMatch(storefront, /originalPrice \* 0\.7/);
+assert.match(catalogReadMigration, /grant select on table public\."Subjects" to anon, authenticated/i);
+assert.match(catalogReadMigration, /using \(is_active is distinct from false\)/i);
 console.log("Toti restored audio gesture and quota tests passed.");
