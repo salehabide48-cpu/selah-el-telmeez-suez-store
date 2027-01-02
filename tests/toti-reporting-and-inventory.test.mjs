@@ -56,7 +56,7 @@ assert.match(totiSource, /buildStorePeriodReport/);
 assert.match(totiSource, /filterLowStockBooks/);
 assert.match(totiSource, /التقرير جاهز على الشاشة/);
 const reportSource = readFileSync(new URL("../toti-reports.js", import.meta.url), "utf8");
-assert.match(reportSource, /new CustomEvent\("toti:safe-report-ready"\)/);
+assert.match(reportSource, /new CustomEvent\("toti:safe-report-ready",\s*\{\s*detail:\s*\{\s*text:\s*report\.spokenText\s*\}\s*\}\)/);
 assert.match(htmlSource, /toti-admin\.js\?v=20270102-safe-report-voice-v2/);
 assert.match(htmlSource, /toti-reports\.js\?v=20270102-safe-report-voice-v1/);
 assert.doesNotMatch("التقرير اليومي جاهز على الشاشة. راجع ملخص الإدارة والتفاصيل المكتوبة.", /(مدرس|مدرسة|مدرسين|مديون|فاتورة|عميل|شكوى|تليفون|هاتف|رقم|حساب)/i);
