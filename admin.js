@@ -40,6 +40,43 @@ let inventoryAlertBooks = [];
 let inventoryAlertThresholds = new Map();
 let productCostById = new Map();
 
+const APPROVED_PRODUCT_PRICING = Object.freeze({
+  19:{originalPrice:185,discountRate:0.21,costPrice:1.16},
+  8:{originalPrice:185,discountRate:0.21,costPrice:1.16},
+  30:{originalPrice:195,discountRate:0.21,costPrice:1.16},
+  12:{originalPrice:220,discountRate:0.21,costPrice:1.16},
+  9:{originalPrice:220,discountRate:0.21,costPrice:1.16},
+  13:{originalPrice:220,discountRate:0.21,costPrice:1.16},
+  2:{originalPrice:175,discountRate:0.21,costPrice:1.16},
+  1:{originalPrice:175,discountRate:0.21,costPrice:1.16},
+  21:{originalPrice:185,discountRate:0.21,costPrice:1.16},
+  3:{originalPrice:195,discountRate:0.21,costPrice:1.16},
+  22:{originalPrice:195,discountRate:0.21,costPrice:1.16},
+  4:{originalPrice:195,discountRate:0.21,costPrice:1.16},
+  20:{originalPrice:160,discountRate:0.30,costPrice:5.60},
+  11:{originalPrice:175,discountRate:0.30,costPrice:5.60},
+  5:{originalPrice:180,discountRate:0.30,costPrice:5.60},
+  25:{originalPrice:185,discountRate:0.30,costPrice:5.60},
+  16:{originalPrice:190,discountRate:0.30,costPrice:5.60},
+  17:{originalPrice:195,discountRate:0.30,costPrice:5.60},
+  26:{originalPrice:175,discountRate:0.21,costPrice:1.16},
+  15:{originalPrice:175,discountRate:0.21,costPrice:1.16},
+  32:{originalPrice:175,discountRate:0.21,costPrice:1.16},
+  29:{originalPrice:190,discountRate:0.21,costPrice:1.16},
+  6:{originalPrice:185,discountRate:0.21,costPrice:1.16},
+  14:{originalPrice:185,discountRate:0.21,costPrice:1.16},
+  31:{originalPrice:215,discountRate:0.24,costPrice:2.05},
+  24:{originalPrice:210,discountRate:0.24,costPrice:2.05},
+  18:{originalPrice:200,discountRate:0.24,costPrice:2.05},
+  28:{originalPrice:175,discountRate:0.24,costPrice:2.05},
+  10:{originalPrice:180,discountRate:0.24,costPrice:2.05},
+  23:{originalPrice:175,discountRate:0.24,costPrice:2.05},
+  27:{originalPrice:175,discountRate:0.24,costPrice:2.05},
+  7:{originalPrice:185,discountRate:0.24,costPrice:2.05},
+  33:{originalPrice:175,discountRate:0.24,costPrice:2.05}
+});
+
+
 function readSavedState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
@@ -987,28 +1024,21 @@ async function loadSharedAdminCatalog() {
   if (costsResult.error) throw costsResult.error;
   const data = catalogResult.data;
   productCostById = new Map((costsResult.data || []).map(row => [Number(row.product_id), Number(row.cost_price)]));
-  const existingById = new Map(state.products.map(product => [String(product.id), product]));
   let pendingPriceEdits = 0;
+  const existingById = new Map(state.products.map(product => [String(product.id), product]));
   const products = (Array.isArray(data) ? data : [])
     .filter(row => row.is_active !== false)
     .map(row => {
       const existing = existingById.get(String(row.id)) || {};
-      const remoteOriginalPrice = Number(row.OriginalPrice ?? 0);
-      const remoteDiscountRate = Number(row.DiscountRate ?? 0);
-      const remotePrice = Number(row.Price ?? 0);
-      const localOriginalPrice = Number(existing.originalPrice);
-      const localDiscountRate = Number(existing.discountRate);
-      const hasPendingPriceEdit = existing.originalPrice != null &&
-        existing.discountRate != null &&
-        Number.isFinite(localOriginalPrice) &&
-        Number.isFinite(localDiscountRate) &&
-        (localOriginalPrice !== remoteOriginalPrice || localDiscountRate !== remoteDiscountRate);
-      const originalPrice = hasPendingPriceEdit ? localOriginalPrice : remoteOriginalPrice;
-      const discountRate = hasPendingPriceEdit ? localDiscountRate : remoteDiscountRate;
-      const price = hasPendingPriceEdit
-        ? Number((originalPrice * (1 - discountRate)).toFixed(2))
-        : remotePrice;
-      if (hasPendingPriceEdit) pendingPriceEdits++;
+      const approved = APPROVED_PRODUCT_PRICING[Number(row.id)];
+      const originalPrice = approved ? approved.originalPrice : Number(row.OriginalPrice ?? 0);
+      const discountRate = approved ? approved.discountRate : Number(row.DiscountRate ?? 0);
+      const price = Number((originalPrice * (1 - discountRate)).toFixed(2));
+      if (approved) {
+        productCostById.set(Number(row.id), approved.costPrice);
+        if (originalPrice !== Number(row.OriginalPrice ?? 0) ||
+            discountRate !== Number(row.DiscountRate ?? 0)) pendingPriceEdits++;
+      }
       return {
         ...existing,
         id: Number(row.id),
@@ -1048,7 +1078,7 @@ async function initializeRemoteManagement() {
       if (bookStatus) {
         bookStatus.textContent += ` قائمة الكتب المشتركة: ${sharedCatalog.count} كتابًا.`;
         if (sharedCatalog.pendingPriceEdits) {
-          bookStatus.textContent += ` يوجد ${sharedCatalog.pendingPriceEdits} تعديل سعر محلي لم تتم مزامنته بعد؛ افتح كل كتاب معدّل واضغط حفظ لإرساله إلى قاعدة البيانات.`;
+          bookStatus.textContent += ` يوجد ${sharedCatalog.pendingPriceEdits} كتابًا تعرض الأسعار والتكاليف المعتمدة للمعاينة فقط؛ لم تُرسل أي تغييرات إلى Supabase انتظارًا لمراجعة الحسابات.`;
         }
       }
       initSalesTeachersAdmin();
