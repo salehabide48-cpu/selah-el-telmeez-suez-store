@@ -754,6 +754,7 @@ async function init() {
   const saved = readSavedState();
   let baseProducts = [];
   let baseCoupons = [];
+  let fallbackCatalogOrder = [];
   let loadError = null;
   const [productsResult, couponsResult, sharedProductsResult] = await Promise.allSettled([
     loadJson(new URL("./data/products.json?v=20270101-price-parity-v1", document.baseURI).href),
@@ -763,6 +764,7 @@ async function init() {
 
   if (productsResult.status === "fulfilled" && Array.isArray(productsResult.value)) {
     baseProducts = productsResult.value;
+    fallbackCatalogOrder = productsResult.value;
   } else {
     loadError = productsResult.status === "rejected"
       ? productsResult.reason
@@ -772,6 +774,11 @@ async function init() {
 
   if (sharedProductsResult.status === "fulfilled" && Array.isArray(sharedProductsResult.value)) {
     baseProducts = sharedProductsResult.value;
+    if (fallbackCatalogOrder.length) {
+      const order = new Map(fallbackCatalogOrder.map((product, index) => [String(product.id), index]));
+      baseProducts.sort((a, b) => (order.get(String(a.id)) ?? Number.MAX_SAFE_INTEGER) -
+        (order.get(String(b.id)) ?? Number.MAX_SAFE_INTEGER));
+    }
     console.info(`تم تحميل ${baseProducts.length} كتابًا من قاعدة البيانات المشتركة.`);
   } else {
     console.warn("تعذر تحميل الكتب من قاعدة البيانات المشتركة؛ سيُستخدم ملف الكتب الاحتياطي.", sharedProductsResult.status === "rejected" ? sharedProductsResult.reason : "صيغة غير صحيحة.");
