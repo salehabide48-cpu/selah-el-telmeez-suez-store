@@ -189,8 +189,20 @@ async function playTotiAudioStream(response, generation) {
   source.start();
 }
 
+// A page may remain open across the UTC quota rollover. Re-check the saved
+// block at every speech attempt so a stale in-memory block cannot mute Toti
+// until the admin page is manually reloaded.
+function refreshVoiceQuotaBlock() {
+  if (!voiceQuotaBlock) return false;
+  if (voiceQuotaBlock.period === utcVoicePeriod(voiceQuotaBlock.scope)) return true;
+  voiceQuotaBlock = null;
+  try { localStorage.removeItem(VOICE_QUOTA_STORAGE_KEY); } catch (_) {}
+  return false;
+}
+
 async function speak(text) {
-  if (!text || voiceQuotaBlock) return;
+  if (!text) return;
+  if (voiceQuotaBlock && refreshVoiceQuotaBlock()) return;
   stopTotiSpeech();
   const generation = speechGeneration;
   const controller = new AbortController();
