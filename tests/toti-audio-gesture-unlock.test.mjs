@@ -16,48 +16,47 @@ function orderedWithin(source, startToken, firstToken, secondToken) {
   assert.ok(first < second, firstToken + " must precede " + secondToken);
 }
 
-// Unlock playback synchronously from a real gesture before async work begins.
 orderedWithin(ui, 'toggle?.addEventListener("click", async () => {', "prepareTotiAudioPlayback();", "if (!await isAuthorizedAdmin())");
 orderedWithin(ui, 'replayGreetingButton?.addEventListener("click", () => {', "prepareTotiAudioPlayback();", "speak(TOTI_GREETING)");
 orderedWithin(ui, 'form?.addEventListener("submit", event => {', "prepareTotiAudioPlayback();", "askToti(question)");
 orderedWithin(ui, 'micStart?.addEventListener("click", () => {', "prepareTotiAudioPlayback();", "startListening()");
 orderedWithin(ui, 'geminiTestButton?.addEventListener("click", async () => {', "prepareTotiAudioPlayback();", "if (busy) return");
 
-assert.match(ui, /remoteTotiAudioContext\.resume\(\)/);
+assert.ok(ui.includes("remoteTotiAudioContext.resume()"));
 assert.ok(admin.includes('new Event("toti:prepare-speech")'));
 assert.ok(admin.includes('new Event("toti:admin-ready")'));
 
-// One fixed voice only: Amany, with no browser/device or legacy voice fallback.
-assert.match(ui, /const TOTI_VOICE = "ar-SY-AmanyNeural"/);
-assert.match(ui, /fetch\("https:\/\/toti-edge-tts-test-production\.up\.railway\.app\/tts"/);
+assert.ok(ui.includes('const TOTI_VOICE = "VoiceTut-Mariam"'));
+assert.ok(ui.includes('https://toti-edge-tts-test-production.up.railway.app/tts'));
 assert.ok(ui.includes("session.access_token"));
 assert.ok(ui.includes("SUPABASE_PUBLISHABLE_KEY"));
-assert.match(ui, /const TOTI_GREETING = "أهلاً يا حبيبي/);
+assert.ok(ui.includes('const TOTI_GREETING = "أهلاً يا حبيبي'));
 assert.doesNotMatch(ui, /يا صالح|يا باشا/);
 assert.doesNotMatch(ui, /speechSynthesis|SpeechSynthesisUtterance|ar-EG-SalmaNeural|Shihab/i);
 assert.ok(ui.includes("addMessage(TOTI_GREETING)"));
 assert.ok(ui.includes("speak(TOTI_GREETING)"));
 
-// Stream MP3 chunks to playback as they arrive; retain a safe decode fallback.
-assert.match(ui, /window\.MediaSource\.isTypeSupported\("audio\/mpeg"\)/);
-assert.match(ui, /response\.body\.getReader\(\)/);
-assert.match(ui, /appendTotiAudioChunk\(sourceBuffer, value\)/);
-assert.match(ui, /playPromise = audio\.play\(\)/);
-assert.match(ui, /playDecodedTotiAudio\(new Blob\(chunks, \{ type: "audio\/mpeg" \}\), generation\)/);
-assert.match(ui, /await playDecodedTotiAudio\(blob, generation\)/);
+// VoiceTut returns WAV; only MPEG responses may use the MP3 streaming pipeline.
+assert.ok(ui.includes('response.headers.get("content-type")'));
+assert.ok(ui.includes('responseType.includes("audio/mpeg")'));
+assert.ok(ui.includes("await playDecodedTotiAudio(blob, generation)"));
 
-assert.match(edge, /VOICE = "ar-SY-AmanyNeural"/);
-assert.match(edge, /allow_headers=\["Authorization", "Content-Type", "apikey"\]/);
-assert.match(edge, /async def require_admin_token/);
+assert.ok(edge.includes('VOICE = "Mariam"'));
+assert.ok(edge.includes('LANGUAGE = "arz"'));
+assert.ok(edge.includes('api_name="/synthesize"'));
+assert.ok(edge.includes('media_type="audio/wav"'));
+assert.ok(edge.includes('allow_headers=["Authorization", "Content-Type", "apikey"]'));
+assert.ok(edge.includes("async def require_admin_token"));
 assert.ok(edge.includes('"is_store_admin", "has_store_admin_mfa"'));
-assert.match(edge, /async for chunk in communicate\.stream\(\)/);
-assert.match(edge, /yield chunk\["data"\]/);
-assert.match(edge, /await require_admin_token\(authorization\)/);
-assert.match(edge, /@app.get\("\/health"\)/);
-assert.doesNotMatch(edge, /@app.get\("\/[^"]*sample/);
-assert.doesNotMatch(edge, /@app.get\("\/amany-check/);
+assert.ok(edge.includes("get_voice_client().predict("));
+assert.ok(edge.includes("VoiceTut-TTS"));
+assert.doesNotMatch(edge, /edge_tts|StreamingResponse/);
+assert.ok(edge.includes("await require_admin_token(authorization)"));
+assert.ok(edge.includes('@app.get("/health")'));
+assert.ok(!edge.includes('@app.get("/sample'));
+assert.ok(!edge.includes('@app.get("/amany-check'));
 
-assert.match(html, /id="aiAssistantVoiceAmany"/);
-assert.match(html, /صوت توتي: أماني السورية/);
-assert.match(html, /toti-admin\.js\?v=20270102-safe-report-voice-v2/);
-console.log("Toti Amany streaming playback and admin gesture tests passed.");
+assert.ok(html.includes('id="aiAssistantVoiceMariam"'));
+assert.ok(html.includes("صوت توتي: مريم المصرية"));
+assert.ok(html.includes("toti-admin.js?v=20270102-mariam-voicetut-v1"));
+console.log("Toti Mariam WAV playback and admin gesture tests passed.");
