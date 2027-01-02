@@ -899,12 +899,27 @@ async function loadSharedAdminCatalog() {
     .order("id", { ascending: true });
   if (error) throw error;
   const existingById = new Map(state.products.map(product => [String(product.id), product]));
+  let pendingPriceEdits = 0;
   const products = (Array.isArray(data) ? data : [])
     .filter(row => row.is_active !== false)
     .map(row => {
       const existing = existingById.get(String(row.id)) || {};
-      const originalPrice = Number(row.OriginalPrice ?? 0);
-      const price = Number(row.Price ?? 0);
+      const remoteOriginalPrice = Number(row.OriginalPrice ?? 0);
+      const remoteDiscountRate = Number(row.DiscountRate ?? 0);
+      const remotePrice = Number(row.Price ?? 0);
+      const localOriginalPrice = Number(existing.originalPrice);
+      const localDiscountRate = Number(existing.discountRate);
+      const hasPendingPriceEdit = existing.originalPrice != null &&
+        existing.discountRate != null &&
+        Number.isFinite(localOriginalPrice) &&
+        Number.isFinite(localDiscountRate) &&
+        (localOriginalPrice !== remoteOriginalPrice || localDiscountRate !== remoteDiscountRate);
+      const originalPrice = hasPendingPriceEdit ? localOriginalPrice : remoteOriginalPrice;
+      const discountRate = hasPendingPriceEdit ? localDiscountRate : remoteDiscountRate;
+      const price = hasPendingPriceEdit
+        ? Number((originalPrice * (1 - discountRate)).toFixed(2))
+        : remotePrice;
+      if (hasPendingPriceEdit) pendingPriceEdits++;
       return {
         ...existing,
         id: Number(row.id),
@@ -913,7 +928,7 @@ async function loadSharedAdminCatalog() {
         subject: row.category || existing.subject || "",
         grade: row.grade || existing.grade || "",
         originalPrice,
-        discountRate: Number(row.DiscountRate ?? 0),
+        discountRate,
         price,
         customerPrice: price,
         stock: Number(row.Stock ?? 0),
@@ -925,7 +940,7 @@ async function loadSharedAdminCatalog() {
   if (!products.length) throw new Error("لم تُرجع قاعدة البيانات أي كتب نشطة.");
   state.products = applyPrimaryEnglishDiscount(products);
   renderProducts();
-  return products.length;
+  return { count: products.length, pendingPriceEdits };
 }
 
 async function initializeRemoteManagement() {
@@ -936,9 +951,14 @@ async function initializeRemoteManagement() {
     if (error) throw error;
     if (session) {
       await loadRemoteStoreData();
-      const sharedBookCount = await loadSharedAdminCatalog();
+      const sharedCatalog = await loadSharedAdminCatalog();
       const bookStatus = $("#remoteAdminStatus");
-      if (bookStatus) bookStatus.textContent += ` قائمة الكتب المشتركة: ${sharedBookCount} كتابًا.`;
+      if (bookStatus) {
+        bookStatus.textContent += ` قائمة الكتب المشتركة: ${sharedCatalog.count} كتابًا.`;
+        if (sharedCatalog.pendingPriceEdits) {
+          bookStatus.textContent += ` يوجد ${sharedCatalog.pendingPriceEdits} تعديل سعر محلي لم تتم مزامنته بعد؛ افتح كل كتاب معدّل واضغط حفظ لإرساله إلى قاعدة البيانات.`;
+        }
+      }
       initSalesTeachersAdmin();
       await loadAppCouponsAdmin();
       await loadStagePostersAdmin();
