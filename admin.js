@@ -155,17 +155,22 @@ function buildStoreProfitSummary(products, deliveredOrders, costsById, approvedP
 
   rows.forEach(product => {
     const quantity = Math.max(0, Number(product.stock) || 0);
-    const cost = costPrice(product);
     const sellingPrice = salePrice(product);
-    stockQuantity += quantity;
     const approved = approvedPricing[Number(product.id)];
-    if (quantity > 0 && approved && Number.isFinite(Number(approved.marginPerCopy))) {
-      expectedMarginProfit += quantity * Number(approved.marginPerCopy);
+    // The approved report cost is derived from the actual discounted sale price.
+    // This is a display/report calculation only; it never writes to product data.
+    const approvedMargin = approved && Number(approved.marginPerCopy);
+    const cost = Number.isFinite(approvedMargin)
+      ? Number((sellingPrice - approvedMargin).toFixed(2))
+      : costPrice(product);
+    stockQuantity += quantity;
+    if (quantity > 0 && Number.isFinite(approvedMargin)) {
+      expectedMarginProfit += quantity * approvedMargin;
       expectedMarginQuantity += quantity;
     } else if (quantity > 0) missingExpectedProfitProducts++;
     coverSale += quantity * (Number(product.originalPrice) || 0);
     inventorySale += quantity * sellingPrice;
-    if (quantity > 0 && (cost === null || cost <= 0)) missingInventoryCosts++;
+    if (quantity > 0 && (cost === null || !Number.isFinite(cost) || cost <= 0)) missingInventoryCosts++;
     else {
       inventoryCost += quantity * (cost || 0);
       const unitProfit = sellingPrice - cost;

@@ -59,8 +59,9 @@ const approvedMarginSummary = sandbox.buildStoreProfitSummary(
 );
 assert.equal(approvedMarginSummary.expectedProfit, 39.6, "expected profit must use approved per-copy margins multiplied by stock");
 assert.equal(approvedMarginSummary.expectedMarginQuantity, 15);
-assert.equal(approvedMarginSummary.inventoryCostComplete, false, "purchase cost completeness remains separate from expected profit");
-assert.equal(approvedMarginSummary.missingInventoryCosts, 2);
+assert.equal(approvedMarginSummary.inventoryCost, 2113.15, "purchase cost must use discounted sale price minus the approved per-copy margin");
+assert.equal(approvedMarginSummary.inventoryCostComplete, true, "approved margins provide a complete report-only purchase cost");
+assert.equal(approvedMarginSummary.missingInventoryCosts, 0);
 
 const missingApprovedMargin = sandbox.buildStoreProfitSummary(
   [{ id: 99, stock: 3, originalPrice: 100, customerPrice: 79, costPrice: null }],
