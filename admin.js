@@ -35,6 +35,7 @@ let surveyComplaintPollTimer = null;
 let lastCashReminderSignature = "";
 let remoteBookCoverIds = new Set();
 let remoteBookCoversLoaded = false;
+let baseCatalogOrder = new Map();
 let inventoryAlertBooks = [];
 let inventoryAlertThresholds = new Map();
 
@@ -936,7 +937,9 @@ async function loadSharedAdminCatalog() {
         term: row.term || existing.term || "",
         image: existing.image || row.image || ""
       };
-    });
+    })
+    .sort((a, b) => (baseCatalogOrder.get(String(a.id)) ?? Number.MAX_SAFE_INTEGER) -
+      (baseCatalogOrder.get(String(b.id)) ?? Number.MAX_SAFE_INTEGER));
   if (!products.length) throw new Error("لم تُرجع قاعدة البيانات أي كتب نشطة.");
   state.products = applyPrimaryEnglishDiscount(products);
   renderProducts();
@@ -1476,7 +1479,9 @@ function renderProducts() {
   giftSelect.replaceChildren();
 
   state.products.forEach(product => {
-    const option = new Option(product.name, product.id);
+    const detail = [product.stage, product.grade ? "الصف " + product.grade : "", product.subject]
+      .filter(Boolean).join(" — ");
+    const option = new Option(product.name + (detail ? " — " + detail : ""), product.id);
     select.append(option);
 
     const giftOption = new Option(product.name, product.id);
@@ -2237,6 +2242,7 @@ async function init() {
     }
   }
 
+  baseCatalogOrder = new Map(baseProducts.map((product, index) => [String(product.id), index]));
   state.products = applyPrimaryEnglishDiscount(Array.isArray(saved?.products) ? saved.products : baseProducts);
   state.coupons = Array.isArray(saved?.coupons) ? saved.coupons : baseCoupons;
   state.target = Number(saved?.target) || 0;
