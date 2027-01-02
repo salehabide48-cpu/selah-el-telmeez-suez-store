@@ -41,39 +41,39 @@ let inventoryAlertThresholds = new Map();
 let productCostById = new Map();
 
 const APPROVED_PRODUCT_PRICING = Object.freeze({
-  19:{originalPrice:185,discountRate:0.21,costPrice:1.16},
-  8:{originalPrice:185,discountRate:0.21,costPrice:1.16},
-  30:{originalPrice:195,discountRate:0.21,costPrice:1.16},
-  12:{originalPrice:220,discountRate:0.21,costPrice:1.16},
-  9:{originalPrice:220,discountRate:0.21,costPrice:1.16},
-  13:{originalPrice:220,discountRate:0.21,costPrice:1.16},
-  2:{originalPrice:175,discountRate:0.21,costPrice:1.16},
-  1:{originalPrice:175,discountRate:0.21,costPrice:1.16},
-  21:{originalPrice:185,discountRate:0.21,costPrice:1.16},
-  3:{originalPrice:195,discountRate:0.21,costPrice:1.16},
-  22:{originalPrice:195,discountRate:0.21,costPrice:1.16},
-  4:{originalPrice:195,discountRate:0.21,costPrice:1.16},
-  20:{originalPrice:160,discountRate:0.30,costPrice:5.60},
-  11:{originalPrice:175,discountRate:0.30,costPrice:5.60},
-  5:{originalPrice:180,discountRate:0.30,costPrice:5.60},
-  25:{originalPrice:185,discountRate:0.30,costPrice:5.60},
-  16:{originalPrice:190,discountRate:0.30,costPrice:5.60},
-  17:{originalPrice:195,discountRate:0.30,costPrice:5.60},
-  26:{originalPrice:175,discountRate:0.21,costPrice:1.16},
-  15:{originalPrice:175,discountRate:0.21,costPrice:1.16},
-  32:{originalPrice:175,discountRate:0.21,costPrice:1.16},
-  29:{originalPrice:190,discountRate:0.21,costPrice:1.16},
-  6:{originalPrice:185,discountRate:0.21,costPrice:1.16},
-  14:{originalPrice:185,discountRate:0.21,costPrice:1.16},
-  31:{originalPrice:215,discountRate:0.24,costPrice:2.05},
-  24:{originalPrice:210,discountRate:0.24,costPrice:2.05},
-  18:{originalPrice:200,discountRate:0.24,costPrice:2.05},
-  28:{originalPrice:175,discountRate:0.24,costPrice:2.05},
-  10:{originalPrice:180,discountRate:0.24,costPrice:2.05},
-  23:{originalPrice:175,discountRate:0.24,costPrice:2.05},
-  27:{originalPrice:175,discountRate:0.24,costPrice:2.05},
-  7:{originalPrice:185,discountRate:0.24,costPrice:2.05},
-  33:{originalPrice:175,discountRate:0.24,costPrice:2.05}
+  19:{originalPrice:185,discountRate:0.21,marginPerCopy:1.16},
+  8:{originalPrice:185,discountRate:0.21,marginPerCopy:1.16},
+  30:{originalPrice:195,discountRate:0.21,marginPerCopy:1.16},
+  12:{originalPrice:220,discountRate:0.21,marginPerCopy:1.16},
+  9:{originalPrice:220,discountRate:0.21,marginPerCopy:1.16},
+  13:{originalPrice:220,discountRate:0.21,marginPerCopy:1.16},
+  2:{originalPrice:175,discountRate:0.21,marginPerCopy:1.16},
+  1:{originalPrice:175,discountRate:0.21,marginPerCopy:1.16},
+  21:{originalPrice:185,discountRate:0.21,marginPerCopy:1.16},
+  3:{originalPrice:195,discountRate:0.21,marginPerCopy:1.16},
+  22:{originalPrice:195,discountRate:0.21,marginPerCopy:1.16},
+  4:{originalPrice:195,discountRate:0.21,marginPerCopy:1.16},
+  20:{originalPrice:160,discountRate:0.30,marginPerCopy:5.60},
+  11:{originalPrice:175,discountRate:0.30,marginPerCopy:5.60},
+  5:{originalPrice:180,discountRate:0.30,marginPerCopy:5.60},
+  25:{originalPrice:185,discountRate:0.30,marginPerCopy:5.60},
+  16:{originalPrice:190,discountRate:0.30,marginPerCopy:5.60},
+  17:{originalPrice:195,discountRate:0.30,marginPerCopy:5.60},
+  26:{originalPrice:175,discountRate:0.21,marginPerCopy:1.16},
+  15:{originalPrice:175,discountRate:0.21,marginPerCopy:1.16},
+  32:{originalPrice:175,discountRate:0.21,marginPerCopy:1.16},
+  29:{originalPrice:190,discountRate:0.21,marginPerCopy:1.16},
+  6:{originalPrice:185,discountRate:0.21,marginPerCopy:1.16},
+  14:{originalPrice:185,discountRate:0.21,marginPerCopy:1.16},
+  31:{originalPrice:215,discountRate:0.24,marginPerCopy:2.05},
+  24:{originalPrice:210,discountRate:0.24,marginPerCopy:2.05},
+  18:{originalPrice:200,discountRate:0.24,marginPerCopy:2.05},
+  28:{originalPrice:175,discountRate:0.24,marginPerCopy:2.05},
+  10:{originalPrice:180,discountRate:0.24,marginPerCopy:2.05},
+  23:{originalPrice:175,discountRate:0.24,marginPerCopy:2.05},
+  27:{originalPrice:175,discountRate:0.24,marginPerCopy:2.05},
+  7:{originalPrice:185,discountRate:0.24,marginPerCopy:2.05},
+  33:{originalPrice:175,discountRate:0.24,marginPerCopy:2.05}
 });
 
 
@@ -238,7 +238,7 @@ function renderStats() {
     if (summary.missingInventoryCosts) notes.push("يوجد " + summary.missingInventoryCosts + " كتاب بتكلفة شراء غير مسجلة أو صفر؛ لذلك لم يُعرض إجمالي تكلفة وربح المخزون كرقم نهائي.");
     if (summary.missingDeliveredCosts) notes.push("توجد " + summary.missingDeliveredCosts + " بنود كتب مسلّمة بلا تكلفة شراء صالحة.");
     if (summary.unusualInventoryMargins) notes.push("توجد " + summary.unusualInventoryMargins + " كتب بهامش سالب أو يتجاوز نصف سعر البيع؛ راجع تكلفة الوكيل قبل اعتماد إجمالي الربح المتوقع.");
-    status.textContent = notes.join(" ") || "الحسابات مكتملة. تقرير ربح التسليمات يعيد تقييم النسخ بالأسعار المعتمدة للمعاينة دون تعديل إجمالي الفواتير المحفوظ أو دفتر التحصيل؛ والربح قبل المصروفات التشغيلية.";
+    status.textContent = notes.join(" ") || "الحسابات مكتملة. تقرير المبيعات يعيد تقييم النسخ بالأسعار المعتمدة للمعاينة دون تعديل الفواتير المحفوظة أو دفتر التحصيل. تكاليف الشراء الفعلية لم تُعتمد بعد؛ والربح النهائي غير متاح حتى مراجعتها.";
   }
   $("#target").value = state.target;
 }
@@ -1038,7 +1038,7 @@ async function loadSharedAdminCatalog() {
       const discountRate = approved ? approved.discountRate : Number(row.DiscountRate ?? 0);
       const price = Number((originalPrice * (1 - discountRate)).toFixed(2));
       if (approved) {
-        productCostById.set(Number(row.id), approved.costPrice);
+        productCostById.delete(Number(row.id));
         if (originalPrice !== Number(row.OriginalPrice ?? 0) ||
             discountRate !== Number(row.DiscountRate ?? 0)) pendingPriceEdits++;
       }
@@ -1054,7 +1054,7 @@ async function loadSharedAdminCatalog() {
         price,
         customerPrice: price,
         stock: Number(row.Stock ?? 0),
-        costPrice: productCostById.has(Number(row.id)) ? productCostById.get(Number(row.id)) : null,
+        costPrice: null,
         description: row.description || existing.description || "",
         term: row.term || existing.term || "",
         image: existing.image || row.image || ""
@@ -1081,7 +1081,7 @@ async function initializeRemoteManagement() {
       if (bookStatus) {
         bookStatus.textContent += ` قائمة الكتب المشتركة: ${sharedCatalog.count} كتابًا.`;
         if (sharedCatalog.pendingPriceEdits) {
-          bookStatus.textContent += ` يوجد ${sharedCatalog.pendingPriceEdits} كتابًا تعرض الأسعار والتكاليف المعتمدة للمعاينة فقط؛ لم تُرسل أي تغييرات إلى Supabase انتظارًا لمراجعة الحسابات.`;
+          bookStatus.textContent += ` يوجد ${sharedCatalog.pendingPriceEdits} كتابًا تعرض أسعار الغلاف والهوامش المعتمدة معروضة للمعاينة فقط؛ تكاليف الشراء الفعلية لم تُستبدل أو تُعتمد، ولم تُرسل أي تغييرات إلى Supabase.`;
         }
       }
       initSalesTeachersAdmin();
@@ -1624,8 +1624,8 @@ function renderProducts() {
       `${((Number(product.discountRate) || 0) * 100).toFixed(2).replace(/\.00$/, "")}%`,
       formatPrice(salePrice(product)),
       costPrice(product) === null || costPrice(product) === 0 ? "غير مسجل" : formatPrice(costPrice(product)),
-      costPrice(product) === null || costPrice(product) === 0 ? "غير مكتمل" : formatPrice(salePrice(product) - costPrice(product)),
-      costPrice(product) === null || costPrice(product) === 0 ? "غير مكتمل" : formatPrice((salePrice(product) - costPrice(product)) * (Number(product.stock) || 0)),
+      APPROVED_PRODUCT_PRICING[Number(product.id)] ? formatPrice(APPROVED_PRODUCT_PRICING[Number(product.id)].marginPerCopy) : "غير محدد",
+      APPROVED_PRODUCT_PRICING[Number(product.id)] ? formatPrice(APPROVED_PRODUCT_PRICING[Number(product.id)].marginPerCopy * (Number(product.stock) || 0)) : "غير محدد",
       Number(product.stock) || 0
     ].forEach(value => {
       const cell = document.createElement("td");
