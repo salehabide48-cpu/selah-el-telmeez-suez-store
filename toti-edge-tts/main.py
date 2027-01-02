@@ -1,5 +1,8 @@
 import asyncio
+import io
+import logging
 import os
+import wave
 from pathlib import Path
 
 import httpx
@@ -9,6 +12,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from gradio_client import Client
 
+logger = logging.getLogger("toti.voice")
 VOICE = "Mariam"
 LANGUAGE = "arz"
 SPACE_ID = os.environ.get("VOICETUT_SPACE_ID", "a7mid/VoiceTut-TTS").strip()
@@ -69,31 +73,104 @@ async def require_admin_token(authorization: str | None) -> None:
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Could not verify admin session") from exc
 
+def _encode_audio_tuple(sample_rate, samples) -> bytes:
+    """Encode Gradio's (sample_rate, numpy_audio) result as a WAV in memory."""
+    import numpy as np
+
+    audio = np.asarray(samples)
+    if audio.size == 0:
+        raise RuntimeError("VoiceTut returned an empty audio array")
+    if audio.ndim == 1:
+        channels = 1
+    elif audio.ndim == 2:
+        # TTS normally returns [samples, channels]; normalize channel-first arrays.
+        if audio.shape[0] <= 8 and audio.shape[1] > audio.shape[0]:
+            audio = audio.T
+        channels = int(audio.shape[1])
+    else:
+        raise RuntimeError("VoiceTut returned an unsupported audio array shape")
+
+    if np.issubdtype(audio.dtype, np.floating):
+        pcm = (np.clip(audio, -1.0, 1.0) * 32767.0).astype("<i2")
+    elif audio.dtype == np.int16:
+        pcm = audio.astype("<i2", copy=False)
+    else:
+        pcm = np.clip(audio, -32768, 32767).astype("<i2")
+
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav_file:
+        wav_file.setnchannels(channels)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(int(sample_rate))
+        wav_file.writeframes(pcm.tobytes())
+    return buffer.getvalue()
+
+
+def _extract_audio_bytes(output) -> bytes:
+    # Gradio may return its native (sample_rate, ndarray) Audio tuple.
+    if isinstance(output, (tuple, list)) and len(output) == 2:
+        sample_rate, samples = output
+        if isinstance(sample_rate, (int, float)):
+            return _encode_audio_tuple(sample_rate, samples)
+
+    if isinstance(output, dict):
+        path = output.get("path") or output.get("name")
+        url = output.get("url")
+        if path:
+            candidate = Path(str(path))
+            if candidate.is_file():
+                data = candidate.read_bytes()
+                if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
+                    return data
+        if url:
+            response = httpx.get(str(url), timeout=30.0, follow_redirects=True)
+            response.raise_for_status()
+            data = response.content
+            if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
+                return data
+            raise RuntimeError("VoiceTut audio URL did not return a WAV file")
+
+    path = getattr(output, "path", output)
+    if isinstance(path, (str, os.PathLike)):
+        audio_path = Path(path)
+        if audio_path.is_file():
+            data = audio_path.read_bytes()
+            if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
+                return data
+            raise RuntimeError("VoiceTut returned an audio file that is not WAV")
+
+    if isinstance(output, (bytes, bytearray)):
+        data = bytes(output)
+        if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
+            return data
+
+    raise RuntimeError(
+        f"Unsupported VoiceTut audio result type: {type(output).__name__}"
+    )
+
+
 def generate_mariam_audio(text: str) -> bytes:
     # Match the live Space app.py event:
     # gen_b.click(run_b_oneshot, [speaker, text, language, ns, gs, sp, nm], ...)
     # The app exposes run_b_oneshot, not a /synthesize endpoint.
-    result = get_voice_client().predict(
-        VOICE,
-        text,
-        "العربية (Egyptian)",
-        32,
-        2.0,
-        1.0,
-        True,
-        api_name="/run_b_oneshot",
-    )
+    try:
+        result = get_voice_client().predict(
+            VOICE,
+            text,
+            "العربية (Egyptian)",
+            32,
+            2.0,
+            1.0,
+            True,
+            api_name="/run_b_oneshot",
+        )
+    except Exception as exc:
+        logger.error("VoiceTut predict failed (%s)", type(exc).__name__)
+        raise
+
     output = result[0] if isinstance(result, (tuple, list)) else result
-    if isinstance(output, dict):
-        output = output.get("path") or output.get("name")
-    else:
-        output = getattr(output, "path", output)
-    if not output:
-        raise RuntimeError("VoiceTut returned no audio file")
-    audio_path = Path(str(output))
-    if not audio_path.is_file():
-        raise RuntimeError("VoiceTut audio file is unavailable")
-    return audio_path.read_bytes()
+    logger.info("VoiceTut predict completed; audio result type=%s", type(output).__name__)
+    return _extract_audio_bytes(output)
 
 @app.get("/health")
 async def health():
@@ -113,8 +190,11 @@ async def text_to_speech(payload: SpeechRequest, authorization: str | None = Hea
                 timeout=90,
             )
     except asyncio.TimeoutError as exc:
+        logger.error("Toti TTS timed out while waiting for VoiceTut")
         raise HTTPException(status_code=504, detail="VoiceTut took too long to generate Mariam's voice") from exc
     except Exception as exc:
+        # Log the exception class only; never log request text, credentials, or tokens.
+        logger.error("Toti TTS failed (%s)", type(exc).__name__)
         # No device voice or alternate provider is used if the Space is paused or unavailable.
         raise HTTPException(status_code=503, detail="VoiceTut Mariam is temporarily unavailable; no fallback voice was used") from exc
 
