@@ -140,8 +140,8 @@ function costPrice(product) {
   return Number.isFinite(cost) && cost >= 0 ? cost : null;
 }
 
-function buildStoreProfitSummary(products, deliveredOrders, costsById) {
-  const approvedPricing = typeof APPROVED_PRODUCT_PRICING === "undefined" ? {} : APPROVED_PRODUCT_PRICING;
+function buildStoreProfitSummary(products, deliveredOrders, costsById, approvedPricingOverride) {
+  const approvedPricing = approvedPricingOverride || (typeof APPROVED_PRODUCT_PRICING === "undefined" ? {} : APPROVED_PRODUCT_PRICING);
   const rows = Array.isArray(products) ? products : [];
   let inventoryCost = 0;
   let inventorySale = 0;
@@ -149,12 +149,20 @@ function buildStoreProfitSummary(products, deliveredOrders, costsById) {
   let missingInventoryCosts = 0;
   let unusualInventoryMargins = 0;
   let stockQuantity = 0;
+  let expectedMarginProfit = 0;
+  let expectedMarginQuantity = 0;
+  let missingExpectedProfitProducts = 0;
 
   rows.forEach(product => {
     const quantity = Math.max(0, Number(product.stock) || 0);
     const cost = costPrice(product);
     const sellingPrice = salePrice(product);
     stockQuantity += quantity;
+    const approved = approvedPricing[Number(product.id)];
+    if (quantity > 0 && approved && Number.isFinite(Number(approved.marginPerCopy))) {
+      expectedMarginProfit += quantity * Number(approved.marginPerCopy);
+      expectedMarginQuantity += quantity;
+    } else if (quantity > 0) missingExpectedProfitProducts++;
     coverSale += quantity * (Number(product.originalPrice) || 0);
     inventorySale += quantity * sellingPrice;
     if (quantity > 0 && (cost === null || cost <= 0)) missingInventoryCosts++;
@@ -196,7 +204,11 @@ function buildStoreProfitSummary(products, deliveredOrders, costsById) {
 
   const inventoryComplete = missingInventoryCosts === 0;
   const deliveredComplete = missingDeliveredCosts === 0;
-  const expectedProfit = inventoryComplete && unusualInventoryMargins === 0 ? inventorySale - inventoryCost : null;
+  const expectedProfit = missingExpectedProfitProducts === 0 && expectedMarginQuantity > 0
+    ? expectedMarginProfit
+    : expectedMarginQuantity === 0 && inventoryComplete && unusualInventoryMargins === 0
+      ? inventorySale - inventoryCost
+      : null;
   const deliveredProfit = deliveredQuantity > 0 && deliveredMarginQuantity === deliveredQuantity
     ? deliveredMarginProfit
     : deliveredComplete ? deliveredRevenue - deliveredCost : null;
@@ -207,6 +219,8 @@ function buildStoreProfitSummary(products, deliveredOrders, costsById) {
     inventoryCost,
     inventoryCostComplete: inventoryComplete,
     expectedProfit,
+    expectedMarginQuantity,
+    missingExpectedProfitProducts,
     expectedMarginPercent: expectedProfit !== null && inventorySale > 0 ? expectedProfit / inventorySale * 100 : null,
     missingInventoryCosts,
     unusualInventoryMargins,
@@ -233,7 +247,7 @@ function renderStats() {
   $("#remainingStat").textContent = Math.max(0, state.target - sold);
   set("#stockValue", formatPrice(summary.inventoryCost) + (summary.inventoryCostComplete ? "" : " (ناقص)"));
   set("#salesValue", formatPrice(summary.inventorySale));
-  const expectedProfitUnavailable = summary.missingInventoryCosts ? "تكلفة ناقصة" : summary.unusualInventoryMargins ? "راجع التكلفة" : "—";
+  const expectedProfitUnavailable = summary.missingExpectedProfitProducts ? "هامش ربح ناقص" : summary.unusualInventoryMargins ? "راجع التكلفة" : "—";
   set("#profitValue", summary.expectedProfit === null ? expectedProfitUnavailable : formatPrice(summary.expectedProfit));
   set("#coverSalesValue", formatPrice(summary.coverSale));
   set("#profitMarginValue", summary.expectedMarginPercent === null ? expectedProfitUnavailable : summary.expectedMarginPercent.toFixed(2) + "%");
@@ -244,10 +258,11 @@ function renderStats() {
   const status = $("#profitReportStatus");
   if (status) {
     const notes = [];
-    if (summary.missingInventoryCosts) notes.push("يوجد " + summary.missingInventoryCosts + " كتاب بتكلفة شراء غير مسجلة أو صفر؛ لذلك لم يُعرض إجمالي تكلفة وربح المخزون كرقم نهائي.");
+    if (summary.missingInventoryCosts) notes.push("يوجد " + summary.missingInventoryCosts + " كتاب بتكلفة شراء فعلية غير مسجلة؛ لذلك إجمالي تكلفة الشراء المعروض جزئي وموسوم بأنه ناقص.");
+    if (summary.missingExpectedProfitProducts) notes.push("يوجد " + summary.missingExpectedProfitProducts + " كتابًا به مخزون دون هامش ربح معتمد؛ لذلك إجمالي الربح المتوقع غير مكتمل.");
     if (summary.missingDeliveredCosts) notes.push("توجد " + summary.missingDeliveredCosts + " بنود كتب مسلّمة بلا تكلفة شراء صالحة.");
-    if (summary.unusualInventoryMargins) notes.push("توجد " + summary.unusualInventoryMargins + " كتب بهامش سالب أو يتجاوز نصف سعر البيع؛ راجع تكلفة الوكيل قبل اعتماد إجمالي الربح المتوقع.");
-    status.textContent = notes.join(" ") || "الحسابات مكتملة. تقرير المبيعات يعيد تقييم النسخ بالأسعار المعتمدة للمعاينة دون تعديل الفواتير المحفوظة أو دفتر التحصيل. تكاليف الشراء الفعلية لم تُعتمد بعد؛ والربح النهائي غير متاح حتى مراجعتها.";
+    if (summary.unusualInventoryMargins && summary.expectedProfit === null) notes.push("توجد " + summary.unusualInventoryMargins + " كتب بتكلفة مسجلة غير معتادة؛ راجعها.");
+    status.textContent = notes.join(" ") || "الربح المتوقع محسوب من هامش الربح المعتمد لكل نسخة × المخزون. تكلفة الشراء الفعلية معروضة بشكل مستقل، وقد تظل ناقصة حتى استكمال تسجيلها. لم يتم تعديل الفواتير المحفوظة أو دفتر التحصيل.";
   }
   $("#target").value = state.target;
 }
