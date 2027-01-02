@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { isPrivateSpeechText } from "../toti-speech-privacy.mjs";
 import { readFileSync } from "node:fs";
 import { buildStorePeriodReport, filterLowStockBooks, stockThresholdFor } from "../toti-reporting.mjs";
 
@@ -64,4 +65,10 @@ assert.match(chatSource, /store_inventory_alert_thresholds/);
 assert.match(chatSource, /low_stock_books/);
 assert.match(migration, /has_store_admin_mfa/);
 assert.match(migration, /enable row level security/i);
+const safeDailySpeech = "ملخص المستهدف العام. المستهدف: ٤٬٩٥٠ نسخة. النسخ المسجلة في ملخص الطلبات: ١٩٥. المتبقي حسابيًا: ٤٬٧٥٥ نسخة. تنبيه: قيمة الطلبات ليست تحصيلًا نقديًا.";
+assert.equal(isPrivateSpeechText(safeDailySpeech), false, "The safe daily target summary must not be blocked by the word حسابيًا.");
+assert.equal(isPrivateSpeechText("مديونية المدرس المتبقية"), true, "Teacher debt details must stay silent.");
+assert.equal(isPrivateSpeechText("رقم الهاتف 01011887967"), true, "Phone numbers must stay silent.");
+assert.equal(isPrivateSpeechText("معرّف العملية 123456"), true, "Long numeric identifiers must stay silent.");
+
 console.log("Toti daily/weekly/monthly reporting and per-book stock threshold tests passed.");
