@@ -169,6 +169,8 @@ function buildStoreProfitSummary(products, deliveredOrders, costsById) {
   let deliveredCost = 0;
   let deliveredQuantity = 0;
   let missingDeliveredCosts = 0;
+  let deliveredMarginProfit = 0;
+  let deliveredMarginQuantity = 0;
   (Array.isArray(deliveredOrders) ? deliveredOrders : []).forEach(order => {
     (Array.isArray(order.items) ? order.items : []).forEach(item => {
       if (item.item_type && item.item_type !== "book") return;
@@ -181,6 +183,10 @@ function buildStoreProfitSummary(products, deliveredOrders, costsById) {
       if (!Number.isFinite(productId) || quantity <= 0 || !Number.isFinite(unitPrice)) return;
       deliveredQuantity += quantity;
       deliveredRevenue += quantity * unitPrice;
+      if (approved && Number.isFinite(Number(approved.marginPerCopy))) {
+        deliveredMarginProfit += quantity * Number(approved.marginPerCopy);
+        deliveredMarginQuantity += quantity;
+      }
       const rawCost = costsById instanceof Map ? costsById.get(productId) : null;
       const cost = rawCost === null || rawCost === undefined ? null : Number(rawCost);
       if (!Number.isFinite(cost) || cost <= 0) missingDeliveredCosts++;
@@ -191,7 +197,9 @@ function buildStoreProfitSummary(products, deliveredOrders, costsById) {
   const inventoryComplete = missingInventoryCosts === 0;
   const deliveredComplete = missingDeliveredCosts === 0;
   const expectedProfit = inventoryComplete && unusualInventoryMargins === 0 ? inventorySale - inventoryCost : null;
-  const deliveredProfit = deliveredComplete ? deliveredRevenue - deliveredCost : null;
+  const deliveredProfit = deliveredQuantity > 0 && deliveredMarginQuantity === deliveredQuantity
+    ? deliveredMarginProfit
+    : deliveredComplete ? deliveredRevenue - deliveredCost : null;
   return {
     stockQuantity,
     coverSale,
