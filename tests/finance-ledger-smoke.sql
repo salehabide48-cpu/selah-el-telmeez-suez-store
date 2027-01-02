@@ -62,6 +62,17 @@ begin
   end;
   v_summary := public.store_payment_ledger_summary();
   if (v_summary->>'net_collected')::numeric <> 105 or (v_summary->>'refund_total')::numeric <> 20 then raise exception 'electronic refund calculation failed: %',v_summary; end if;
+  if not exists (
+    select 1 from public.store_payment_receipt_order_totals() totals
+    where totals.order_id = '00000000-0000-4000-8000-000000000102'
+      and totals.electronic_collections = 80
+      and totals.refunds = 20
+  ) then raise exception 'per-order receipt aggregate did not reflect confirmed collection and refund'; end if;
+  if exists (
+    select 1 from public.store_payment_receipt_order_totals() totals
+    where totals.order_id = '00000000-0000-4000-8000-000000000101'
+      and totals.electronic_collections <> 0
+  ) then raise exception 'cash-only receipt was incorrectly counted as electronic'; end if;
   perform public.admin_record_payment_refund(v_cash,10,'TEST-CASH-REFUND','partial cash refund','00000000-0000-4000-8000-000000000204');
   v_summary := public.store_payment_ledger_summary();
   if (v_summary->>'cod_collected')::numeric <> 45 or (v_summary->>'net_collected')::numeric <> 95 or (v_summary->>'remaining_total')::numeric <> 265 then raise exception 'cash refund or remaining balance calculation failed: %',v_summary; end if;
