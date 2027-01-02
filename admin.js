@@ -38,6 +38,7 @@ let remoteBookCoversLoaded = false;
 let baseCatalogOrder = new Map();
 let inventoryAlertBooks = [];
 let inventoryAlertThresholds = new Map();
+let productCostById = new Map();
 
 function readSavedState() {
   try {
@@ -102,22 +103,103 @@ function costPrice(product) {
   return Number.isFinite(cost) && cost >= 0 ? cost : null;
 }
 
+function buildStoreProfitSummary(products, deliveredOrders, costsById) {
+  const rows = Array.isArray(products) ? products : [];
+  let inventoryCost = 0;
+  let inventorySale = 0;
+  let coverSale = 0;
+  let missingInventoryCosts = 0;
+  let unusualInventoryMargins = 0;
+  let stockQuantity = 0;
+
+  rows.forEach(product => {
+    const quantity = Math.max(0, Number(product.stock) || 0);
+    const cost = costPrice(product);
+    const sellingPrice = salePrice(product);
+    stockQuantity += quantity;
+    coverSale += quantity * (Number(product.originalPrice) || 0);
+    inventorySale += quantity * sellingPrice;
+    if (quantity > 0 && (cost === null || cost <= 0)) missingInventoryCosts++;
+    else {
+      inventoryCost += quantity * (cost || 0);
+      const unitProfit = sellingPrice - cost;
+      if (unitProfit < 0 || (sellingPrice > 0 && unitProfit > sellingPrice * 0.5)) unusualInventoryMargins++;
+    }
+  });
+
+  let deliveredRevenue = 0;
+  let deliveredCost = 0;
+  let deliveredQuantity = 0;
+  let missingDeliveredCosts = 0;
+  (Array.isArray(deliveredOrders) ? deliveredOrders : []).forEach(order => {
+    (Array.isArray(order.items) ? order.items : []).forEach(item => {
+      if (item.item_type && item.item_type !== "book") return;
+      const productId = Number(item.product_id);
+      const quantity = Math.max(0, Number(item.quantity) || 0);
+      const unitPrice = Number(item.unit_price);
+      if (!Number.isFinite(productId) || quantity <= 0 || !Number.isFinite(unitPrice)) return;
+      deliveredQuantity += quantity;
+      deliveredRevenue += quantity * unitPrice;
+      const rawCost = costsById instanceof Map ? costsById.get(productId) : null;
+      const cost = rawCost === null || rawCost === undefined ? null : Number(rawCost);
+      if (!Number.isFinite(cost) || cost <= 0) missingDeliveredCosts++;
+      else deliveredCost += quantity * cost;
+    });
+  });
+
+  const inventoryComplete = missingInventoryCosts === 0;
+  const deliveredComplete = missingDeliveredCosts === 0;
+  const expectedProfit = inventoryComplete && unusualInventoryMargins === 0 ? inventorySale - inventoryCost : null;
+  const deliveredProfit = deliveredComplete ? deliveredRevenue - deliveredCost : null;
+  return {
+    stockQuantity,
+    coverSale,
+    inventorySale,
+    inventoryCost,
+    inventoryCostComplete: inventoryComplete,
+    expectedProfit,
+    expectedMarginPercent: expectedProfit !== null && inventorySale > 0 ? expectedProfit / inventorySale * 100 : null,
+    missingInventoryCosts,
+    unusualInventoryMargins,
+    deliveredQuantity,
+    deliveredRevenue,
+    deliveredCost,
+    deliveredCostComplete: deliveredComplete,
+    deliveredProfit,
+    deliveredMarginPercent: deliveredProfit !== null && deliveredRevenue > 0 ? deliveredProfit / deliveredRevenue * 100 : null,
+    missingDeliveredCosts
+  };
+}
+
 function renderStats() {
   const sold = state.sales.reduce((sum, sale) => sum + (Number(sale.quantity) || 0), 0);
-  const hasMissingCosts = state.products.some(product =>
-    (Number(product.stock) || 0) > 0 && costPrice(product) === null);
-  const stockValue = state.products.reduce((sum, product) =>
-    sum + (costPrice(product) || 0) * (Number(product.stock) || 0), 0);
-  const salesValue = state.products.reduce((sum, product) =>
-    sum + salePrice(product) * (Number(product.stock) || 0), 0);
-  const profitValue = salesValue - stockValue;
+  const summary = buildStoreProfitSummary(state.products, window.__storeDeliveredOrders || [], productCostById);
+  const set = (selector, value) => {
+    const node = $(selector);
+    if (node) node.textContent = value;
+  };
 
   $("#targetStat").textContent = state.target;
   $("#soldStat").textContent = sold;
   $("#remainingStat").textContent = Math.max(0, state.target - sold);
-  $("#stockValue").textContent = hasMissingCosts ? "أدخل التكلفة" : formatPrice(stockValue);
-  $("#salesValue").textContent = formatPrice(salesValue);
-  $("#profitValue").textContent = hasMissingCosts ? "أدخل التكلفة" : formatPrice(profitValue);
+  set("#stockValue", formatPrice(summary.inventoryCost) + (summary.inventoryCostComplete ? "" : " (ناقص)"));
+  set("#salesValue", formatPrice(summary.inventorySale));
+  const expectedProfitUnavailable = summary.missingInventoryCosts ? "تكلفة ناقصة" : summary.unusualInventoryMargins ? "راجع التكلفة" : "—";
+  set("#profitValue", summary.expectedProfit === null ? expectedProfitUnavailable : formatPrice(summary.expectedProfit));
+  set("#coverSalesValue", formatPrice(summary.coverSale));
+  set("#profitMarginValue", summary.expectedMarginPercent === null ? expectedProfitUnavailable : summary.expectedMarginPercent.toFixed(2) + "%");
+  set("#deliveredSalesValue", formatPrice(summary.deliveredRevenue));
+  set("#deliveredCostValue", formatPrice(summary.deliveredCost) + (summary.deliveredCostComplete ? "" : " (ناقص)"));
+  set("#deliveredProfitValue", summary.deliveredProfit === null ? "تكلفة ناقصة" : formatPrice(summary.deliveredProfit));
+  set("#deliveredMarginValue", summary.deliveredMarginPercent === null ? "—" : summary.deliveredMarginPercent.toFixed(2) + "%");
+  const status = $("#profitReportStatus");
+  if (status) {
+    const notes = [];
+    if (summary.missingInventoryCosts) notes.push("يوجد " + summary.missingInventoryCosts + " كتاب بتكلفة شراء غير مسجلة أو صفر؛ لذلك لم يُعرض إجمالي تكلفة وربح المخزون كرقم نهائي.");
+    if (summary.missingDeliveredCosts) notes.push("توجد " + summary.missingDeliveredCosts + " بنود كتب مسلّمة بلا تكلفة شراء صالحة.");
+    if (summary.unusualInventoryMargins) notes.push("توجد " + summary.unusualInventoryMargins + " كتب بهامش سالب أو يتجاوز نصف سعر البيع؛ راجع تكلفة الوكيل قبل اعتماد إجمالي الربح المتوقع.");
+    status.textContent = notes.join(" ") || "الحسابات مكتملة. ربح التسليمات يستخدم سعر البيع المثبت في كل فاتورة وقت تسجيلها، والربح المعروض قبل المصروفات التشغيلية.";
+  }
   $("#target").value = state.target;
 }
 
@@ -688,7 +770,7 @@ async function loadRemoteStoreData() {
       .limit(100),
     storeSupabase.rpc("store_sales_summary"),
     fetchAllSupabaseRows(storeSupabase.from("store_orders")
-      .select("id, created_at, delivered_at, customer_name, customer_phone, total, status, payment_method, cash_received_total")
+      .select("id, created_at, delivered_at, customer_name, customer_phone, items, total, status, payment_method, cash_received_total")
       .eq("status", "delivered")
       .order("delivered_at", { ascending: false, nullsFirst: false }))
   ]);
@@ -895,10 +977,16 @@ async function saveInventoryAlertThreshold() {
   if (status) status.textContent = "تم حفظ حد التنبيه للكتاب المختار: " + threshold + " نسخة.";
 }
 async function loadSharedAdminCatalog() {
-  const { data, error } = await storeSupabase.from("Subjects")
-    .select("id,Name,Price,category,education,grade,OriginalPrice,DiscountRate,Stock,is_active,image,description,term")
-    .order("id", { ascending: true });
-  if (error) throw error;
+  const [catalogResult, costsResult] = await Promise.all([
+    storeSupabase.from("Subjects")
+      .select("id,Name,Price,category,education,grade,OriginalPrice,DiscountRate,Stock,is_active,image,description,term")
+      .order("id", { ascending: true }),
+    storeSupabase.rpc("get_store_product_costs_admin_v1")
+  ]);
+  if (catalogResult.error) throw catalogResult.error;
+  if (costsResult.error) throw costsResult.error;
+  const data = catalogResult.data;
+  productCostById = new Map((costsResult.data || []).map(row => [Number(row.product_id), Number(row.cost_price)]));
   const existingById = new Map(state.products.map(product => [String(product.id), product]));
   let pendingPriceEdits = 0;
   const products = (Array.isArray(data) ? data : [])
@@ -933,6 +1021,7 @@ async function loadSharedAdminCatalog() {
         price,
         customerPrice: price,
         stock: Number(row.Stock ?? 0),
+        costPrice: productCostById.has(Number(row.id)) ? productCostById.get(Number(row.id)) : null,
         description: row.description || existing.description || "",
         term: row.term || existing.term || "",
         image: existing.image || row.image || ""
@@ -1501,7 +1590,9 @@ function renderProducts() {
       formatPrice(product.originalPrice ?? salePrice(product)),
       `${((Number(product.discountRate) || 0) * 100).toFixed(2).replace(/\.00$/, "")}%`,
       formatPrice(salePrice(product)),
-      formatPrice(product.costPrice ?? product.cost),
+      costPrice(product) === null || costPrice(product) === 0 ? "غير مسجل" : formatPrice(costPrice(product)),
+      costPrice(product) === null || costPrice(product) === 0 ? "غير مكتمل" : formatPrice(salePrice(product) - costPrice(product)),
+      costPrice(product) === null || costPrice(product) === 0 ? "غير مكتمل" : formatPrice((salePrice(product) - costPrice(product)) * (Number(product.stock) || 0)),
       Number(product.stock) || 0
     ].forEach(value => {
       const cell = document.createElement("td");
