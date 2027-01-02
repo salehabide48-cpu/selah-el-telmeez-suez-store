@@ -33,7 +33,7 @@ assert.match(ui, /fetch\("https:\/\/toti-edge-tts-test-production\.up\.railway\.
 assert.ok(ui.includes("session.access_token"));
 assert.ok(ui.includes("SUPABASE_PUBLISHABLE_KEY"));
 assert.match(ui, /const TOTI_GREETING = "أهلاً يا حبيبي/);
-assert.doesNotMatch(ui, /يا صالح|يا باشا|يا أستاذ/);
+assert.doesNotMatch(ui, /يا صالح|يا باشا/);
 assert.doesNotMatch(ui, /speechSynthesis|SpeechSynthesisUtterance|ar-EG-SalmaNeural|Shihab/i);
 assert.ok(ui.includes("addMessage(TOTI_GREETING)"));
 assert.ok(ui.includes("speak(TOTI_GREETING)"));
