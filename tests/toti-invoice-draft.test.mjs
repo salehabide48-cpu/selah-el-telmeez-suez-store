@@ -39,6 +39,15 @@ test("accepts a customer-first invoice request using common Egyptian phrasing", 
   ]);
 });
 
+test("parses compact requests without an explicit فيها connector", () => {
+  const parsed = parseTotiInvoiceRequest("اعملي فاتورة باسم أحمد محمد 2 عربي و3 رياضيات");
+  assert.equal(parsed.customerName, "أحمد محمد");
+  assert.deepEqual(parsed.items, [
+    { quantity: 2, productQuery: "عربي" },
+    { quantity: 3, productQuery: "رياضيات" }
+  ]);
+});
+
 test("requires an unambiguous exact product match and checks stock", () => {
   const parsed = parseTotiInvoiceRequest("اعملي فاتورة باسم أحمد فيها عدد 3 من كتاب العربي للصف الخامس");
   const products = [
