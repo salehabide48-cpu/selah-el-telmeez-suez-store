@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 const ui = readFileSync(new URL("../toti-admin.js", import.meta.url), "utf8");
 const admin = readFileSync(new URL("../admin.js", import.meta.url), "utf8");
+const storefront = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 const edge = readFileSync(new URL("../supabase/functions/toti-voice/index.ts", import.meta.url), "utf8");
 const html = readFileSync(new URL("../admin.html", import.meta.url), "utf8");
 
@@ -44,4 +45,12 @@ assert.match(ui, /decodeAudioData/);
 assert.match(ui, /voice: "eg-f3"/);
 assert.doesNotMatch(ui, /speechSynthesis|SpeechSynthesisUtterance/);
 assert.match(html, /toti-admin\.js\?v=20270102-voice-quota-invoice-v2/);
+// Product edits and the customer catalog must share Subjects as the source of truth.
+assert.ok(admin.includes('rpc("save_store_product_admin_v2"'));
+assert.ok(admin.includes('rpc("get_admin_product_costs"'));
+assert.ok(admin.includes("loadSharedProductCatalog()"));
+assert.ok(storefront.includes('from("Subjects")'));
+assert.ok(storefront.includes("loadSharedProductRows"));
+assert.doesNotMatch(admin, /originalPrice \* 0\.7/);
+assert.doesNotMatch(storefront, /originalPrice \* 0\.7/);
 console.log("Toti restored audio gesture and quota tests passed.");
