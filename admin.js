@@ -109,16 +109,22 @@ function buildStoreProfitSummary(products, deliveredOrders, costsById) {
   let inventorySale = 0;
   let coverSale = 0;
   let missingInventoryCosts = 0;
+  let unusualInventoryMargins = 0;
   let stockQuantity = 0;
 
   rows.forEach(product => {
     const quantity = Math.max(0, Number(product.stock) || 0);
     const cost = costPrice(product);
+    const sellingPrice = salePrice(product);
     stockQuantity += quantity;
     coverSale += quantity * (Number(product.originalPrice) || 0);
-    inventorySale += quantity * salePrice(product);
+    inventorySale += quantity * sellingPrice;
     if (quantity > 0 && (cost === null || cost <= 0)) missingInventoryCosts++;
-    else inventoryCost += quantity * (cost || 0);
+    else {
+      inventoryCost += quantity * (cost || 0);
+      const unitProfit = sellingPrice - cost;
+      if (unitProfit < 0 || (sellingPrice > 0 && unitProfit > sellingPrice * 0.5)) unusualInventoryMargins++;
+    }
   });
 
   let deliveredRevenue = 0;
@@ -143,7 +149,7 @@ function buildStoreProfitSummary(products, deliveredOrders, costsById) {
 
   const inventoryComplete = missingInventoryCosts === 0;
   const deliveredComplete = missingDeliveredCosts === 0;
-  const expectedProfit = inventoryComplete ? inventorySale - inventoryCost : null;
+  const expectedProfit = inventoryComplete && unusualInventoryMargins === 0 ? inventorySale - inventoryCost : null;
   const deliveredProfit = deliveredComplete ? deliveredRevenue - deliveredCost : null;
   return {
     stockQuantity,
@@ -187,6 +193,7 @@ function renderStats() {
     const notes = [];
     if (summary.missingInventoryCosts) notes.push("يوجد " + summary.missingInventoryCosts + " كتاب بتكلفة شراء غير مسجلة أو صفر؛ لذلك لم يُعرض إجمالي تكلفة وربح المخزون كرقم نهائي.");
     if (summary.missingDeliveredCosts) notes.push("توجد " + summary.missingDeliveredCosts + " بنود كتب مسلّمة بلا تكلفة شراء صالحة.");
+    if (summary.unusualInventoryMargins) notes.push("توجد " + summary.unusualInventoryMargins + " كتب بهامش سالب أو يتجاوز نصف سعر البيع؛ راجع تكلفة الوكيل قبل اعتماد إجمالي الربح المتوقع.");
     status.textContent = notes.join(" ") || "الحسابات مكتملة. ربح التسليمات يستخدم سعر البيع المثبت في كل فاتورة وقت تسجيلها، والربح المعروض قبل المصروفات التشغيلية.";
   }
   $("#target").value = state.target;
