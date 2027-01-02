@@ -6,26 +6,49 @@ export function normalizeInvoiceText(value) {
     .replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه")
     .replace(/ـ/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 }
+
 export function parseTotiInvoiceRequest(question) {
-  const source = String(question ?? "").replace(/[٠-٩۰-۹]/g, digit => String(DIGITS.indexOf(digit) % 10)).trim();
-  if (!/(فاتوره|فاتورة)/.test(source) || !/(اعملي|اعمل|جهزي|جهز|انشئي|انشئ|حضري|حضر)/.test(source)) return null;
-  const customerMatch = source.match(/(?:باسم|للأستاذ|للاستاذ|للعميل|للسيد)\s+(.+?)(?=\s+(?:فيها|بها|بعدد|عدد|وتكون|وتبقى)|[:،؛]|$)/i);
-  if (!customerMatch) return { error: "اكتب اسم العميل بعد كلمة «باسم»، مثل: اعملي فاتورة باسم الأستاذ أحمد محمد، فيها عدد 10 من [اسم الكتاب]." };
-  const customerName = customerMatch[1].trim().replace(/^(?:الأستاذ|الاستاذ|أ.|ا\.)\s*/i, "");
+  const source = String(question ?? "")
+    .replace(/[٠-٩۰-۹]/g, digit => String(DIGITS.indexOf(digit) % 10))
+    .trim();
+  const normalized = normalizeInvoiceText(source);
+  const asksForInvoice = /(?:فاتوره|فواتير)/.test(normalized)
+    && /(?:اعملي|اعمل|اعمللي|اعمليلي|جهزي|جهز|انشئي|انشئ|حضري|حضر|عايز|عاوزه|عاوز|محتاج|محتاجه|ممكن|طلعي|طلعلي|طلع|اكتب|اكتبي)/.test(normalized);
+  if (!asksForInvoice) return null;
+
+  const customerPattern = /(?:باسم|للأستاذة?|للاستاذة?|للسيدة?|للسيد|للعميل|للمدرس(?:ة)?)\s+(.+?)(?=\s+(?:فيها|بها|بعدد|عدد|وتكون|وتبقى|محتوياتها|الاصناف)|[:،؛]|$)/i;
+  const customerMatch = source.match(customerPattern);
+  if (!customerMatch) {
+    return { error: "حاضر، أجهزها لك. اكتب اسم العميل، ثم أسماء الكتب والكميات؛ مثل: اعملي فاتورة باسم الأستاذ أحمد، فيها عدد 2 من كتاب العربي للصف الخامس." };
+  }
+
+  const customerName = customerMatch[1].trim()
+    .replace(/^(?:الأستاذة?|الاستاذة?|السيدة?|السيد|المدرسة?|أ\.|ا\.)\s*/i, "")
+    .trim();
+  if (!customerName) {
+    return { error: "اكتب اسم العميل الذي ستصدر له الفاتورة." };
+  }
+
   const itemsText = source.slice(customerMatch.index + customerMatch[0].length);
   const itemPattern = /(?:عدد\s*)?(\d{1,4})\s*(?:نسخه|نسخة|كتاب|كتب)?\s*(?:من\s*)?(.+?)(?=\s*(?:[,،؛;+]|\s+و\s+(?:عدد\s*)?\d{1,4}\s*(?:نسخه|نسخة|كتاب|كتب)?\s*(?:من\s*)?)|$)/gi;
   const items = [];
   let match;
   while ((match = itemPattern.exec(itemsText))) {
-    const productQuery = match[2].trim().replace(/^(?:كتاب|كتب)\s+/i, "").replace(/[.،؛]+$/, "").trim();
+    const productQuery = match[2].trim()
+      .replace(/^(?:كتاب|كتب)\s+/i, "")
+      .replace(/[.،؛]+$/, "").trim();
     if (productQuery) items.push({ quantity: Number(match[1]), productQuery });
   }
-  if (!items.length) return { error: "حدّد كل صنف بالعدد واسم الكتاب كاملًا، مثل: عدد 10 من كتاب سلاح التلميذ عربي الصف الخامس، وعدد 5 من كتاب الرياضيات الصف الخامس." };
+
+  if (!items.length) {
+    return { error: "تمام، ناقصني أصناف الفاتورة وكمياتها. اكتب كل صنف بهذا الشكل: عدد 2 من كتاب العربي للصف الخامس، وعدد 3 من كتاب الرياضيات للصف الخامس." };
+  }
   if (items.some(item => !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 999)) {
     return { error: "راجِع كميات الكتب؛ كل كمية لازم تكون رقمًا صحيحًا من 1 إلى 999." };
   }
   return { customerName, items };
 }
+
 export function resolveTotiInvoiceItems(request, products) {
   const resolved = [];
   const issues = [];
@@ -54,6 +77,7 @@ export function resolveTotiInvoiceItems(request, products) {
   }
   return { resolved, issues };
 }
+
 export function formatTotiInvoiceDraft(customerName, items) {
   const total = Number(items.reduce((sum, item) => sum + item.line_total, 0).toFixed(2));
   const quantity = items.reduce((sum, item) => sum + item.quantity, 0);
