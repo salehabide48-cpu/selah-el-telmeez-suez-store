@@ -1992,6 +1992,7 @@ $("#adminWebAuthnStartRegistration").addEventListener("click", async () => {
 });
 
 $("#adminWebAuthnAuthenticate").addEventListener("click", async () => {
+  window.dispatchEvent(new Event("toti:prepare-speech"));
   const button = $("#adminWebAuthnAuthenticate");
   button.disabled = true;
   try {
@@ -2025,6 +2026,8 @@ async function openAdminAfterAuthentication() {
   $("#adminAuthBackdrop").classList.remove("show");
   $("#adminAuthBackdrop").setAttribute("aria-hidden", "true");
   $("#adminMain").hidden = false;
+  // Preserve the approved voice context from the manager PIN/passkey gestures.
+  window.dispatchEvent(new Event("toti:admin-ready"));
   window.scrollTo(0, 0);
   requestAnimationFrame(() => window.scrollTo(0, 0));
   if (viewportMeta && originalViewport) setTimeout(() => { viewportMeta.content = originalViewport; }, 300);
@@ -2038,6 +2041,7 @@ const ADMIN_PIN_FUNCTION_URL = "https://ysqmjfwddmztwtpwfnma.supabase.co/functio
 
 $("#adminAuthForm").addEventListener("submit", async event => {
   event.preventDefault();
+  window.dispatchEvent(new Event("toti:prepare-speech"));
   const button = $("#adminAuthSubmit");
   const pin = $("#adminAuthPin").value.trim();
   button.disabled = true;

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const ui = readFileSync(new URL("../toti-admin.js", import.meta.url), "utf8");
+const admin = readFileSync(new URL("../admin.js", import.meta.url), "utf8");
+const edge = readFileSync(new URL("../supabase/functions/toti-voice/index.ts", import.meta.url), "utf8");
 function orderedWithin(source, startToken, firstToken, secondToken) {
   const start = source.indexOf(startToken);
   assert.notEqual(start, -1, "missing handler: " + startToken);
@@ -20,9 +22,16 @@ orderedWithin(ui, 'form?.addEventListener("submit", event => {', "prepareTotiAud
 orderedWithin(ui, 'micStart?.addEventListener("click", () => {', "prepareTotiAudioPlayback();", "startListening()");
 orderedWithin(ui, 'geminiTestButton?.addEventListener("click", async () => {', "prepareTotiAudioPlayback();", "if (busy) return");
 assert.match(ui, /remoteTotiAudioContext\.resume\(\)/);
+assert.ok(admin.includes('new Event("toti:prepare-speech")'));
+assert.ok(admin.includes('new Event("toti:admin-ready")'));
+assert.ok(ui.includes("addMessage(TOTI_GREETING)"));
+assert.ok(ui.includes("speak(TOTI_GREETING)"));
+assert.ok(edge.includes('quotaCheck: "unavailable"'));
+assert.ok(edge.includes('quotaCheck: "limit_reached"'));
+assert.ok(edge.includes("toti-voice quota reservation failed"));
 assert.match(ui, /decodeAudioData/);
 assert.match(ui, /voice: "eg-f3"/);
 assert.doesNotMatch(ui, /speechSynthesis|SpeechSynthesisUtterance/);
 const html = readFileSync(new URL("../admin.html", import.meta.url), "utf8");
-assert.match(html, /toti-admin\.js\?v=20270102-audio-gesture-unlock-v7/);
+assert.match(html, /toti-admin\.js\?v=20270102-admin-welcome-quota-v8/);
 console.log("Toti Android audio gesture unlock tests passed.");

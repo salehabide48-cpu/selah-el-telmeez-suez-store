@@ -65,8 +65,27 @@ Deno.serve(async (req: Request) => {
       p_characters: text.length,
     });
     const usage = Array.isArray(usageRows) ? usageRows[0] : null;
-    if (usageError || usage?.allowed !== true) {
-      return json({ error: "وصلت توتي إلى حد الصوت المجاني: 5000 حرف يوميًا و100000 حرف شهريًا، أو تعذر التحقق من الحصة. لم يتم طلب صوت من Shihab." }, 429);
+    if (usageError) {
+      console.error("toti-voice quota reservation failed:", JSON.stringify({
+        code: usageError.code || null,
+        message: usageError.message || "unknown quota RPC error",
+      }));
+      return json({
+        error: "تعذر التحقق من سجل الحصة المجانية في قاعدة البيانات. لم يتم طلب صوت من Shihab؛ حاول مرة أخرى لاحقًا.",
+        quotaCheck: "unavailable",
+      }, 503);
+    }
+    if (usage?.allowed !== true) {
+      console.warn("toti-voice quota limit reached:", JSON.stringify({
+        daily_used: Number.isFinite(usage?.daily_used) ? usage.daily_used : null,
+        monthly_used: Number.isFinite(usage?.monthly_used) ? usage.monthly_used : null,
+      }));
+      return json({
+        error: "تم بلوغ حد الصوت المجاني لتوتي (5000 حرف يوميًا أو 100000 حرف شهريًا). لم يتم طلب صوت من Shihab.",
+        quotaCheck: "limit_reached",
+        dailyUsed: Number.isFinite(usage?.daily_used) ? usage.daily_used : null,
+        monthlyUsed: Number.isFinite(usage?.monthly_used) ? usage.monthly_used : null,
+      }, 429);
     }
 
     const balanceStartedAt = performance.now();
