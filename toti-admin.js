@@ -285,7 +285,7 @@ async function speak(text) {
     sayStatus("توتي تعرض التفاصيل على الشاشة فقط حفاظًا على خصوصية البيانات.");
     return;
   }
-  // Edge TTS Amany is independent of the former Gemini/Shihab quota block.
+  // All spoken replies use the single Amany Edge TTS voice.
   stopTotiSpeech();
   const generation = speechGeneration;
   const controller = new AbortController();
@@ -944,7 +944,7 @@ let recognitionActive = false;
 
 async function startListening() {
   // The microphone button is also an explicit "interrupt Toti and listen" action.
-  // Never capture the user's speech over Norhan's playback.
+  // Never capture the user's speech over Amany's playback.
   stopTotiSpeech();
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
