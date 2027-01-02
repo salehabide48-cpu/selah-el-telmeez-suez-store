@@ -20,7 +20,7 @@ function parseInvoiceItems(text) {
   return items;
 }
 
-function extractInvoiceCustomer(source) {
+function extractInvoiceCustomer(source, allowBare = false) {
   const pattern = /(?:باسم|للأستاذة?|للاستاذة?|للسيدة?|للسيد|للعميل|للمدرس(?:ة)?|اسم\s*العميل|العميل)\s+(.+?)(?=\s+(?:فيها|بها|بعدد|عدد|وتكون|وتبقى|محتوياتها|الاصناف|\d{1,4}(?:\s|$))|[:،؛]|$)/i;
   const match = source.match(pattern);
   if (match) {
@@ -31,6 +31,7 @@ function extractInvoiceCustomer(source) {
       tail: source.slice(match.index + match[0].length)
     };
   }
+  if (!allowBare) return { customerName: "", tail: source };
   const bare = source.match(/^(.+?)(?=\s+(?:فيها|بها|بعدد|عدد|\d{1,4}(?:\s|$))|[,،؛]|$)/);
   if (!bare) return { customerName: "", tail: source };
   return {
@@ -59,7 +60,7 @@ export function parseTotiInvoiceRequest(question, pending = null) {
     return { customerName: pending.customerName, items };
   }
 
-  const customer = extractInvoiceCustomer(source);
+  const customer = extractInvoiceCustomer(source, !asksForInvoice && pending?.stage === "customer");
   const customerName = asksForInvoice ? customer.customerName : customer.customerName;
   const itemsText = customer.tail;
   const items = parseInvoiceItems(itemsText);
