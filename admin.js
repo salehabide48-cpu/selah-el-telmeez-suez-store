@@ -187,7 +187,7 @@ function renderStats() {
     const notes = [];
     if (summary.missingInventoryCosts) notes.push("يوجد " + summary.missingInventoryCosts + " كتاب بتكلفة شراء غير مسجلة أو صفر؛ لذلك لم يُعرض إجمالي تكلفة وربح المخزون كرقم نهائي.");
     if (summary.missingDeliveredCosts) notes.push("توجد " + summary.missingDeliveredCosts + " بنود كتب مسلّمة بلا تكلفة شراء صالحة.");
-    status.textContent = notes.join(" ") || "الحسابات مكتملة. الربح المعروض إجمالي ربح قبل المصروفات التشغيلية.";
+    status.textContent = notes.join(" ") || "الحسابات مكتملة. ربح التسليمات يستخدم سعر البيع المثبت في كل فاتورة وقت تسجيلها، والربح المعروض قبل المصروفات التشغيلية.";
   }
   $("#target").value = state.target;
 }
@@ -1580,6 +1580,8 @@ function renderProducts() {
       `${((Number(product.discountRate) || 0) * 100).toFixed(2).replace(/\.00$/, "")}%`,
       formatPrice(salePrice(product)),
       costPrice(product) === null || costPrice(product) === 0 ? "غير مسجل" : formatPrice(costPrice(product)),
+      costPrice(product) === null || costPrice(product) === 0 ? "غير مكتمل" : formatPrice(salePrice(product) - costPrice(product)),
+      costPrice(product) === null || costPrice(product) === 0 ? "غير مكتمل" : formatPrice((salePrice(product) - costPrice(product)) * (Number(product.stock) || 0)),
       Number(product.stock) || 0
     ].forEach(value => {
       const cell = document.createElement("td");
