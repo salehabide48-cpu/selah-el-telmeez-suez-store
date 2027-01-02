@@ -78,7 +78,7 @@ async function isAuthorizedAdmin() {
   return !adminError && !mfaError && admin === true && mfa === true;
 }
 const NORHAN_VOICE = "norhan";
-const VOICE_STATUS_IDLE = "صوت توتي: نورهان من Shihab.";
+const VOICE_STATUS_IDLE = "صوت توتي: Gemini المصري.";
 const VOICE_QUOTA_STORAGE_KEY = "totiVoiceQuotaBlock";
 const utcVoicePeriod = scope => {
   const day = new Date().toISOString().slice(0, 10);
@@ -155,13 +155,13 @@ function stopTotiSpeech() {
 
 async function playTotiAudioStream(response, generation) {
   const serverTiming = response.headers.get("Server-Timing") || "";
-  const timingNote = serverTiming ? " (قياس Shihab: " + serverTiming + ")" : "";
-  sayStatus("وصل رد Shihab. جاري استلام ملف صوت نورهان…" + timingNote);
+  const timingNote = serverTiming ? " (قياس Gemini: " + serverTiming + ")" : "";
+  sayStatus("وصل رد Gemini. جاري استلام ملف صوت توتي…" + timingNote);
   const downloadStartedAt = performance.now();
   const blob = await response.blob();
   const downloadMs = Math.round(performance.now() - downloadStartedAt);
   if (generation !== speechGeneration) return;
-  if (!blob.size) throw new Error("لم يصل ملف صوت نورهان كاملًا.");
+  if (!blob.size) throw new Error("لم يصل ملف صوت توتي كاملًا.");
 
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   if (!AudioContextClass) throw new Error("المتصفح لا يدعم تشغيل الصوت المطلوب.");
@@ -173,7 +173,7 @@ async function playTotiAudioStream(response, generation) {
     }
   }
 
-  sayStatus("اكتمل استلام ملف نورهان (" + (blob.size / 1024).toFixed(1) + " كيلوبايت) خلال " + (downloadMs / 1000).toFixed(1) + " ثانية. جاري تجهيز الصوت…");
+  sayStatus("اكتمل استلام ملف الصوت المصري (" + (blob.size / 1024).toFixed(1) + " كيلوبايت) خلال " + (downloadMs / 1000).toFixed(1) + " ثانية. جاري تجهيز الصوت…");
   const audioBuffer = await remoteTotiAudioContext.decodeAudioData(await blob.arrayBuffer());
   if (generation !== speechGeneration) return;
   const source = remoteTotiAudioContext.createBufferSource();
@@ -185,7 +185,7 @@ async function playTotiAudioStream(response, generation) {
     try { source.disconnect(); } catch (_) {}
     if (generation === speechGeneration) speaking = false;
   };
-  sayStatus("توتي بتتكلم بصوت نورهان… اضغط التسجيل لمقاطعتها والتحدث.");
+  sayStatus("توتي بتتكلم بصوت Gemini… اضغط التسجيل لمقاطعتها والتحدث.");
   source.start();
 }
 
@@ -202,6 +202,14 @@ function refreshVoiceQuotaBlock() {
 
 async function speak(text) {
   if (!text) return;
+  // Gemini Free Tier content may be used to improve Google's products.
+  // Never send teacher/customer identifiers, debt/invoice/complaint details, or phone numbers to TTS.
+  const privateSpeech = /(مدرس|مدرسة|مدرسين|مديون|فاتورة|عميل|شكوى|تليفون|هاتف|رقم|حساب)/i.test(String(text))
+    || /[0-9٠-٩]{5,}/.test(String(text));
+  if (privateSpeech) {
+    sayStatus("توتي تعرض التفاصيل على الشاشة فقط حفاظًا على خصوصية البيانات.");
+    return;
+  }
   if (voiceQuotaBlock && refreshVoiceQuotaBlock()) return;
   stopTotiSpeech();
   const generation = speechGeneration;
@@ -210,7 +218,7 @@ async function speak(text) {
   speaking = true;
   stopListening();
   try {
-    sayStatus("توتي بتحضّر صوت نورهان من Shihab…");
+    sayStatus("توتي بتحضّر صوت Gemini المصري…");
     const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
     if (generation !== speechGeneration) return;
     if (sessionError || !session?.access_token) throw new Error("انتهت جلسة المدير. سجّل الدخول مرة أخرى.");
@@ -221,7 +229,7 @@ async function speak(text) {
         "apikey": SUPABASE_PUBLISHABLE_KEY,
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ text: String(text).slice(0, 1000), voice: "eg-f3" }),
+      body: JSON.stringify({ text: String(text).slice(0, 1000) }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(90000)])
     });
     if (generation !== speechGeneration) return;
@@ -238,15 +246,17 @@ async function speak(text) {
       const detail = typeof payload?.error === "string"
         ? payload.error
         : response.status === 429
-          ? "خدمة Shihab مشغولة مؤقتًا. حاول بعد قليل."
-          : "تعذر توليد صوت نورهان من Shihab.";
+          ? "وصل صوت Gemini إلى الحد المجاني المؤقت. حاول لاحقًا."
+          : "تعذر توليد صوت توتي من Gemini.";
       throw new Error(detail);
     }
     await playTotiAudioStream(response, generation);
   } catch (error) {
     if (generation !== speechGeneration || error?.name === "AbortError") return;
     speaking = false;
-    const detail = error?.name === "TimeoutError" ? "انتهت مهلة انتظار نورهان من Shihab بعد 90 ثانية. لم يصل ملف الصوت كاملًا." : (error?.message || "تعذر تشغيل صوت نورهان من Shihab.");
+    const detail = error?.name === "TimeoutError"
+      ? "انتهت مهلة انتظار صوت Gemini بعد 90 ثانية."
+      : (error?.message || "تعذر تشغيل صوت توتي من Gemini.");
     sayStatus(detail + " لم يتم تشغيل أي صوت بديل.");
   } finally {
     if (remoteTotiAbortController === controller) remoteTotiAbortController = null;
@@ -266,7 +276,7 @@ window.addEventListener("toti:cash-reminder", event => {
   addMessage(message);
   toggle?.classList.add("has-alert");
   toggle?.setAttribute("aria-label","توتي — توجد معاملات نقدية تحتاج مراجعة");
-  speak(message);
+  speak("تنبيه إداري: توجد طلبات نقدية مسلّمة تحتاج مراجعة درج الخزينة.");
 });
 
 window.addEventListener("toti:survey-complaint", event => {
@@ -275,7 +285,7 @@ window.addEventListener("toti:survey-complaint", event => {
   addMessage(message);
   toggle?.classList.add("has-alert");
   toggle?.setAttribute("aria-label", "توتي — توجد شكوى جديدة");
-  speak(message);
+  speak("وصلت شكوى جديدة. افتح لوحة الشكاوى لمراجعة التفاصيل.");
 });
 
 async function handleCashDrawerCommand(question) {
@@ -308,7 +318,7 @@ async function handleCashDrawerCommand(question) {
         });
         if(recordError)throw recordError;
         const message=`تم تسجيل ${amount.toFixed(2)} جنيه في درج الخزينة للطلب ${String(order.id).slice(0,8)} بعد تأكيدك. لا يزال المتبقي ${Math.max(0,remaining-amount).toFixed(2)} جنيه.`;
-        addMessage(message);speak(message);chooser.remove();
+        addMessage(message);speak("تم تحديث تسجيل المقبوض بعد تأكيدك.");chooser.remove();
         window.dispatchEvent(new CustomEvent("toti:cash-receipt-recorded"));
       }catch(error){addMessage(error.message||"تعذر تسجيل المقبوض.");button.disabled=false;}
     });
@@ -824,16 +834,19 @@ async function askToti(question) {
   try {
     if (!await isAuthorizedAdmin()) throw new Error("الدخول لتوتي يتطلب إكمال PIN والتحقق بالبصمة من لوحة الإدارة.");
     const invoiceReply = await handleTotiInvoiceDraft(question);
-    if (invoiceReply) { pending.remove(); addMessage(invoiceReply); speak(invoiceReply); return; }
+    if (invoiceReply) { pending.remove(); addMessage(invoiceReply); speak("جهزت مسودة الفاتورة على الشاشة. راجع البيانات قبل الاعتماد."); return; }
     const directiveReply = await handleTotiDirectiveCommand(question);
     if (directiveReply) { pending.remove(); addMessage(directiveReply); speak(directiveReply); return; }
     const teacherDebtReply = await handleTeacherDebtCommand(question);
-    if (teacherDebtReply) { pending.remove(); addMessage(teacherDebtReply); speak(teacherDebtReply); return; }
+    if (teacherDebtReply) { pending.remove(); addMessage(teacherDebtReply); speak("جهزت ملخص المديونية على الشاشة. راجعه قبل إرسال أي تذكير."); return; }
     const storeReadReply = await handleStoreReadCommand(question);
     if (storeReadReply) { pending.remove(); addMessage(storeReadReply); speak(storeReadReply); return; }
     if (await handleCashDrawerCommand(question)) { pending.remove(); return; }
     const data = await requestTotiChat(question);
-    pending.remove(); addMessage(data.reply); speak(data.reply);
+    pending.remove(); addMessage(data.reply);
+    speak(/(مدرس|مديون|فاتورة|عميل|شكوى|تليفون|هاتف|رقم)/i.test(question) || /[0-9٠-٩]{5,}/.test(question)
+      ? "جهزت الرد على الشاشة. راجع التفاصيل هنا."
+      : data.reply);
   } catch (error) {
     let message = error?.message || "تعذر الاتصال بتوتي.";
     try {
@@ -1064,7 +1077,7 @@ geminiTestButton?.addEventListener("click", async () => {
     panel?.setAttribute("aria-hidden", "false");
     toggle?.setAttribute("aria-expanded", "true");
 
-    // أوقف أي تسجيل سابق، ثم اعرض ترحيب توتي وشغّله بصوت نورهان.
+    // أوقف أي تسجيل سابق، ثم اعرض ترحيب توتي وشغّله بصوت Gemini.
     stopListening();
     const greeting = "أهلاً وسهلاً يا صالح، أنا توتي، مساعدتك في إدارة متجر سلاح التلميذ. جاهزة أساعدك.";
     addMessage(greeting);
