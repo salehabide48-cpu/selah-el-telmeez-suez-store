@@ -893,18 +893,29 @@ async function loadFinanceLedger() {
   const status=$("#financeLedgerStatus"), table=$("#financeReceiptsTable"), select=$("#financeOrderSelect");
   if(!storeSupabase || !table) return;
   try {
-    const [summaryResult, totalsResult, receiptsResult] = await Promise.all([
+    const [summaryResult, totalsResult, receiptsResult, pendingResult] = await Promise.all([
       storeSupabase.rpc("store_payment_ledger_summary"),
       storeSupabase.rpc("store_payment_receipt_order_totals"),
       storeSupabase.from("store_payment_receipts")
         .select("id,order_id,entry_type,payment_method,amount,status,transaction_reference,proof_url,note,created_at,confirmed_at,original_receipt_id")
+        .order("created_at", { ascending: false })
+        .limit(100),
+      storeSupabase.from("store_payment_receipts")
+        .select("id,order_id,entry_type,payment_method,amount,status,transaction_reference,proof_url,note,created_at,confirmed_at,original_receipt_id")
+        .eq("status", "pending_review")
         .order("created_at", { ascending: false })
         .limit(100)
     ]);
     if(summaryResult.error) throw summaryResult.error;
     if(totalsResult.error) throw totalsResult.error;
     if(receiptsResult.error) throw receiptsResult.error;
-    const receipts = Array.isArray(receiptsResult.data) ? receiptsResult.data : [];
+    if(pendingResult.error) throw pendingResult.error;
+    const receiptRows = [
+      ...(Array.isArray(receiptsResult.data) ? receiptsResult.data : []),
+      ...(Array.isArray(pendingResult.data) ? pendingResult.data : [])
+    ];
+    const receipts = [...new Map(receiptRows.map(row => [row.id, row])).values()]
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     const receiptTotals = Array.isArray(totalsResult.data) ? totalsResult.data : [];
     const deliveredOrders = window.__storeDeliveredOrders || [];
     window.__storeFinanceReceipts = receipts;
@@ -969,7 +980,7 @@ async function loadFinanceLedger() {
     if(!table.childElementCount){
       const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.textContent="لا توجد عمليات تحصيل مسجلة حتى الآن.";tr.append(td);table.append(tr);
     }
-    if(status)status.textContent="تم تحديث دفتر التحصيل. أحدث العمليات المعروضة: "+(receipts.length)+" من 100 كحد أقصى.";
+    if(status)status.textContent="تم تحديث دفتر التحصيل. أحدث 100 عملية، بالإضافة إلى أحدث 100 تحويل بانتظار المراجعة: "+receipts.length+" عملية.";
   } catch(error) {
     console.error("Finance ledger load error:",error);
     if(status)status.textContent="تعذر تحميل دفتر التحصيل. تأكد من تطبيق ترحيل دفتر التحصيل على بيئة الاختبار أولًا.";
