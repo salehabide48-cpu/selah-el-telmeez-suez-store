@@ -18,7 +18,7 @@ MAX_TEXT_LENGTH = 1200
 EXPECTED_API_KEY = os.environ.get("TTS_API_KEY", "")
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "")
-SAMPLE_TEXT = "أهلاً وسهلاً يا صالح، أنا توتي، مساعدتك في متجر سلاح التلميذ. أنا معاكي خطوة بخطوة، ونخلّي شغلنا منظم وسهل."
+SAMPLE_TEXT = "أهلاً يا حبيبي، أنا توتي مساعدتك في متجر سلاح التلميذ. عامل إيه النهارده؟"
 
 app = FastAPI(title="Toti Edge TTS Test", docs_url=None, redoc_url=None)
 
@@ -27,7 +27,7 @@ app.add_middleware(
     allow_origins=["https://salehabide48-cpu.github.io"],
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "apikey"],
 )
 
 
