@@ -140,6 +140,8 @@ if (panel && form && messages && !document.querySelector("#totiDailyReportButton
   button.style.margin = "0 0 10px";
   button.addEventListener("click", async () => {
     if (button.disabled) return;
+    // Unlock audio synchronously in the trusted tap, before report data is loaded.
+    window.dispatchEvent(new Event("toti:prepare-speech"));
     button.disabled = true;
     button.textContent = "جارٍ تجهيز التقرير…";
     try {
