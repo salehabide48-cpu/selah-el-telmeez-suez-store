@@ -59,5 +59,5 @@ assert.doesNotMatch(edge, /@app.get\("\/amany-check/);
 
 assert.match(html, /id="aiAssistantVoiceAmany"/);
 assert.match(html, /صوت توتي: أماني السورية/);
-assert.match(html, /toti-admin\.js\?v=20270102-amany-stream-v1/);
+assert.match(html, /toti-admin\.js\?v=20270102-safe-report-voice-v1/);
 console.log("Toti Amany streaming playback and admin gesture tests passed.");
