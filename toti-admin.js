@@ -750,10 +750,24 @@ async function handleTotiDirectiveCommand(question) {
   return "اتحفظ التوجيه في ذاكرتي يا صالح. هارجع له في المحادثات الجاية، وتقدر تراجعه أو تلغيه وقت ما تحب.";
 }
 
+let pendingTotiInvoiceDraft = null;
 async function handleTotiInvoiceDraft(question) {
-  const request = parseTotiInvoiceRequest(question);
+  if (pendingTotiInvoiceDraft && /^(?:الغاء|إلغاء|خلاص|سيبك)(?:\s|$)/i.test(question.trim())) {
+    pendingTotiInvoiceDraft = null;
+    return "تمام، ألغيت تجهيز مسودة الفاتورة. لم يتم حفظ أو تغيير أي بيانات.";
+  }
+  const request = parseTotiInvoiceRequest(question, pendingTotiInvoiceDraft);
   if (!request) return null;
+  if (request.needs === "customer") {
+    pendingTotiInvoiceDraft = { stage: "customer" };
+    return request.error;
+  }
+  if (request.needs === "items") {
+    pendingTotiInvoiceDraft = { stage: "items", customerName: request.customerName };
+    return request.error;
+  }
   if (request.error) return request.error;
+  pendingTotiInvoiceDraft = null;
   const products = await fetchAllTotiRows(
     storeSupabase.from("Subjects")
       .select("id,Name,Price,Stock")
