@@ -48,6 +48,29 @@ assert.equal(incomplete.inventoryCostComplete, false);
 assert.equal(incomplete.expectedProfit, null);
 assert.equal(incomplete.missingInventoryCosts, 1);
 
+const approvedMarginSummary = sandbox.buildStoreProfitSummary(
+  [
+    { id: 1, stock: 10, originalPrice: 185, customerPrice: 146.15, costPrice: null },
+    { id: 2, stock: 5, originalPrice: 175, customerPrice: 138.25, costPrice: null }
+  ],
+  [],
+  new Map(),
+  { 1: { marginPerCopy: 1.16 }, 2: { marginPerCopy: 5.60 } }
+);
+assert.equal(approvedMarginSummary.expectedProfit, 39.6, "expected profit must use approved per-copy margins multiplied by stock");
+assert.equal(approvedMarginSummary.expectedMarginQuantity, 15);
+assert.equal(approvedMarginSummary.inventoryCostComplete, false, "purchase cost completeness remains separate from expected profit");
+assert.equal(approvedMarginSummary.missingInventoryCosts, 2);
+
+const missingApprovedMargin = sandbox.buildStoreProfitSummary(
+  [{ id: 99, stock: 3, originalPrice: 100, customerPrice: 79, costPrice: null }],
+  [],
+  new Map(),
+  { 1: { marginPerCopy: 1.16 } }
+);
+assert.equal(missingApprovedMargin.expectedProfit, null, "do not claim a complete expected profit when a stocked book lacks an approved margin");
+assert.equal(missingApprovedMargin.missingExpectedProfitProducts, 1);
+
 const outlier = sandbox.buildStoreProfitSummary(
   [{ id: 4, stock: 10, originalPrice: 200, customerPrice: 152, costPrice: 15 }],
   [],
