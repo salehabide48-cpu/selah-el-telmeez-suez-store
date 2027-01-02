@@ -77,8 +77,8 @@ async function isAuthorizedAdmin() {
   ]);
   return !adminError && !mfaError && admin === true && mfa === true;
 }
-const NORHAN_VOICE = "norhan";
-const VOICE_STATUS_IDLE = "صوت توتي: Gemini المصري.";
+const TOTI_VOICE = "ar-SY-AmanyNeural";
+const VOICE_STATUS_IDLE = "صوت توتي: أماني السورية.";
 const VOICE_QUOTA_STORAGE_KEY = "totiGeminiVoiceQuotaBlock";
 const utcVoicePeriod = scope => {
   const day = new Date().toISOString().slice(0, 10);
@@ -155,8 +155,8 @@ function stopTotiSpeech() {
 
 async function playTotiAudioStream(response, generation) {
   const serverTiming = response.headers.get("Server-Timing") || "";
-  const timingNote = serverTiming ? " (قياس Gemini: " + serverTiming + ")" : "";
-  sayStatus("وصل رد Gemini. جاري استلام ملف صوت توتي…" + timingNote);
+  const timingNote = serverTiming ? " (زمن تجهيز الصوت: " + serverTiming + ")" : "";
+  sayStatus("وصل رد توتي. جاري استلام صوت أماني…" + timingNote);
   const downloadStartedAt = performance.now();
   const blob = await response.blob();
   const downloadMs = Math.round(performance.now() - downloadStartedAt);
@@ -185,7 +185,7 @@ async function playTotiAudioStream(response, generation) {
     try { source.disconnect(); } catch (_) {}
     if (generation === speechGeneration) speaking = false;
   };
-  sayStatus("توتي بتتكلم بصوت Gemini… اضغط التسجيل لمقاطعتها والتحدث.");
+  sayStatus("توتي بتتكلم بصوت أماني السورية… اضغط التسجيل لمقاطعتها والتحدث.");
   source.start();
 }
 
@@ -210,7 +210,7 @@ async function speak(text) {
     sayStatus("توتي تعرض التفاصيل على الشاشة فقط حفاظًا على خصوصية البيانات.");
     return;
   }
-  if (voiceQuotaBlock && refreshVoiceQuotaBlock()) return;
+  // Edge TTS Amany is independent of the former Gemini/Shihab quota block.
   stopTotiSpeech();
   const generation = speechGeneration;
   const controller = new AbortController();
@@ -218,11 +218,11 @@ async function speak(text) {
   speaking = true;
   stopListening();
   try {
-    sayStatus("توتي بتحضّر صوت Gemini المصري…");
+    sayStatus("توتي بتحضّر صوت أماني السورية…");
     const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
     if (generation !== speechGeneration) return;
     if (sessionError || !session?.access_token) throw new Error("انتهت جلسة المدير. سجّل الدخول مرة أخرى.");
-    const response = await fetch(`${SUPABASE_URL}/functions/v1/toti-voice`, {
+    const response = await fetch("https://toti-edge-tts-test-production.up.railway.app/tts", {
       method: "POST",
       headers: {
         "Authorization": `Bearer ${session.access_token}`,
@@ -230,7 +230,7 @@ async function speak(text) {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({ text: String(text).slice(0, 1000) }),
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(90000)])
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)])
     });
     if (generation !== speechGeneration) return;
     if (!response.ok) {
@@ -246,8 +246,8 @@ async function speak(text) {
       const detail = typeof payload?.error === "string"
         ? payload.error
         : response.status === 429
-          ? "وصل صوت Gemini إلى الحد المجاني المؤقت. حاول لاحقًا."
-          : "تعذر توليد صوت توتي من Gemini.";
+          ? "خدمة صوت أماني غير متاحة مؤقتًا. حاول لاحقًا."
+          : "تعذر توليد صوت توتي من أماني.";
       throw new Error(detail);
     }
     await playTotiAudioStream(response, generation);
@@ -255,8 +255,8 @@ async function speak(text) {
     if (generation !== speechGeneration || error?.name === "AbortError") return;
     speaking = false;
     const detail = error?.name === "TimeoutError"
-      ? "انتهت مهلة انتظار صوت Gemini بعد 90 ثانية."
-      : (error?.message || "تعذر تشغيل صوت توتي من Gemini.");
+      ? "انتهت مهلة انتظار صوت أماني بعد 45 ثانية."
+      : (error?.message || "تعذر تشغيل صوت توتي من أماني.");
     sayStatus(detail + " لم يتم تشغيل أي صوت بديل.");
   } finally {
     if (remoteTotiAbortController === controller) remoteTotiAbortController = null;
