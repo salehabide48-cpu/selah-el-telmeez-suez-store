@@ -13,7 +13,7 @@ The server sends aggregate data only:
 - Target progress from the protected `store_sales_summary` RPC.
 - Active book-title count and stock from `Subjects.Stock` (the capital-S inventory field).
 - Aggregated commercial teacher CRM totals by category, subject, and grade.
-- Aggregated latest primary-delivery import: teacher-row count, student totals by administration and grade group, and delivery records by administration, subject, and grade.
+- Aggregated latest primary-delivery import: teacher-row count, student totals by administration and grade group, delivery records by administration, subject, and grade, plus route totals by representative day, governorate, administration, area, and tier. Center names/addresses and representative or teacher names/codes/phones are not included in the Gemini payload.
 - Coupon and survey counters.
 
 Teacher names, phone numbers, teacher codes, IDs, notes, and individual teacher rows are not included in the Gemini payload. The edge function also checks locally for names from both teacher registries and rejects a matching prompt before calling Gemini. User prompts containing phone numbers, emails, credentials, PINs, tokens, or customer-identifying phrases are rejected.
