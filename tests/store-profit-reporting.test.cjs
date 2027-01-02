@@ -47,4 +47,12 @@ assert.equal(incomplete.inventoryCost, null, "zero purchase cost must not create
 assert.equal(incomplete.expectedProfit, null);
 assert.equal(incomplete.missingInventoryCosts, 1);
 
+const outlier = sandbox.buildStoreProfitSummary(
+  [{ id: 4, stock: 10, originalPrice: 200, customerPrice: 152, costPrice: 15 }],
+  [],
+  new Map([[4, 15]])
+);
+assert.equal(outlier.unusualInventoryMargins, 1, "implausibly high margin should be flagged for review");
+assert.equal(outlier.expectedProfit, null, "outlier supplier cost must not be used in a final expected-profit total");
+
 process.stdout.write("Store profit reporting tests passed.\n");
