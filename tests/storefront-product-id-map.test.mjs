@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 
 const products = JSON.parse(readFileSync(new URL("../data/products.json", import.meta.url), "utf8"));
 const appSource = readFileSync(new URL("../app.js", import.meta.url), "utf8");
-assert.match(appSource, /return \{\s*\.\.\.cachedProduct,\s*\.\.\.product\s*\}/,
-  "Canonical catalog fields must override stale cached product fields");
+assert.match(appSource, /const \{ costPrice: _privateCostPrice, cost: _legacyPrivateCost, \.\.\.customerSafeCachedProduct \} = cachedProduct;\s*return \{\s*\.\.\.customerSafeCachedProduct,\s*\.\.\.product\s*\}/,
+  "Canonical catalog fields must override stale cached fields without retaining private costs");
 const expectedIds = new Map([
   ["ابتدائي|عربي|الأول", 19], ["ابتدائي|عربي|الثاني", 8],
   ["ابتدائي|عربي|الثالث", 30], ["ابتدائي|عربي|الرابع", 12],
