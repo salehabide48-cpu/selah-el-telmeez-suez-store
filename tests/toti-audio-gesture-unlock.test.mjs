@@ -52,6 +52,8 @@ assert.ok(admin.includes('rpc("get_admin_product_costs"'));
 assert.ok(admin.includes("loadSharedProductCatalog()"));
 assert.ok(storefront.includes('from("Subjects")'));
 assert.ok(storefront.includes("loadSharedProductRows"));
+assert.ok(storefront.includes("customerSafeCachedProduct"));
+assert.ok(storefront.includes("costPrice: _privateCostPrice"));
 assert.doesNotMatch(admin, /originalPrice \* 0\.7/);
 assert.doesNotMatch(storefront, /originalPrice \* 0\.7/);
 assert.match(catalogReadMigration, /grant select on table public\."Subjects" to anon, authenticated/i);
