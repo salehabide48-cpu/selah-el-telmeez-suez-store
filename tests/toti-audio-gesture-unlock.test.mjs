@@ -43,7 +43,7 @@ assert.ok(ui.includes("await playDecodedTotiAudio(blob, generation)"));
 
 assert.ok(edge.includes('VOICE = "Mariam"'));
 assert.ok(edge.includes('LANGUAGE = "arz"'));
-assert.ok(edge.includes('api_name="/synthesize"'));
+assert.ok(edge.includes('api_name="/run_b_oneshot"'));
 assert.ok(edge.includes('media_type="audio/wav"'));
 assert.ok(edge.includes('allow_headers=["Authorization", "Content-Type", "apikey"]'));
 assert.ok(edge.includes("async def require_admin_token"));
