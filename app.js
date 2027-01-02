@@ -719,14 +719,46 @@ async function loadJson(url) {
   return response.json();
 }
 
+async function loadSharedBookCatalog() {
+  const { storeSupabase } = await import("./store-api.js");
+  const { data, error } = await storeSupabase.from("Subjects")
+    .select("id,Name,Price,category,education,grade,OriginalPrice,DiscountRate,Stock,is_active,image,description,term")
+    .order("id", { ascending: true });
+  if (error) throw error;
+  const products = (Array.isArray(data) ? data : [])
+    .filter(row => row.is_active !== false)
+    .map(row => {
+      const originalPrice = Number(row.OriginalPrice ?? 0);
+      const price = Number(row.Price ?? 0);
+      return {
+        id: Number(row.id),
+        name: row.Name || "",
+        stage: row.education || "",
+        subject: row.category || "",
+        grade: row.grade || "",
+        originalPrice,
+        discountRate: Number(row.DiscountRate ?? 0),
+        price,
+        customerPrice: price,
+        stock: Number(row.Stock ?? 0),
+        image: row.image || "",
+        description: row.description || "",
+        term: row.term || ""
+      };
+    });
+  if (!products.length) throw new Error("لم تُرجع قاعدة البيانات أي كتب نشطة.");
+  return products;
+}
+
 async function init() {
   const saved = readSavedState();
   let baseProducts = [];
   let baseCoupons = [];
   let loadError = null;
-  const [productsResult, couponsResult] = await Promise.allSettled([
+  const [productsResult, couponsResult, sharedProductsResult] = await Promise.allSettled([
     loadJson(new URL("./data/products.json?v=20270101-price-parity-v1", document.baseURI).href),
-    loadJson(new URL("./data/coupons.json", document.baseURI).href)
+    loadJson(new URL("./data/coupons.json", document.baseURI).href),
+    loadSharedBookCatalog()
   ]);
 
   if (productsResult.status === "fulfilled" && Array.isArray(productsResult.value)) {
@@ -735,7 +767,14 @@ async function init() {
     loadError = productsResult.status === "rejected"
       ? productsResult.reason
       : new Error("ملف الكتب لا يحتوي على قائمة صحيحة.");
-    console.error("تعذر تحميل قائمة الكتب:", loadError);
+    console.error("تعذر تحميل قائمة الكتب الاحتياطية:", loadError);
+  }
+
+  if (sharedProductsResult.status === "fulfilled" && Array.isArray(sharedProductsResult.value)) {
+    baseProducts = sharedProductsResult.value;
+    console.info(`تم تحميل ${baseProducts.length} كتابًا من قاعدة البيانات المشتركة.`);
+  } else {
+    console.warn("تعذر تحميل الكتب من قاعدة البيانات المشتركة؛ سيُستخدم ملف الكتب الاحتياطي.", sharedProductsResult.status === "rejected" ? sharedProductsResult.reason : "صيغة غير صحيحة.");
   }
 
   if (couponsResult.status === "fulfilled" && Array.isArray(couponsResult.value)) {
