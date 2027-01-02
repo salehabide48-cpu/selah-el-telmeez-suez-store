@@ -78,10 +78,10 @@ async function isAuthorizedAdmin() {
   ]);
   return !adminError && !mfaError && admin === true && mfa === true;
 }
-const TOTI_VOICE = "ar-SY-AmanyNeural";
-const VOICE_STATUS_IDLE = "صوت توتي: أماني السورية.";
-const amanyVoiceButton = $("#aiAssistantVoiceAmany");
-amanyVoiceButton?.setAttribute("aria-pressed", "true");
+const TOTI_VOICE = "VoiceTut-Mariam";
+const VOICE_STATUS_IDLE = "صوت توتي: مريم المصرية.";
+const mariamVoiceButton = $("#aiAssistantVoiceMariam");
+mariamVoiceButton?.setAttribute("aria-pressed", "true");
 sayStatus(VOICE_STATUS_IDLE);
 let remoteTotiAudioSource = null;
 let remoteTotiAudioContext = null;
@@ -164,7 +164,7 @@ async function playDecodedTotiAudio(blob, generation) {
     try { source.disconnect(); } catch (_) {}
     if (generation === speechGeneration) speaking = false;
   };
-  sayStatus("توتي بتتكلم بصوت أماني السورية… اضغط التسجيل لمقاطعتها والتحدث.");
+  sayStatus("توتي بتتكلم بصوت مريم المصرية… اضغط التسجيل لمقاطعتها والتحدث.");
   source.start();
 }
 
@@ -172,7 +172,7 @@ function waitForSourceBufferIdle(sourceBuffer) {
   if (!sourceBuffer.updating) return Promise.resolve();
   return new Promise((resolve, reject) => {
     sourceBuffer.addEventListener("updateend", resolve, { once: true });
-    sourceBuffer.addEventListener("error", () => reject(new Error("تعذر تجهيز جزء من صوت أماني.")), { once: true });
+    sourceBuffer.addEventListener("error", () => reject(new Error("تعذر تجهيز جزء من صوت مريم.")), { once: true });
   });
 }
 
@@ -180,14 +180,14 @@ async function appendTotiAudioChunk(sourceBuffer, chunk) {
   await waitForSourceBufferIdle(sourceBuffer);
   await new Promise((resolve, reject) => {
     sourceBuffer.addEventListener("updateend", resolve, { once: true });
-    sourceBuffer.addEventListener("error", () => reject(new Error("تعذر استقبال تدفق صوت أماني.")), { once: true });
+    sourceBuffer.addEventListener("error", () => reject(new Error("تعذر استقبال تدفق صوت مريم.")), { once: true });
     try { sourceBuffer.appendBuffer(chunk); }
     catch (error) { reject(error); }
   });
 }
 
 async function playTotiAudioStream(response, generation) {
-  sayStatus("توتي استلمت الرد. جاري بدء صوت أماني…");
+  sayStatus("توتي استلمت الرد. جاري بدء صوت مريم…");
   const supportsMpegStreaming = window.MediaSource
     && typeof window.MediaSource.isTypeSupported === "function"
     && window.MediaSource.isTypeSupported("audio/mpeg")
@@ -212,7 +212,7 @@ async function playTotiAudioStream(response, generation) {
       await new Promise((resolve, reject) => {
         if (mediaSource.readyState === "open") return resolve();
         mediaSource.addEventListener("sourceopen", resolve, { once: true });
-        mediaSource.addEventListener("error", () => reject(new Error("تعذر فتح تدفق صوت أماني.")), { once: true });
+        mediaSource.addEventListener("error", () => reject(new Error("تعذر فتح تدفق صوت مريم.")), { once: true });
       });
       const sourceBuffer = mediaSource.addSourceBuffer("audio/mpeg");
       reader = response.body.getReader();
@@ -238,10 +238,10 @@ async function playTotiAudioStream(response, generation) {
         chunks.push(value);
         await appendTotiAudioChunk(sourceBuffer, value);
         if (!playPromise) {
-          sayStatus("وصل أول جزء من صوت أماني؛ ببدأ التشغيل الآن…");
+          sayStatus("وصل أول جزء من صوت مريم؛ ببدأ التشغيل الآن…");
           playPromise = audio.play().then(() => {
             playbackStarted = true;
-            sayStatus("توتي بتتكلم بصوت أماني السورية… اضغط التسجيل لمقاطعتها والتحدث.");
+            sayStatus("توتي بتتكلم بصوت مريم المصرية… اضغط التسجيل لمقاطعتها والتحدث.");
           }).catch(error => { playbackError = error; });
         }
       }
@@ -249,7 +249,7 @@ async function playTotiAudioStream(response, generation) {
       if (mediaSource.readyState === "open") mediaSource.endOfStream();
       if (playPromise) await playPromise;
       if (playbackStarted && generation === speechGeneration) return;
-      throw playbackError || new Error("لم يبدأ تشغيل تدفق صوت أماني.");
+      throw playbackError || new Error("لم يبدأ تشغيل تدفق صوت مريم.");
     } catch (streamError) {
       if (reader) {
         try {
@@ -272,7 +272,7 @@ async function playTotiAudioStream(response, generation) {
 
   const blob = await response.blob();
   if (generation !== speechGeneration) return;
-  sayStatus("جاري تشغيل صوت أماني…");
+  sayStatus("جاري تشغيل صوت مريم…");
   await playDecodedTotiAudio(blob, generation);
 }
 
@@ -293,7 +293,7 @@ async function speak(text) {
   speaking = true;
   stopListening();
   try {
-    sayStatus("توتي بتحضّر صوت أماني السورية…");
+    sayStatus("توتي بتحضّر صوت مريم المصرية…");
     const { data: { session }, error: sessionError } = await storeSupabase.auth.getSession();
     if (generation !== speechGeneration) return;
     if (sessionError || !session?.access_token) throw new Error("انتهت جلسة المدير. سجّل الدخول مرة أخرى.");
@@ -313,8 +313,8 @@ async function speak(text) {
       const detail = typeof payload?.error === "string"
         ? payload.error
         : response.status === 429
-          ? "خدمة صوت أماني مشغولة مؤقتًا. سأحاول مرة أخرى عند طلبك."
-          : "تعذر توليد صوت توتي من أماني.";
+          ? "خدمة صوت مريم مشغولة مؤقتًا. سأحاول مرة أخرى عند طلبك."
+          : "تعذر توليد صوت توتي من مريم.";
       throw new Error(detail);
     }
     await playTotiAudioStream(response, generation);
@@ -322,8 +322,8 @@ async function speak(text) {
     if (generation !== speechGeneration || error?.name === "AbortError") return;
     speaking = false;
     const detail = error?.name === "TimeoutError"
-      ? "استغرق تجهيز صوت أماني وقتًا أطول من المتوقع؛ حاول مرة أخرى."
-      : (error?.message || "تعذر تشغيل صوت توتي من أماني.");
+      ? "استغرق تجهيز صوت مريم وقتًا أطول من المتوقع؛ حاول مرة أخرى."
+      : (error?.message || "تعذر تشغيل صوت توتي من مريم.");
     sayStatus(detail + " لم يتم تشغيل أي صوت بديل.");
   } finally {
     if (remoteTotiAbortController === controller) remoteTotiAbortController = null;
