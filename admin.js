@@ -141,6 +141,7 @@ function costPrice(product) {
 }
 
 function buildStoreProfitSummary(products, deliveredOrders, costsById) {
+  const approvedPricing = typeof APPROVED_PRODUCT_PRICING === "undefined" ? {} : APPROVED_PRODUCT_PRICING;
   const rows = Array.isArray(products) ? products : [];
   let inventoryCost = 0;
   let inventorySale = 0;
@@ -173,7 +174,7 @@ function buildStoreProfitSummary(products, deliveredOrders, costsById) {
       if (item.item_type && item.item_type !== "book") return;
       const productId = Number(item.product_id);
       const quantity = Math.max(0, Number(item.quantity) || 0);
-      const approved = APPROVED_PRODUCT_PRICING[productId];
+      const approved = approvedPricing[productId];
       const unitPrice = approved
         ? Number((approved.originalPrice * (1 - approved.discountRate)).toFixed(2))
         : Number(item.unit_price);
