@@ -334,6 +334,11 @@ window.addEventListener("toti:speak", event => {
   if (text) speak(text);
 });
 
+// Reports may request only a generic spoken notice; detailed figures stay on screen.
+window.addEventListener("toti:safe-report-ready", () => {
+  speak("التقرير اليومي جاهز على الشاشة. راجع ملخص الإدارة والتفاصيل المكتوبة.");
+});
+
 window.addEventListener("toti:cash-reminder", event => {
   const detail=event.detail||{};
   const orders=Array.isArray(detail.orders)?detail.orders:[];
@@ -907,7 +912,7 @@ async function askToti(question) {
     const teacherDebtReply = await handleTeacherDebtCommand(question);
     if (teacherDebtReply) { pending.remove(); addMessage(teacherDebtReply); speak("جهزت الملخص على الشاشة. راجعه قبل إرسال أي تذكير."); return; }
     const storeReadReply = await handleStoreReadCommand(question);
-    if (storeReadReply) { pending.remove(); addMessage(storeReadReply); speak(storeReadReply); return; }
+    if (storeReadReply) { pending.remove(); addMessage(storeReadReply); speak(/(تقرير|ملخص)/i.test(question) ? "التقرير جاهز على الشاشة. راجع التفاصيل المكتوبة في المحادثة." : storeReadReply); return; }
     if (await handleCashDrawerCommand(question)) { pending.remove(); return; }
     const data = await requestTotiChat(question);
     pending.remove(); addMessage(data.reply);
