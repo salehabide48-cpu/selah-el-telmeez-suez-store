@@ -17,3 +17,4 @@ jobs:
       - run: node --test tests/toti-daily-priorities.test.mjs
       - run: node tests/toti-audio-gesture-unlock.test.mjs
       - run: node tests/toti-delivery-summary.test.mjs
+      - run: node --test tests/toti-invoice-draft.test.mjs

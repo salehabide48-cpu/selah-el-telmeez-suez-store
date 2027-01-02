@@ -1,5 +1,6 @@
 import { storeSupabase, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./store-api.js?v=20261223-toti-audio-interrupt-v4";
 import { buildStorePeriodReport, filterLowStockBooks, stockThresholdFor } from "./toti-reporting.mjs";
+import { parseTotiInvoiceRequest, resolveTotiInvoiceItems, formatTotiInvoiceDraft } from "./toti-invoice-draft.mjs";
 
 const $ = (selector) => document.querySelector(selector);
 const toggle = $("#aiAssistantToggle");
@@ -712,6 +713,41 @@ async function handleTotiDirectiveCommand(question) {
   return "اتحفظ التوجيه في ذاكرتي يا صالح. هارجع له في المحادثات الجاية، وتقدر تراجعه أو تلغيه وقت ما تحب.";
 }
 
+async function handleTotiInvoiceDraft(question) {
+  const request = parseTotiInvoiceRequest(question);
+  if (!request) return null;
+  if (request.error) return request.error;
+  const products = await fetchAllTotiRows(
+    storeSupabase.from("Subjects")
+      .select("id,Name,Price,Stock")
+      .eq("is_active", true)
+      .order("Name", { ascending: true })
+  );
+  const { resolved, issues } = resolveTotiInvoiceItems(request, products);
+  if (issues.length) {
+    const details = issues.map(issue => {
+      if (issue.reason === "ambiguous") return "اسم «" + issue.query + "» مطابق لأكثر من كتاب: " + issue.matches.join(" / ") + ". اكتب اسم الكتاب كاملًا.";
+      if (issue.reason === "not_found") return "لم أجد كتابًا مطابقًا للاسم «" + issue.query + "». راجع الاسم كما يظهر في كتالوج المتجر.";
+      if (issue.reason === "insufficient_stock") return "الكمية المطلوبة من «" + issue.matches[0] + "» هي " + issue.quantity + "، والمتاح حاليًا " + issue.available + ".";
+      return "تعذر اعتماد سعر «" + issue.query + "» من كتالوج المتجر.";
+    });
+    return "لم أجهز الفاتورة حتى لا أضع صنفًا أو سعرًا غير صحيح:\n" + details.join("\n");
+  }
+  if (!resolved.length) return "لم أتمكن من تحديد أصناف الفاتورة.";
+  const draft = formatTotiInvoiceDraft(request.customerName, resolved);
+  const handoff = [
+    "أنت Gemini على هاتف صالح. أريد إرسال فاتورة متجر سلاح التلميذ عبر WhatsApp.",
+    "استخدم اسم العميل أدناه للعثور على جهة الاتصال في الهاتف. لا تخمّن رقم هاتف ولا تختَر جهة اتصال غير مؤكدة.",
+    "اعرض الفاتورة والجهة المختارة عليّ، ثم انتظر موافقتي الصريحة قبل الإرسال. لا تدّعِ الإرسال قبل إتمامه.",
+    "",
+    draft.invoice
+  ].join("\n");
+  if (input) input.value = handoff;
+  addMessage(draft.invoice);
+  const note = "جهزت الفاتورة من كتالوج المتجر والأسعار الحالية، وتحققت من المخزون. لم أرسلها ولم أخصم أي كمية. لو راجعتها، اضغط «إرسال المهمة إلى Gemini على الهاتف» لإكمال الإرسال عبر الربط الموجود.";
+  return note;
+}
+
 async function askToti(question) {
   if (busy || !question.trim()) return;
   // أوقف الميكروفون فور وصول الرسالة، سواء جاءت من الصوت أو الكتابة.
@@ -720,6 +756,8 @@ async function askToti(question) {
   const pending = document.createElement("div"); pending.className = "ai-message"; pending.textContent = "توتي بتفكر…"; messages?.append(pending);
   try {
     if (!await isAuthorizedAdmin()) throw new Error("الدخول لتوتي يتطلب إكمال PIN والتحقق بالبصمة من لوحة الإدارة.");
+    const invoiceReply = await handleTotiInvoiceDraft(question);
+    if (invoiceReply) { pending.remove(); addMessage(invoiceReply); speak(invoiceReply); return; }
     const directiveReply = await handleTotiDirectiveCommand(question);
     if (directiveReply) { pending.remove(); addMessage(directiveReply); speak(directiveReply); return; }
     const teacherDebtReply = await handleTeacherDebtCommand(question);
