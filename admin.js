@@ -155,14 +155,16 @@ function buildStoreProfitSummary(products, deliveredOrders, costsById) {
     stockQuantity,
     coverSale,
     inventorySale,
-    inventoryCost: inventoryComplete ? inventoryCost : null,
+    inventoryCost,
+    inventoryCostComplete: inventoryComplete,
     expectedProfit,
     expectedMarginPercent: expectedProfit !== null && inventorySale > 0 ? expectedProfit / inventorySale * 100 : null,
     missingInventoryCosts,
     unusualInventoryMargins,
     deliveredQuantity,
     deliveredRevenue,
-    deliveredCost: deliveredComplete ? deliveredCost : null,
+    deliveredCost,
+    deliveredCostComplete: deliveredComplete,
     deliveredProfit,
     deliveredMarginPercent: deliveredProfit !== null && deliveredRevenue > 0 ? deliveredProfit / deliveredRevenue * 100 : null,
     missingDeliveredCosts
@@ -180,13 +182,13 @@ function renderStats() {
   $("#targetStat").textContent = state.target;
   $("#soldStat").textContent = sold;
   $("#remainingStat").textContent = Math.max(0, state.target - sold);
-  set("#stockValue", summary.inventoryCost === null ? "تكلفة ناقصة" : formatPrice(summary.inventoryCost));
+  set("#stockValue", formatPrice(summary.inventoryCost) + (summary.inventoryCostComplete ? "" : " (ناقص)"));
   set("#salesValue", formatPrice(summary.inventorySale));
   set("#profitValue", summary.expectedProfit === null ? "تكلفة ناقصة" : formatPrice(summary.expectedProfit));
   set("#coverSalesValue", formatPrice(summary.coverSale));
   set("#profitMarginValue", summary.expectedMarginPercent === null ? "—" : summary.expectedMarginPercent.toFixed(2) + "%");
   set("#deliveredSalesValue", formatPrice(summary.deliveredRevenue));
-  set("#deliveredCostValue", summary.deliveredCost === null ? "تكلفة ناقصة" : formatPrice(summary.deliveredCost));
+  set("#deliveredCostValue", formatPrice(summary.deliveredCost) + (summary.deliveredCostComplete ? "" : " (ناقص)"));
   set("#deliveredProfitValue", summary.deliveredProfit === null ? "تكلفة ناقصة" : formatPrice(summary.deliveredProfit));
   set("#deliveredMarginValue", summary.deliveredMarginPercent === null ? "—" : summary.deliveredMarginPercent.toFixed(2) + "%");
   const status = $("#profitReportStatus");
