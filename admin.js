@@ -184,9 +184,10 @@ function renderStats() {
   $("#remainingStat").textContent = Math.max(0, state.target - sold);
   set("#stockValue", formatPrice(summary.inventoryCost) + (summary.inventoryCostComplete ? "" : " (ناقص)"));
   set("#salesValue", formatPrice(summary.inventorySale));
-  set("#profitValue", summary.expectedProfit === null ? "تكلفة ناقصة" : formatPrice(summary.expectedProfit));
+  const expectedProfitUnavailable = summary.missingInventoryCosts ? "تكلفة ناقصة" : summary.unusualInventoryMargins ? "راجع التكلفة" : "—";
+  set("#profitValue", summary.expectedProfit === null ? expectedProfitUnavailable : formatPrice(summary.expectedProfit));
   set("#coverSalesValue", formatPrice(summary.coverSale));
-  set("#profitMarginValue", summary.expectedMarginPercent === null ? "—" : summary.expectedMarginPercent.toFixed(2) + "%");
+  set("#profitMarginValue", summary.expectedMarginPercent === null ? expectedProfitUnavailable : summary.expectedMarginPercent.toFixed(2) + "%");
   set("#deliveredSalesValue", formatPrice(summary.deliveredRevenue));
   set("#deliveredCostValue", formatPrice(summary.deliveredCost) + (summary.deliveredCostComplete ? "" : " (ناقص)"));
   set("#deliveredProfitValue", summary.deliveredProfit === null ? "تكلفة ناقصة" : formatPrice(summary.deliveredProfit));
