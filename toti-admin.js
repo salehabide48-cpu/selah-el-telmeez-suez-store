@@ -745,7 +745,6 @@ async function handleTotiInvoiceDraft(question) {
   if (input) input.value = handoff;
   addMessage(draft.invoice);
   const note = "جهزت الفاتورة من كتالوج المتجر والأسعار الحالية، وتحققت من المخزون. لم أرسلها ولم أخصم أي كمية. لو راجعتها، اضغط «إرسال المهمة إلى Gemini على الهاتف» لإكمال الإرسال عبر الربط الموجود.";
-  addMessage(note);
   return note;
 }
 
