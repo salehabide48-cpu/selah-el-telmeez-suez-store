@@ -1,13 +1,13 @@
 const normalizeArabic = value => String(value ?? "")
   .normalize("NFKC")
-  .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, "")
+  .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
   .replace(/[أإآ]/g, "ا")
   .replace(/ى/g, "ي")
-  .replace(/\\s+/g, " ")
+  .replace(/\s+/g, " ")
   .trim()
   .toLocaleLowerCase("ar");
 
-const escapeRegex = value => value.replace(/[.*+?^$()|[\\]\\\\]/g, "\\\\$&");
+const escapeRegex = value => value.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
 
 export function containsTeacherName(question, names = []) {
   const normalizedQuestion = normalizeArabic(question);
@@ -17,12 +17,12 @@ export function containsTeacherName(question, names = []) {
     const name = normalizeArabic(rawName);
     if (name.length < 3) return false;
     const phrase = name.split(" ").map(escapeRegex).join("\\s+");
-    const fullNamePattern = "(?:^|[^\\\\p{L}\\\\p{N}])" + phrase + "(?:$|[^\\\\p{L}\\\\p{N}])";
+    const fullNamePattern = "(?:^|[^\\p{L}\\p{N}])" + phrase + "(?:$|[^\\p{L}\\p{N}])";
     if (new RegExp(fullNamePattern, "u").test(normalizedQuestion)) return true;
     return name.split(" ").some(token => {
       if (token.length < 3 || token === "صالح") return false;
       if (token.length < 4 && !personalContext) return false;
-      const tokenPattern = "(?:^|[^\\\\p{L}\\\\p{N}])" + escapeRegex(token) + "(?:$|[^\\\\p{L}\\\\p{N}])";
+      const tokenPattern = "(?:^|[^\\p{L}\\p{N}])" + escapeRegex(token) + "(?:$|[^\\p{L}\\p{N}])";
       return new RegExp(tokenPattern, "u").test(normalizedQuestion);
     });
   });
