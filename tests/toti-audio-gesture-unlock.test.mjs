@@ -28,6 +28,8 @@ assert.ok(ui.includes("addMessage(TOTI_GREETING)"));
 assert.ok(ui.includes("speak(TOTI_GREETING)"));
 assert.match(ui, /payload\?\.quotaCheck === "limit_reached"/);
 assert.match(ui, /VOICE_QUOTA_STORAGE_KEY/);
+assert.match(ui, /function refreshVoiceQuotaBlock\(\)/);
+assert.match(ui, /if \(voiceQuotaBlock && refreshVoiceQuotaBlock\(\)\) return;/);
 assert.match(ui, /وصل صوت توتي للحد المتاح حاليًا/);
 assert.doesNotMatch(ui, /تم بلوغ حد الصوت المجاني لتوتي \(5000 حرف يوميًا أو 100000 حرف شهريًا\)/);
 assert.ok(edge.includes('quotaCheck: "unavailable"'));
