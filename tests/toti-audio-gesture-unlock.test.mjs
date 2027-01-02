@@ -46,14 +46,14 @@ assert.match(ui, /playPromise = audio\.play\(\)/);
 assert.match(ui, /playDecodedTotiAudio\(new Blob\(chunks, \{ type: "audio\/mpeg" \}\), generation\)/);
 assert.match(ui, /await playDecodedTotiAudio\(blob, generation\)/);
 
-assert.match(edge, /AMANY_VOICE = "ar-SY-AmanyNeural"/);
+assert.match(edge, /VOICE = "ar-SY-AmanyNeural"/);
 assert.match(edge, /allow_headers=\["Authorization", "Content-Type", "apikey"\]/);
 assert.match(edge, /async def require_admin_token/);
 assert.ok(edge.includes('"is_store_admin", "has_store_admin_mfa"'));
 assert.match(edge, /async for chunk in communicate\.stream\(\)/);
 assert.match(edge, /yield chunk\["data"\]/);
 assert.match(edge, /await require_admin_token\(authorization\)/);
-assert.match(edge, /SAMPLE_TEXT = "أهلاً يا حبيبي/);
+assert.match(edge, /@app.get\("\/health"\)/);\nassert.doesNotMatch(edge, /@app.get\("\/[^"]*sample/);\nassert.doesNotMatch(edge, /@app.get\("\/amany-check/);
 
 assert.match(html, /id="aiAssistantVoiceAmany"/);
 assert.match(html, /صوت توتي: أماني السورية/);
