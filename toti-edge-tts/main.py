@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 VOICE = "ar-EG-SalmaNeural"
 HODA_VOICE = "ar-EG-Hoda:DragonLatestNeural"
 LAYLA_VOICE = "ar-LB-LaylaNeural"
+SHAM_VOICE = "ar-SY-ShamNeural"
 MAX_TEXT_LENGTH = 1200
 EXPECTED_API_KEY = os.environ.get("TTS_API_KEY", "")
 SAMPLE_TEXT = "أهلاً وسهلاً يا صالح، أنا توتي، مساعدتك في متجر سلاح التلميذ. أنا معاكي خطوة بخطوة، ونخلّي شغلنا منظم وسهل."
@@ -52,7 +53,7 @@ async def stream_speech(text: str, voice: str) -> AsyncIterator[bytes]:
 
 @app.get("/health")
 async def health():
-    return {"ok": True, "voice": VOICE, "hoda_check": "/hoda-check", "layla_check": "/layla-check"}
+    return {"ok": True, "voice": VOICE, "hoda_check": "/hoda-check", "layla_check": "/layla-check", "sham_check": "/sham-check"}
 
 
 @app.get("/hoda-check")
@@ -124,6 +125,35 @@ async def hoda_sample_mp3():
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
             "Content-Disposition": 'inline; filename="toti-hoda-sample.mp3"',
+        },
+    )
+
+
+@app.get("/sham-check")
+async def sham_check():
+    try:
+        available = await voice_is_available(SHAM_VOICE)
+    except Exception:
+        return {"ok": False, "voice": SHAM_VOICE, "supported_by_edge_tts": False, "reason": "Could not verify the Edge TTS voice catalogue"}
+    return {
+        "ok": True,
+        "voice": SHAM_VOICE,
+        "supported_by_edge_tts": available,
+        "sample_url": "/sham-sample.mp3" if available else None,
+    }
+
+
+@app.get("/sham-sample.mp3")
+async def sham_sample_mp3():
+    if not await voice_is_available(SHAM_VOICE):
+        raise HTTPException(status_code=404, detail="This Sham voice is not available through the Edge TTS service.")
+    return StreamingResponse(
+        stream_speech(SAMPLE_TEXT, SHAM_VOICE),
+        media_type="audio/mpeg",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": 'inline; filename="toti-sham-sample.mp3"',
         },
     )
 
