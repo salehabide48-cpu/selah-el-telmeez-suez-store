@@ -9,6 +9,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 VOICE = "ar-EG-SalmaNeural"
+HODA_VOICE = "ar-EG-Hoda:DragonLatestNeural"
 MAX_TEXT_LENGTH = 1200
 EXPECTED_API_KEY = os.environ.get("TTS_API_KEY", "")
 SAMPLE_TEXT = "أهلاً وسهلاً يا صالح، أنا توتي، مساعدتك في متجر سلاح التلميذ. أنا معاكي خطوة بخطوة، ونخلّي شغلنا منظم وسهل."
@@ -17,9 +18,7 @@ app = FastAPI(title="Toti Edge TTS Test", docs_url=None, redoc_url=None)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://salehabide48-cpu.github.io",
-    ],
+    allow_origins=["https://salehabide48-cpu.github.io"],
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
@@ -38,8 +37,13 @@ def require_api_key(authorization: str | None) -> None:
         raise HTTPException(status_code=401, detail="Unauthorized")
 
 
-async def stream_speech(text: str) -> AsyncIterator[bytes]:
-    communicate = edge_tts.Communicate(text, VOICE)
+async def voice_is_available(voice: str) -> bool:
+    voices = await edge_tts.list_voices()
+    return any(item.get("ShortName") == voice for item in voices)
+
+
+async def stream_speech(text: str, voice: str) -> AsyncIterator[bytes]:
+    communicate = edge_tts.Communicate(text, voice)
     async for chunk in communicate.stream():
         if chunk.get("type") == "audio":
             yield chunk["data"]
@@ -47,18 +51,48 @@ async def stream_speech(text: str) -> AsyncIterator[bytes]:
 
 @app.get("/health")
 async def health():
-    return {"ok": True, "voice": VOICE}
+    return {"ok": True, "voice": VOICE, "hoda_check": "/hoda-check"}
+
+
+@app.get("/hoda-check")
+async def hoda_check():
+    try:
+        available = await voice_is_available(HODA_VOICE)
+    except Exception:
+        return {"ok": False, "voice": HODA_VOICE, "supported_by_edge_tts": False, "reason": "Could not verify the Edge TTS voice catalogue"}
+    return {
+        "ok": True,
+        "voice": HODA_VOICE,
+        "supported_by_edge_tts": available,
+        "sample_url": "/hoda-sample.mp3" if available else None,
+        "note": "The Azure voice listing alone does not guarantee Edge TTS compatibility.",
+    }
 
 
 @app.get("/sample.mp3")
 async def sample_mp3():
     return StreamingResponse(
-        stream_speech(SAMPLE_TEXT),
+        stream_speech(SAMPLE_TEXT, VOICE),
         media_type="audio/mpeg",
         headers={
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
             "Content-Disposition": 'inline; filename="toti-salma-sample.mp3"',
+        },
+    )
+
+
+@app.get("/hoda-sample.mp3")
+async def hoda_sample_mp3():
+    if not await voice_is_available(HODA_VOICE):
+        raise HTTPException(status_code=404, detail="This Hoda voice is not available through the Edge TTS service.")
+    return StreamingResponse(
+        stream_speech(SAMPLE_TEXT, HODA_VOICE),
+        media_type="audio/mpeg",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": 'inline; filename="toti-hoda-sample.mp3"',
         },
     )
 
@@ -71,7 +105,7 @@ async def text_to_speech(payload: SpeechRequest, authorization: str | None = Hea
         raise HTTPException(status_code=400, detail="Text is empty")
 
     return StreamingResponse(
-        stream_speech(text),
+        stream_speech(text, VOICE),
         media_type="audio/mpeg",
         headers={
             "Cache-Control": "no-store",
