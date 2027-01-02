@@ -188,7 +188,9 @@ async function appendTotiAudioChunk(sourceBuffer, chunk) {
 
 async function playTotiAudioStream(response, generation) {
   sayStatus("توتي استلمت الرد. جاري بدء صوت مريم…");
-  const supportsMpegStreaming = window.MediaSource
+  const responseType = response.headers.get("content-type") || "";
+  const supportsMpegStreaming = responseType.includes("audio/mpeg")
+    && window.MediaSource
     && typeof window.MediaSource.isTypeSupported === "function"
     && window.MediaSource.isTypeSupported("audio/mpeg")
     && response.body
