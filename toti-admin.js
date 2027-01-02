@@ -285,7 +285,7 @@ window.addEventListener("toti:survey-complaint", event => {
   addMessage(message);
   toggle?.classList.add("has-alert");
   toggle?.setAttribute("aria-label", "توتي — توجد شكوى جديدة");
-  speak("وصلت شكوى جديدة. افتح لوحة الشكاوى لمراجعة التفاصيل.");
+  speak("وصل تنبيه جديد. افتح لوحة المراجعة للتفاصيل.");
 });
 
 async function handleCashDrawerCommand(question) {
@@ -834,11 +834,11 @@ async function askToti(question) {
   try {
     if (!await isAuthorizedAdmin()) throw new Error("الدخول لتوتي يتطلب إكمال PIN والتحقق بالبصمة من لوحة الإدارة.");
     const invoiceReply = await handleTotiInvoiceDraft(question);
-    if (invoiceReply) { pending.remove(); addMessage(invoiceReply); speak("جهزت مسودة الفاتورة على الشاشة. راجع البيانات قبل الاعتماد."); return; }
+    if (invoiceReply) { pending.remove(); addMessage(invoiceReply); speak("جهزت المسودة على الشاشة. راجع البيانات قبل الاعتماد."); return; }
     const directiveReply = await handleTotiDirectiveCommand(question);
     if (directiveReply) { pending.remove(); addMessage(directiveReply); speak(directiveReply); return; }
     const teacherDebtReply = await handleTeacherDebtCommand(question);
-    if (teacherDebtReply) { pending.remove(); addMessage(teacherDebtReply); speak("جهزت ملخص المديونية على الشاشة. راجعه قبل إرسال أي تذكير."); return; }
+    if (teacherDebtReply) { pending.remove(); addMessage(teacherDebtReply); speak("جهزت الملخص على الشاشة. راجعه قبل إرسال أي تذكير."); return; }
     const storeReadReply = await handleStoreReadCommand(question);
     if (storeReadReply) { pending.remove(); addMessage(storeReadReply); speak(storeReadReply); return; }
     if (await handleCashDrawerCommand(question)) { pending.remove(); return; }
